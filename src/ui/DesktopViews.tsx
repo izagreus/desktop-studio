@@ -29,19 +29,34 @@ function useWallpaper(path: string | null | undefined) {
   return url;
 }
 
+/**
+ * Physical px -> CSS px for this window. devicePixelRatio is unreliable once the window is re-parented behind the
+ * desktop icons (it can report 1 on a 150 % screen), so derive it from the window's CSS width vs the monitor's
+ * physical width, which the window exactly covers.
+ */
+function useScale(scene: LayerScene | null) {
+  const [w, setW] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const on = () => setW(window.innerWidth);
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  return scene && scene.monitor.w > 0 && w > 0 ? w / scene.monitor.w : 1 / (window.devicePixelRatio || 1);
+}
+
 const FIT: Record<number, string> = { 0: "auto", 1: "auto", 2: "100% 100%", 3: "contain", 4: "cover", 5: "cover" };
 
-function Panels({ scene, dpr, edit }: { scene: LayerScene; dpr: number; edit?: boolean }) {
+function Panels({ scene, k, edit }: { scene: LayerScene; k: number; edit?: boolean }) {
   const st = scene.style;
-  const k = 1 / dpr; // physical px -> CSS px
+  const look = (scene.scale ?? 1) * k; // style sizes are defined at 100 % scale
   return (
     <>
       {scene.panels.map((p) => (
         <div key={p.groupId} className="dl-panel" data-group={p.groupId}
-          style={{ left: p.rect.x * k, top: p.rect.y * k, width: p.rect.w * k, height: p.rect.h * k, ...(edit ? {} : panelCss(st, p.color, 1)) }} />
+          style={{ left: p.rect.x * k, top: p.rect.y * k, width: p.rect.w * k, height: p.rect.h * k, ...(edit ? {} : panelCss(st, p.color, look)) }} />
       ))}
-      {st.labels && !edit && scene.panels.map((p) => (
-        <div key={p.groupId + "-tag"} className="dl-tag" style={{ left: p.label.x * k, top: p.label.y * k, height: p.label.h * k, ["--c" as string]: panelColor(st, p.color), fontSize: p.label.h * k * 0.5 }}>
+      {st.labels && !edit && scene.panels.filter((p) => p.label).map((p) => (
+        <div key={p.groupId + "-tag"} className="dl-tag" style={{ left: p.label!.x * k, top: p.label!.y * k, height: p.label!.h * k, ["--c" as string]: panelColor(st, p.color), fontSize: p.label!.h * k * 0.5 }}>
           {p.name}
         </div>
       ))}
@@ -53,6 +68,7 @@ function Panels({ scene, dpr, edit }: { scene: LayerScene; dpr: number; edit?: b
 export function LayerView() {
   const scene = useScene();
   const wall = useWallpaper(scene?.wallpaper.path);
+  const k = useScale(scene);
   useEffect(() => { document.documentElement.classList.add("desktop-view"); }, []);
   if (!scene) return null;
   const mode = scene.wallpaper.mode;
@@ -64,7 +80,7 @@ export function LayerView() {
       backgroundRepeat: mode === 1 ? "repeat" : "no-repeat",
       backgroundPosition: "center",
     }}>
-      <Panels scene={scene} dpr={window.devicePixelRatio || 1} />
+      <Panels scene={scene} k={k} />
     </div>
   );
 }
@@ -75,6 +91,7 @@ export function EditView() {
   const [drag, setDrag] = useState<{ id: string; mode: "move" | "size"; x0: number; y0: number; dx: number; dy: number } | null>(null);
   const dragRef = useRef(drag);
   dragRef.current = drag;
+  const k = useScale(scene);
   useEffect(() => {
     document.documentElement.classList.add("desktop-view", "edit-view");
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") void desktopLayer.closeEdit(); };
@@ -82,8 +99,6 @@ export function EditView() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   if (!scene) return <div className="edit-banner">Loading…</div>;
-  const dpr = window.devicePixelRatio || 1;
-  const k = 1 / dpr;
   const sx = scene.spacing.x * k, sy = scene.spacing.y * k;
   const snap = (d: { dx: number; dy: number }) => ({ x: Math.round(d.dx / sx) * sx, y: Math.round(d.dy / sy) * sy });
 
@@ -121,7 +136,7 @@ export function EditView() {
               <div className="edit-size" onPointerDown={start(p.groupId, "size")} title="Drag to resize" />
             </div>
             <div className="edit-tag" onPointerDown={start(p.groupId, "move")} title="Drag to move the whole group"
-              style={{ left: p.label.x * k + off.x, top: p.label.y * k + off.y, height: p.label.h * k, fontSize: p.label.h * k * 0.5, ["--c" as string]: c }}>
+              style={{ left: (p.label ?? p.rect).x * k + off.x, top: (p.label ? p.label.y : p.rect.y - 34 * (scene.scale ?? 1)) * k + off.y, height: 30 * (scene.scale ?? 1) * k, fontSize: 15 * (scene.scale ?? 1) * k, ["--c" as string]: c }}>
               ⠿ {p.name}
             </div>
           </div>

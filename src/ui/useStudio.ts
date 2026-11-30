@@ -29,7 +29,13 @@ export function useStudio() {
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [baseline, setBaseline] = useState<Snapshot | null>(null);
   const [changes, setChanges] = useState<ChangeReport | null>(null);
-  const [opts, setOpts] = useState<LayoutOptions>(DEFAULT_LAYOUT);
+  // Layout choice is remembered (except the monitor, which is re-detected on each scan).
+  const [opts, setOpts] = useState<LayoutOptions>(() => {
+    try { return { ...DEFAULT_LAYOUT, ...JSON.parse(localStorage.getItem("desktop-studio.layout") ?? "{}"), monitorId: "" }; } catch { return DEFAULT_LAYOUT; }
+  });
+  useEffect(() => {
+    try { const { monitorId: _m, ...rest } = opts; localStorage.setItem("desktop-studio.layout", JSON.stringify(rest)); } catch { /* ignore */ }
+  }, [opts]);
   const [restoreFrom, setRestoreFrom] = useState<Snapshot | null>(null);
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
   const [sim, setSim] = useState<Simulation | null>(null);
@@ -296,25 +302,36 @@ export function useStudio() {
 
   // What is REALLY on the desktop: only when the live desktop already matches the Panels layout.
   const appliedScene = useMemo(() => {
-    if (!isLiveSource || sim || restoreFrom || !current || !grid || !layout || !plan || opts.kind !== "panels" || plan.moves.length) return null;
+    if (!isLiveSource || sim || restoreFrom || !current || !grid || !layout || !plan || plan.moves.length) return null;
     const sc = glassScene(current, grid, layout);
+    const positions: Record<string, { x: number; y: number }> = {};
+    for (const id of Object.keys(layout.placements)) { const it = current.items.find((i) => i.id === id); if (it) positions[id] = it.position; }
     return {
       monitor: grid.monitor.bounds,
       panels: sc.panels,
       frames: layout.frames.map((f) => ({ groupId: f.groupId, name: f.name, x: f.cells.x, y: f.cells.y, w: f.cells.w, h: f.cells.h })),
       spacing: grid.spacing,
+      scale: sc.scale,
+      positions,
       wallpaper: originalWallpaper(wallInfo, grid),
     };
-  }, [isLiveSource, sim, restoreFrom, current, grid, layout, plan, opts.kind, wallInfo]);
+  }, [isLiveSource, sim, restoreFrom, current, grid, layout, plan, wallInfo]);
 
   // Push the scene (positions + style) to the layer and edit windows whenever it changes.
   useEffect(() => {
     if (!desktopLayer.available()) return;
     if (appliedScene) lastScene.current = appliedScene;
+    // Icons were moved outside the applied layout (e.g. a different layout was applied, or by hand): the old
+    // panels no longer match, so show only the wallpaper until a layout is applied again.
+    else if (lastScene.current?.positions && state && !sim) {
+      const at = new Map(state.items.map((i) => [i.id, i.position]));
+      const drifted = Object.entries(lastScene.current.positions).some(([id, p]) => { const q = at.get(id); return !q || q.x !== p.x || q.y !== p.y; });
+      if (drifted) lastScene.current = { ...lastScene.current, panels: [], frames: [], positions: {} };
+    }
     // Never leave the layer empty: until a Panels layout is on the desktop, show just the wallpaper.
     const base = lastScene.current ?? (grid ? { monitor: grid.monitor.bounds, panels: [], frames: [], spacing: grid.spacing, wallpaper: originalWallpaper(wallInfo, grid) } : null);
     if (base) void desktopLayer.update({ ...base, style }).catch(() => {});
-  }, [appliedScene, style, grid, wallInfo]);
+  }, [appliedScene, style, grid, wallInfo, state, sim]);
 
   const setWidgetsOn = async (on: boolean) => {
     setWidgetError(null);

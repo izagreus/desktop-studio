@@ -11,6 +11,10 @@ export interface LayerScene {
   /** Icon-cell rect of each panel (monitor-local cells) and the grid size, for the edit overlay. */
   frames: { groupId: string; name: string; x: number; y: number; w: number; h: number }[];
   spacing: { x: number; y: number };
+  /** DPI scale of the monitor (1 = 100 %). */
+  scale?: number;
+  /** Icon positions (view px) the panels were drawn for; if icons move elsewhere, the panels are dropped. */
+  positions?: Record<string, { x: number; y: number }>;
   /** Original wallpaper to draw underneath (never our own glass image). */
   wallpaper: { path: string | null; mode: number; color: string };
 }

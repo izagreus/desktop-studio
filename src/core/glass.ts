@@ -9,8 +9,8 @@ export interface GlassPanel {
   color: string;
   /** Panel rectangle in monitor-local physical pixels (0,0 = monitor top-left). */
   rect: Rect;
-  /** Name tag rectangle, above the panel when the row above is free, otherwise straddling its top edge. */
-  label: Rect;
+  /** Name tag rectangle above the panel, or null when the row above is not free (never drawn over icons). */
+  label: Rect | null;
   labelAbove: boolean;
 }
 
@@ -40,13 +40,14 @@ export function glassScene(state: DesktopState, grid: MonitorGrid, layout: Layou
     const x = p.x + state.view.origin.x - m.bounds.x + iconPx / 2 - sx / 2;
     const y = p.y + state.view.origin.y - m.bounds.y - Math.round(4 * s);
     const left = Math.max(Math.round(4 * s), Math.round(x - pad));
-    const rect = { x: left, y: Math.round(y - pad), w: Math.round(x + f.cells.w * sx + pad) - left, h: Math.round(f.cells.h * sy - 6 * s + pad * 2) };
+    // Keep the whole panel on screen: first-row panels would otherwise start a few px above the top edge.
+    const top = Math.max(Math.round(3 * s), Math.round(y - pad));
+    const bottom = Math.round(y - pad + f.cells.h * sy - 6 * s + pad * 2);
+    const rect = { x: left, y: top, w: Math.round(x + f.cells.w * sx + pad) - left, h: bottom - top };
     let rowAboveFree = f.cells.y > 0;
     for (let c = f.cells.x; c < f.cells.x + f.cells.w && rowAboveFree; c++) if (occupied.has(`${c},${f.cells.y - 1}`)) rowAboveFree = false;
     const textW = Math.round((f.name.length * 8.6 + 34) * s); // approximate; renderer measures real text
-    const label = rowAboveFree
-      ? { x: rect.x, y: rect.y - tagGap - tagH, w: Math.min(textW, rect.w), h: tagH }
-      : { x: rect.x + pad, y: rect.y - Math.round(tagH / 2), w: Math.min(textW, rect.w - pad * 2), h: tagH };
+    const label = rowAboveFree ? { x: rect.x, y: rect.y - tagGap - tagH, w: Math.min(textW, rect.w), h: tagH } : null;
     return { groupId: f.groupId, name: f.name, color: f.color, rect, label, labelAbove: rowAboveFree };
   });
   return { monitorId: m.id, width: m.bounds.w, height: m.bounds.h, scale: s, panels };

@@ -86,9 +86,9 @@ function nameTag(ctx: OffscreenCanvasRenderingContext2D, base: OffscreenCanvas, 
   const dot = Math.round(4.5 * s);
   const padX = Math.round(12 * s);
   const textW = ctx.measureText(p.name).width;
-  const h = p.label.h;
+  const h = p.label!.h;
   const w = Math.min(padX * 2 + dot * 2 + Math.round(8 * s) + textW, p.rect.w);
-  const r = { x: p.label.x, y: p.label.y, w, h };
+  const r = { x: p.label!.x, y: p.label!.y, w, h };
   glassShape(ctx, base, r, h / 2, s, panelColor(st, p.color), { ...st, opacity: Math.max(st.opacity, 0.6) }, 0.5);
   const cy = r.y + h / 2;
   ctx.fillStyle = panelColor(st, p.color);
@@ -114,7 +114,7 @@ export async function renderGlassWallpaper(scene: GlassScene, bg: Background, st
   const ctx = out.getContext("2d")!;
   ctx.drawImage(base, 0, 0);
   for (const p of scene.panels) glassShape(ctx, base, p.rect, Math.round(style.radius * s), s, panelColor(style, p.color), style, 1);
-  if (style.labels) for (const p of scene.panels) nameTag(ctx, base, p, s, style);
+  if (style.labels) for (const p of scene.panels) if (p.label) nameTag(ctx, base, p, s, style);
   return out.convertToBlob({ type: "image/png" });
 }
 

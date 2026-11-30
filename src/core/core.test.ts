@@ -468,8 +468,8 @@ describe("panels layout + glass", () => {
       expect(p.labelAbove).toBe(true);
       expect(p.rect.x).toBeGreaterThanOrEqual(0);
       expect(p.rect.x + p.rect.w).toBeLessThanOrEqual(3840 + 12);
-      expect(p.label.y + p.label.h).toBeLessThanOrEqual(p.rect.y);
-      expect(p.label.y).toBeGreaterThanOrEqual(0);
+      expect(p.label!.y + p.label!.h).toBeLessThanOrEqual(p.rect.y);
+      expect(p.label!.y).toBeGreaterThanOrEqual(0);
     }
   });
 });
@@ -584,5 +584,26 @@ describe("screen edges", () => {
     const grid = monitorGrid(s, s.monitors[0]);
     const layout = computeLayout(s.items, suggestWorkspace(s.items), grid, { ...DEFAULT_LAYOUT, kind: "panels", edgeMargin: 0 });
     expect(Math.min(...Object.values(layout.placements).map((c) => c.col))).toBe(0);
+  });
+});
+
+describe("name tags never cover icons", () => {
+  it("columns layout (no free row above) gets panels without name tags", () => {
+    const s = single();
+    const ws = suggestWorkspace(s.items);
+    const grid = monitorGrid(s, s.monitors[0]);
+    const layout = computeLayout(s.items, ws, grid, { ...DEFAULT_LAYOUT, kind: "columns" });
+    const scene = glassScene(s, grid, layout);
+    expect(scene.panels.length).toBe(layout.frames.length);
+    for (const p of scene.panels) expect(p.label).toBeNull();
+  });
+});
+
+describe("panels stay on screen", () => {
+  it("first-row panels do not start above the top edge", () => {
+    const s = single();
+    const grid = monitorGrid(s, s.monitors[0]);
+    const layout = computeLayout(s.items, suggestWorkspace(s.items), grid, { ...DEFAULT_LAYOUT, kind: "columns" });
+    for (const p of glassScene(s, grid, layout).panels) expect(p.rect.y).toBeGreaterThanOrEqual(0);
   });
 });
