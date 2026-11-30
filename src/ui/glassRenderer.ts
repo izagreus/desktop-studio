@@ -1,6 +1,6 @@
 // Renders the desktop wallpaper with frosted-glass group panels and name tags (canvas, runs in the webview).
 import type { GlassPanel, GlassScene } from "../core/glass";
-import { panelColor, rgba, type PanelStyle } from "../core/style";
+import { cornerRadius, panelColor, rgba, type PanelStyle } from "../core/style";
 import type { Rect } from "../core/types";
 
 export interface Background {
@@ -113,8 +113,8 @@ export async function renderGlassWallpaper(scene: GlassScene, bg: Background, st
   const out = new OffscreenCanvas(W, H);
   const ctx = out.getContext("2d")!;
   ctx.drawImage(base, 0, 0);
-  for (const p of scene.panels) glassShape(ctx, base, p.rect, Math.round(style.radius * s), s, panelColor(style, p.color), style, 1);
-  if (style.labels) for (const p of scene.panels) if (p.label) nameTag(ctx, base, p, s, style);
+  for (const p of scene.panels) { const st = p.style ?? style; glassShape(ctx, base, p.rect, cornerRadius(st, p.rect.w, p.rect.h), s, panelColor(st, p.color), st, 1); }
+  if (style.labels) for (const p of scene.panels) if (p.label) nameTag(ctx, base, p, s, p.style ?? style);
   return out.convertToBlob({ type: "image/png" });
 }
 

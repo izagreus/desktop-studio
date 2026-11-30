@@ -26,8 +26,9 @@ export function glassWarnings(info: WallInfo | null): string[] {
  * Draws the glass wallpaper for one monitor. When the glass wallpaper is already active, it is drawn over the
  * ORIGINAL wallpaper from the backup (never glass-on-glass): `originalPath` comes from the caller.
  */
-export async function renderForMonitor(state: DesktopState, grid: MonitorGrid, layout: LayoutResult, info: WallInfo | null, style: PanelStyle, originalPath?: string) {
-  const scene = glassScene(state, grid, layout);
+export async function renderForMonitor(state: DesktopState, grid: MonitorGrid, layout: LayoutResult, info: WallInfo | null, style: PanelStyle, styleFor?: (groupId: string) => PanelStyle, originalPath?: string) {
+  const raw = glassScene(state, grid, layout);
+  const scene = { ...raw, panels: raw.panels.map((p) => ({ ...p, style: styleFor?.(p.groupId) })) };
   const xs = state.monitors.flatMap((m) => [m.bounds.x, m.bounds.x + m.bounds.w]);
   const ys = state.monitors.flatMap((m) => [m.bounds.y, m.bounds.y + m.bounds.h]);
   const union = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };

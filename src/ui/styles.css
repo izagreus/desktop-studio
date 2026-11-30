@@ -317,3 +317,21 @@ html.desktop-view, html.desktop-view body { background: transparent; overflow: h
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4); font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif;
 }
 .edit-tag:active { cursor: grabbing; }
+.scope { display: flex; flex-wrap: wrap; gap: 4px; }
+.scope-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; cursor: pointer; font-size: 12px;
+  border: 1px solid var(--border-strong); background: var(--card); color: var(--text-2);
+}
+.scope-chip.on { border-color: var(--accent); color: var(--text); background: var(--accent-soft); font-weight: 600; }
+.scope-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--accent)); }
+.scope-mark { color: var(--accent); margin-left: -2px; }
+.slider.custom > span, .field.custom { color: var(--accent); }
+.mini-reset { margin-left: 4px; border: 0; background: none; color: var(--accent); cursor: pointer; font-size: 12px; padding: 0 2px; }
+.swatch.custom-color { position: relative; overflow: hidden; background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red); }
+.swatch.custom-color input { position: absolute; inset: -6px; opacity: 0; cursor: pointer; }
+
+.corner-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.corner { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--border-strong); background: var(--card); color: var(--text-2); font-size: 11px; }
+.corner.on { border-color: var(--accent); color: var(--text); background: var(--accent-soft); }
+.corner i { width: 30px; height: 18px; border: 2px solid currentColor; }

@@ -10,6 +10,8 @@ export const DEFAULT_LAYOUT: LayoutOptions = {
   groupGap: 1,
   columnsPerGroup: 1,
   panelWidth: 3,
+  panelArrange: "stack",
+  panelSpacing: "comfortable",
   anchor: "left",
   dockEdge: "bottom",
   includeHidden: true,
@@ -128,11 +130,91 @@ function clash(a: Footprint, b: Footprint, gap: number) {
   return a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
+/** Gaps for the Panels layout: columns between panels side by side, extra empty rows between stacked panels
+ * (each panel already has its own name row above it). */
+export const PANEL_SPACING = {
+  compact: { h: 1, v: 0 },
+  comfortable: { h: 2, v: 0 },
+  airy: { h: 3, v: 1 },
+} as const;
+
+type PBlock = { group: Group; items: DesktopItem[]; w: number; h: number; colMajor: boolean };
+type Pos = { x: number; y: number };
+
+/** Greedy columns top-to-bottom from `lo`; returns the columns (blocks + x + width). */
+function stackColumns(blocks: PBlock[], lo: number, rows: number, gap: number, vgap: number) {
+  const cols: { x: number; w: number; items: { b: PBlock; y: number }[]; height: number }[] = [];
+  let cur = { x: lo, w: 0, items: [] as { b: PBlock; y: number }[], height: 0 };
+  for (const b of blocks) {
+    const fh = b.h + 1;
+    if (cur.items.length && cur.height + fh > rows) {
+      cols.push(cur);
+      cur = { x: cur.x + cur.w + gap, w: 0, items: [], height: 0 };
+    }
+    cur.items.push({ b, y: cur.height });
+    cur.w = Math.max(cur.w, b.w);
+    cur.height += fh + vgap;
+  }
+  if (cur.items.length) cols.push(cur);
+  return cols;
+}
+
+/** Wanted top-left (label row) of every block for an arrangement, ignoring pins; conflicts fall back to a scan. */
+function arrange(kind: NonNullable<LayoutOptions["panelArrange"]>, blocks: PBlock[], lo: number, hi: number, rows: number, gap: number, vgap: number, anchor: "left" | "right") {
+  const out = new Map<PBlock, Pos>();
+  const width = hi - lo;
+  if (kind === "stack" || kind === "spread") {
+    const cols = stackColumns(blocks, lo, rows, gap, vgap);
+    if (kind === "spread" && cols.length > 1) {
+      const used = cols.reduce((n, c) => n + c.w, 0);
+      const each = Math.max(gap, Math.floor((width - used) / (cols.length - 1)));
+      let x = lo;
+      for (const c of cols) { c.x = x; x += c.w + each; }
+    }
+    for (const c of cols) for (const it of c.items) {
+      // Right side: mirror the column and align each panel to the column's outer (right) edge.
+      const x = kind === "stack" && anchor === "right" ? lo + hi - c.x - it.b.w : c.x;
+      out.set(it.b, { x, y: it.y });
+    }
+    return out;
+  }
+  if (kind === "board" || kind === "center") {
+    // Rows left to right; each row centred; every row as tall as its tallest panel.
+    const lines: { items: PBlock[]; w: number; h: number }[] = [];
+    let line = { items: [] as PBlock[], w: 0, h: 0 };
+    for (const b of blocks) {
+      const need = line.items.length ? line.w + gap + b.w : b.w;
+      if (line.items.length && need > width) { lines.push(line); line = { items: [], w: 0, h: 0 }; }
+      line.w = line.items.length ? line.w + gap + b.w : b.w;
+      line.h = Math.max(line.h, b.h + 1);
+      line.items.push(b);
+    }
+    if (line.items.length) lines.push(line);
+    const total = lines.reduce((n, l) => n + l.h, 0) + vgap * Math.max(0, lines.length - 1);
+    let y = kind === "center" ? Math.max(0, Math.floor((rows - total) / 2)) : 0;
+    for (const l of lines) {
+      let x = lo + Math.max(0, Math.floor((width - l.w) / 2));
+      for (const b of l.items) { out.set(b, { x, y }); x += b.w + gap; }
+      y += l.h + vgap;
+    }
+    return out;
+  }
+  // edges: two stacks, one from each side, keeping the middle of the screen clear
+  const left: PBlock[] = [], right: PBlock[] = [];
+  let hl = 0, hr = 0;
+  for (const b of blocks) {
+    if (hl <= hr) { left.push(b); hl += b.h + 1 + vgap; } else { right.push(b); hr += b.h + 1 + vgap; }
+  }
+  for (const c of stackColumns(left, lo, rows, gap, vgap)) for (const it of c.items) out.set(it.b, { x: c.x, y: it.y });
+  for (const c of stackColumns(right, lo, rows, gap, vgap)) for (const it of c.items) out.set(it.b, { x: lo + hi - c.x - it.b.w, y: it.y });
+  return out;
+}
+
 /**
- * Fences-style panels: every group is a panel of the same width with one empty grid row above it that holds
- * the group's name (drawn on the glass wallpaper). Groups the user dragged (`group.pin`) are placed first,
- * exactly where dropped (clamped to the screen); the rest fill free space top-to-bottom, left-to-right in
- * reading order. Panels never overlap and keep `groupGap` columns between them.
+ * Fences-style panels: every group is a panel with one empty grid row above it for its name. Groups the user
+ * dragged (`group.pin`) are placed first, exactly where dropped (clamped to the screen); the rest follow the
+ * chosen arrangement (stack / spread / board / center / edges). Panels never overlap and keep the spacing
+ * preset's gaps; anything the arrangement cannot place falls back to the first free spot.
  */
 function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: LayoutOptions, ctx: Ctx) {
   // Explorer's first/last column sits right at the screen edge, so long labels would touch it. Keep an
@@ -140,40 +222,41 @@ function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: Lay
   const m = g.cols >= 8 ? Math.max(0, o.edgeMargin ?? 1) : 0;
   const lo = m, hi = g.cols - m; // usable columns [lo, hi)
   const w = Math.max(1, Math.min(o.panelWidth, hi - lo));
-  const gap = Math.max(1, o.groupGap);
+  const sp = PANEL_SPACING[o.panelSpacing ?? "comfortable"] ?? PANEL_SPACING.comfortable;
+  const gap = sp.h, vgap = sp.v;
   // Per-group width (user-resized) wins over the default; clamp to the screen and to the item count.
-  const blocks = groups.map(({ group, items }) => {
+  const blocks: PBlock[] = groups.map(({ group, items }) => {
     const bw = group.width ? Math.max(1, Math.min(group.width, hi - lo, items.length)) : w;
     return { group, items, w: bw, h: Math.ceil(items.length / bw), colMajor: false };
   });
+  // Footprint = name row + icon rows (+ the spacing rows below, which only matter for clashes).
   const taken: Footprint[] = [];
-  const free = (f: Footprint) => f.x >= lo && f.y >= 0 && f.x + f.w <= hi && f.y + f.h <= g.rows && !taken.some((t) => clash(t, f, gap));
-  const place = (b: (typeof blocks)[number], f: Footprint) => {
-    taken.push(f);
-    placeBlock(ctx, b, f.x, f.y + 1);
+  const fits = (x: number, y: number, b: PBlock) => x >= lo && y >= 0 && x + b.w <= hi && y + b.h + 1 <= g.rows;
+  const free = (x: number, y: number, b: PBlock) =>
+    fits(x, y, b) && !taken.some((t) => clash(t, { x, y, w: b.w, h: b.h + 1 + vgap }, gap));
+  const place = (b: PBlock, x: number, y: number) => {
+    taken.push({ x, y, w: b.w, h: b.h + 1 + vgap });
+    placeBlock(ctx, b, x, y + 1);
   };
-  const auto: typeof blocks = [];
+  const auto: PBlock[] = [];
   for (const b of blocks) {
-    const fh = b.h + 1;
-    if (fh > g.rows || b.w > hi - lo) { overflow(ctx.res, b); continue; }
+    if (b.h + 1 > g.rows || b.w > hi - lo) { overflow(ctx.res, b); continue; }
     if (b.group.pin) {
-      const f = {
-        x: Math.min(Math.max(lo, b.group.pin.col), hi - b.w),
-        y: Math.min(Math.max(0, b.group.pin.row), g.rows - fh),
-        w: b.w, h: fh,
-      };
-      if (free(f)) { place(b, f); continue; }
+      const x = Math.min(Math.max(lo, b.group.pin.col), hi - b.w);
+      const y = Math.min(Math.max(0, b.group.pin.row), g.rows - b.h - 1);
+      if (free(x, y, b)) { place(b, x, y); continue; }
       ctx.res.warnings.push(`“${b.group.name}” overlaps another group where it was dropped, so it was placed automatically.`);
     }
     auto.push(b);
   }
+  const want = arrange(o.panelArrange ?? "stack", auto, lo, hi, g.rows, gap, vgap, o.anchor);
   for (const b of auto) {
-    const fh = b.h + 1;
+    const p = want.get(b);
+    if (p && free(p.x, p.y, b)) { place(b, p.x, p.y); continue; }
     let done = false;
     for (let x = lo; x + b.w <= hi && !done; x++) {
-      for (let y = 0; y + fh <= g.rows && !done; y++) {
-        const f = { x, y, w: b.w, h: fh };
-        if (free(f)) { place(b, f); done = true; }
+      for (let y = 0; y + b.h + 1 <= g.rows && !done; y++) {
+        if (free(x, y, b)) { place(b, x, y); done = true; }
       }
     }
     if (!done) overflow(ctx.res, b);

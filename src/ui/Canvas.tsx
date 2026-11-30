@@ -97,8 +97,8 @@ export function Canvas({ s, mode, selected, onSelect }: { s: Studio; mode: "befo
               if (dc || dr) s.pinGroup(f.groupId, { col: f.cells.x + dc, row: f.cells.y - 1 + dr });
             }}
             onPointerCancel={() => setDrag(null)}
-            style={{ ...(panelsMode ? panelCss(s.style, f.color, Math.max(0.2, scale * (s.monitor?.dpi ?? 96) / 96)) : {}),
-              left: vx(p.x + o.x) - 3 + off.x, top: vy(p.y + o.y) - 3 + off.y, width: f.cells.w * tileW + 6, height: f.cells.h * tileH + 6, ["--c" as string]: panelColor(s.style, f.color),
+            style={{ ...(panelsMode ? panelCss(s.styleFor(f.groupId), f.color, Math.max(0.2, scale * (s.monitor?.dpi ?? 96) / 96), { w: f.cells.w * tileW + 6, h: f.cells.h * tileH + 6 }) : {}),
+              left: vx(p.x + o.x) - 3 + off.x, top: vy(p.y + o.y) - 3 + off.y, width: f.cells.w * tileW + 6, height: f.cells.h * tileH + 6, ["--c" as string]: panelColor(s.styleFor(f.groupId), f.color),
               ["--tag" as string]: `${Math.round(Math.min(tileH * 0.42, 22))}px` }}>
             <span className="frame-label">{f.name}</span>
             {panelsMode && (

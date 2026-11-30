@@ -12,6 +12,8 @@ export interface GlassPanel {
   /** Name tag rectangle above the panel, or null when the row above is not free (never drawn over icons). */
   label: Rect | null;
   labelAbove: boolean;
+  /** Effective look of this group (shared style + the group's own overrides). Filled in by the caller. */
+  style?: import("./style").PanelStyle;
 }
 
 export interface GlassScene {

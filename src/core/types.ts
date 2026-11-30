@@ -59,6 +59,8 @@ export interface Group {
   itemOrder: string[];
   /** Panels layout: top-left cell (label row) the user dragged this group to, monitor-local. Unset = automatic. */
   pin?: Cell;
+  /** Own look for this group; missing fields follow the shared style (see style.ts groupStyle). */
+  style?: import("./style").GroupStyle;
   /** Panels layout: icons per row the user resized this group to (1 = single column). Unset = layout default. */
   width?: number;
 }
@@ -84,6 +86,10 @@ export interface LayoutOptions {
   panelWidth: number;
   /** Panels layout: empty columns kept at the left and right screen edges (default 1). */
   edgeMargin?: number;
+  /** Panels layout: how groups are arranged on the screen. */
+  panelArrange?: "stack" | "spread" | "board" | "center" | "edges";
+  /** Panels layout: space between panels. */
+  panelSpacing?: "compact" | "comfortable" | "airy";
   /** Columns each group starts with in "columns" layout. */
   columnsPerGroup: number;
   /** Which side of the monitor the layout grows from. */

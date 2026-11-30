@@ -51,6 +51,9 @@ export function GroupsPanel({ s, selected, onSelect }: { s: Studio; selected: st
           {SWATCHES.map((c) => (
             <button key={c} className={`swatch ${c === g.color ? "on" : ""}`} style={{ background: c }} aria-label={c} onClick={() => { s.recolorGroup(g.id, c); setPalette(null); }} />
           ))}
+          <label className="swatch custom-color" title="Any color">
+            <input type="color" value={g.color} onChange={(e) => s.recolorGroup(g.id, e.target.value)} aria-label={`Any color for ${g.name}`} />
+          </label>
         </div>
       )}
       <div className="chips">

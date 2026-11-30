@@ -5,7 +5,7 @@ import { suggestCategory, suggestWorkspace, mergeNewItems } from "./categorize";
 import { detectChanges } from "./diff";
 import { applyPlan, History } from "./engine";
 import { glassScene } from "./glass";
-import { DEFAULT_STYLE, normalizeStyle, panelCss, rgba } from "./style";
+import { cornerRadius, DEFAULT_STYLE, groupStyle, normalizeStyle, overriddenKeys, panelCss, rgba } from "./style";
 import { cellToPoint, inferGridOrigin, monitorGrid } from "./grid";
 import { buildItems, identityKey } from "./identity";
 import { cellCollisions, computeLayout, DEFAULT_LAYOUT } from "./layout";
@@ -605,5 +605,94 @@ describe("panels stay on screen", () => {
     const grid = monitorGrid(s, s.monitors[0]);
     const layout = computeLayout(s.items, suggestWorkspace(s.items), grid, { ...DEFAULT_LAYOUT, kind: "columns" });
     for (const p of glassScene(s, grid, layout).panels) expect(p.rect.y).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("per-group style", () => {
+  it("overrides only the fields a group sets and keeps name tags global", () => {
+    const shared = normalizeStyle({ opacity: 0.8, blur: 20, labels: true });
+    const g = groupStyle(shared, { opacity: 0.3, fill: "solid", labels: false } as never);
+    expect(g.opacity).toBe(0.3);
+    expect(g.fill).toBe("solid");
+    expect(g.blur).toBe(20);
+    expect(g.labels).toBe(true);
+    expect(groupStyle(shared, undefined)).toBe(shared);
+    expect(groupStyle(shared, {})).toBe(shared);
+    expect(overriddenKeys({ opacity: 0.3, tint: 0.5 })).toEqual(["opacity", "tint"]);
+  });
+  it("clamps group overrides too", () => {
+    expect(groupStyle(DEFAULT_STYLE, { opacity: 7 }).opacity).toBe(1);
+  });
+});
+
+describe("panel arrangements and spacing", () => {
+  const run = (panelArrange: LayoutOptions["panelArrange"], panelSpacing: LayoutOptions["panelSpacing"] = "comfortable") => {
+    const s = single();
+    const grid = monitorGrid(s, s.monitors[0]);
+    const layout = computeLayout(s.items, suggestWorkspace(s.items), grid, { ...DEFAULT_LAYOUT, kind: "panels", panelArrange, panelSpacing });
+    return { s, grid, layout };
+  };
+  const gapOk = (layout: ReturnType<typeof computeLayout>, minGap: number) => {
+    for (const a of layout.frames) for (const b of layout.frames) {
+      if (a === b) continue;
+      const vert = a.cells.y - 1 < b.cells.y + b.cells.h && b.cells.y - 1 < a.cells.y + a.cells.h;
+      if (vert) expect(a.cells.x + a.cells.w + minGap <= b.cells.x || b.cells.x + b.cells.w + minGap <= a.cells.x).toBe(true);
+    }
+  };
+  for (const kind of ["stack", "spread", "board", "center", "edges"] as const) {
+    for (const sp of ["compact", "comfortable", "airy"] as const) {
+      it(`${kind}/${sp}: everything placed, no overlaps, gaps kept, edges clear`, () => {
+        const { s, grid, layout } = run(kind, sp);
+        expect(layout.overflow).toEqual([]);
+        expect(Object.keys(layout.placements)).toHaveLength(s.items.length);
+        expect(cellCollisions(layout.placements)).toEqual([]);
+        gapOk(layout, { compact: 1, comfortable: 2, airy: 3 }[sp]);
+        for (const c of Object.values(layout.placements)) {
+          expect(c.col).toBeGreaterThanOrEqual(1);
+          expect(c.col).toBeLessThanOrEqual(grid.cols - 2);
+        }
+      });
+    }
+  }
+  it("spread uses the whole width; stack stays on one side", () => {
+    const right = (l: ReturnType<typeof computeLayout>) => Math.max(...l.frames.map((f) => f.cells.x + f.cells.w));
+    expect(right(run("spread").layout)).toBeGreaterThan(right(run("stack").layout) + 10);
+  });
+  it("center puts the panels around the middle of the screen", () => {
+    const { layout, grid } = run("center");
+    const xs = layout.frames.map((f) => f.cells.x + f.cells.w / 2);
+    const mid = (Math.min(...xs) + Math.max(...xs)) / 2;
+    expect(Math.abs(mid - grid.cols / 2)).toBeLessThan(4);
+  });
+  it("edges leaves the middle of the screen empty", () => {
+    const { layout, grid } = run("edges");
+    const c = Math.floor(grid.cols / 2);
+    expect(Object.values(layout.placements).some((p) => p.col >= c - 3 && p.col <= c + 3)).toBe(false);
+  });
+});
+
+describe("corner roundness", () => {
+  it("goes from square to a full half-circle of the shorter side", () => {
+    const sq = normalizeStyle({ roundness: 0 });
+    const pill = normalizeStyle({ roundness: 1 });
+    expect(cornerRadius(sq, 300, 100)).toBe(0);
+    expect(cornerRadius(pill, 300, 100)).toBe(50);
+    expect(cornerRadius(normalizeStyle({ roundness: 0.5 }), 300, 100)).toBe(25);
+    expect(panelCss(pill, "#ff0000", 1, { w: 300, h: 100 }).borderRadius).toBe("50px");
+    expect(normalizeStyle({ roundness: 5 }).roundness).toBe(1);
+  });
+});
+
+describe("right-side panels hug the edge", () => {
+  it("edges: every right-side panel ends at the same column", () => {
+    const s = single();
+    const ws = suggestWorkspace(s.items);
+    ws.groups.find((g) => g.id === "games")!.width = 5;
+    const grid = monitorGrid(s, s.monitors[0]);
+    const layout = computeLayout(s.items, ws, grid, { ...DEFAULT_LAYOUT, kind: "panels", panelArrange: "edges" });
+    const right = layout.frames.filter((f) => f.cells.x > grid.cols / 2);
+    expect(right.length).toBeGreaterThan(1);
+    expect(new Set(right.map((f) => f.cells.x + f.cells.w)).size).toBe(1);
+    expect(cellCollisions(layout.placements)).toEqual([]);
   });
 });

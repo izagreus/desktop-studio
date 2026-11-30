@@ -8,7 +8,7 @@ import { computeLayout, DEFAULT_LAYOUT, UNSORTED } from "../core/layout";
 import { planFromLayout, planFromSnapshot } from "../core/plan";
 import { MemorySnapshotStore, newId, snapshotFromState } from "../core/snapshots";
 import type { DesktopState, Group, LayoutOptions, Plan, Point, Snapshot, Workspace } from "../core/types";
-import { normalizeStyle, type PanelStyle } from "../core/style";
+import { groupStyle, normalizeStyle, type GroupStyle, type PanelStyle } from "../core/style";
 import { platform, wallpaperApi, type WallInfo } from "../platform/api";
 import { originalWallpaper, renderForMonitor, wallMonitorFor } from "./glassService";
 import { desktopLayer, type LayerScene } from "../platform/desktopLayer";
@@ -145,6 +145,20 @@ export function useStudio() {
   const resetSuggestions = () => current && setWorkspace((ws) => ({ ...suggestWorkspace(current.items), style: ws?.style }));
   const style = normalizeStyle(workspace?.style);
   const setStyle = (patch: Partial<PanelStyle>) => setWorkspace((ws) => (ws ? { ...ws, style: normalizeStyle({ ...normalizeStyle(ws.style), ...patch }) } : ws));
+  /** Effective look of one group: shared style + that group's overrides. */
+  const styleFor = (groupId: string) => groupStyle(style, workspace?.groups.find((g) => g.id === groupId)?.style);
+  /** Change only this group's look; untouched fields keep following the shared style. */
+  const setGroupStyle = (groupId: string, patch: GroupStyle) =>
+    setWorkspace((ws) => ws ? { ...ws, groups: ws.groups.map((g) => (g.id === groupId ? { ...g, style: { ...(g.style ?? {}), ...patch } } : g)) } : ws);
+  /** Back to the shared style (all fields, or just the given ones). */
+  const resetGroupStyle = (groupId: string, keys?: (keyof PanelStyle)[]) =>
+    setWorkspace((ws) => ws ? { ...ws, groups: ws.groups.map((g) => {
+      if (g.id !== groupId) return g;
+      if (!keys) { const { style: _s, ...rest } = g; return rest; }
+      const next = { ...(g.style ?? {}) } as Record<string, unknown>;
+      for (const k of keys) delete next[k];
+      return { ...g, style: next as GroupStyle };
+    }) } : ws);
   const addSuggestedGroup = (categoryId: string) => {
     const c = CATEGORIES.find((x) => x.id === categoryId);
     if (!c || workspace?.groups.some((g) => g.id === c.id)) return;
@@ -230,7 +244,7 @@ export function useStudio() {
               const info = await wallpaperApi.info();
               const target = wallMonitorFor(info, appliedGrid);
               if (!target) throw new Error("could not match this monitor to a wallpaper slot");
-              await wallpaperApi.set(target.devicePath, await renderForMonitor(appliedState, appliedGrid, appliedLayout, info, style));
+              await wallpaperApi.set(target.devicePath, await renderForMonitor(appliedState, appliedGrid, appliedLayout, info, style, styleFor));
               log.push("Set the glass panels wallpaper (your original is backed up).");
             }
           } catch (e) {
@@ -267,7 +281,7 @@ export function useStudio() {
   /** Renders the wallpaper image for the current preview (nothing is applied). */
   const renderWallpaperPreview = async () => {
     if (!current || !grid || !layout) return null;
-    return renderForMonitor(current, grid, layout, wallpaperApi.available() ? await wallpaperApi.info() : null, style);
+    return renderForMonitor(current, grid, layout, wallpaperApi.available() ? await wallpaperApi.info() : null, style, styleFor);
   };
   const restoreWallpaper = async () => {
     setBusy(true);
@@ -289,7 +303,10 @@ export function useStudio() {
     });
   const pinGroup = (id: string, pin: { col: number; row: number }) => updateGroups((gs) => freezeOthers(gs, id).map((g) => (g.id === id ? { ...g, pin } : g)));
   const clearPins = () => updateGroups((gs) => gs.map(({ pin: _pin, width: _w, ...g }) => g));
-  const resizeGroup = (id: string, width: number) => updateGroups((gs) => freezeOthers(gs, id).map((g) => (g.id === id ? { ...g, width } : g)));
+  /** Let groups follow the arrangement again (keeps each group's own width). */
+  const releasePins = () => updateGroups((gs) => gs.map(({ pin: _pin, ...g }) => g));
+  // Resizing lets the arrangement make room (neighbours shift); only groups the user moved stay pinned.
+  const resizeGroup = (id: string, width: number) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, width } : g)));
 
   // ---------------- desktop widget layer (experimental) + editing on the desktop ----------------
   const [widgetsOn, setWidgetsOnState] = useState(() => {
@@ -330,8 +347,9 @@ export function useStudio() {
     }
     // Never leave the layer empty: until a Panels layout is on the desktop, show just the wallpaper.
     const base = lastScene.current ?? (grid ? { monitor: grid.monitor.bounds, panels: [], frames: [], spacing: grid.spacing, wallpaper: originalWallpaper(wallInfo, grid) } : null);
-    if (base) void desktopLayer.update({ ...base, style }).catch(() => {});
-  }, [appliedScene, style, grid, wallInfo, state, sim]);
+    if (base) void desktopLayer.update({ ...base, style, panels: base.panels.map((p) => ({ ...p, style: styleFor(p.groupId) })) }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appliedScene, style, grid, wallInfo, state, sim, workspace]);
 
   const setWidgetsOn = async (on: boolean) => {
     setWidgetError(null);
@@ -404,7 +422,7 @@ export function useStudio() {
   return {
     isLiveSource, live, liveRun, liveCanUndo, liveCanRedo,
     wallInfo, glassOn, setGlassOn, renderWallpaperPreview, restoreWallpaper, glassAvailable: wallpaperApi.available(),
-    pinGroup, clearPins, resizeGroup, style, setStyle,
+    pinGroup, clearPins, releasePins, resizeGroup, style, setStyle, styleFor, setGroupStyle, resetGroupStyle,
     widgetsOn, setWidgetsOn, widgetError, widgetsAvailable: desktopLayer.available(), editing, openEdit, closeEdit,
     sourceId, setSourceId, sources: platform.sources, platformKind: platform.kind,
     state, current, workspace, opts, setOpts, monitor, grid, layout, plan, caps, targetPositions,

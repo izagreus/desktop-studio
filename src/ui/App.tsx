@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { LayoutKind } from "../core/types";
+import type { LayoutKind, LayoutOptions } from "../core/types";
 import { importScan } from "../platform/api";
 import { Canvas } from "./Canvas";
 import { GroupsPanel } from "./GroupsPanel";
@@ -21,6 +21,19 @@ function useTheme(): [Theme, (t: Theme) => void] {
   return [theme, setTheme];
 }
 
+const ARRANGE: { id: NonNullable<LayoutOptions["panelArrange"]>; label: string; hint: string }[] = [
+  { id: "stack", label: "Stack", hint: "Columns of panels on one side" },
+  { id: "spread", label: "Spread", hint: "Columns spread evenly across the whole screen" },
+  { id: "board", label: "Board", hint: "Rows of panels across the top, centred, like a dashboard" },
+  { id: "center", label: "Center", hint: "Panels gathered in the middle of the screen" },
+  { id: "edges", label: "Edges", hint: "Panels on both sides, the middle left clear for your wallpaper" },
+];
+const SPACING: { id: NonNullable<LayoutOptions["panelSpacing"]>; label: string; hint: string }[] = [
+  { id: "compact", label: "Compact", hint: "1 column between panels" },
+  { id: "comfortable", label: "Comfortable", hint: "2 columns between panels" },
+  { id: "airy", label: "Airy", hint: "3 columns between panels and an extra row between stacked panels" },
+];
+
 const LAYOUTS: { id: LayoutKind; label: string; hint: string }[] = [
   { id: "panels", label: "Panels", hint: "Glass panels with a name above each group; drag a panel to move the whole group" },
   { id: "columns", label: "Columns", hint: "Each group is a vertical band of columns" },
@@ -34,7 +47,7 @@ export function App() {
   const [mode, setMode] = useState<"before" | "after">("after");
   const [selected, setSelected] = useState<string | null>(null);
   const o = s.opts;
-  const set = <K extends keyof typeof o>(k: K, v: (typeof o)[K]) => s.setOpts({ ...o, [k]: v });
+  const set = <K extends keyof typeof o>(k: K, v: (typeof o)[K]) => s.setOpts((x) => ({ ...x, [k]: v }));
 
   const onImport = async (file: File) => {
     try {
@@ -88,11 +101,29 @@ export function App() {
                 <option value="manual">Manual</option><option value="name">Name</option><option value="kind">Type</option>
               </select>
             </label>
-            <label className="field inline" title="Empty grid cells between groups">Gap
+            {o.kind !== "panels" && <label className="field inline" title="Empty grid cells between groups">Gap
               <input type="range" min={0} max={3} value={o.groupGap} onChange={(e) => set("groupGap", +e.target.value)} /><output>{o.groupGap}</output>
-            </label>
+            </label>}
             {o.kind === "panels" && (
               <>
+                <div className="seg small" role="group" aria-label="Arrangement">
+                  {ARRANGE.map((a) => (
+                    <button key={a.id} title={a.hint} className={(o.panelArrange ?? "stack") === a.id ? "on" : ""}
+                      onClick={() => { s.releasePins(); s.setOpts((x) => ({ ...x, panelArrange: a.id })); }}>{a.label}</button>
+                  ))}
+                </div>
+                <div className="seg small" role="group" aria-label="Spacing">
+                  {SPACING.map((a) => (
+                    <button key={a.id} title={a.hint} className={(o.panelSpacing ?? "comfortable") === a.id ? "on" : ""}
+                      onClick={() => { s.releasePins(); s.setOpts((x) => ({ ...x, panelSpacing: a.id })); }}>{a.label}</button>
+                  ))}
+                </div>
+                {(o.panelArrange ?? "stack") === "stack" && (
+                  <div className="seg small" role="group" aria-label="Side">
+                    <button className={o.anchor === "left" ? "on" : ""} onClick={() => { s.releasePins(); s.setOpts((x) => ({ ...x, anchor: "left" })); }}>Left</button>
+                    <button className={o.anchor === "right" ? "on" : ""} onClick={() => { s.releasePins(); s.setOpts((x) => ({ ...x, anchor: "right" })); }}>Right</button>
+                  </div>
+                )}
                 <label className="field inline" title="Icons per row in each panel">Per row
                   <input type="range" min={2} max={6} value={o.panelWidth} onChange={(e) => set("panelWidth", +e.target.value)} /><output>{o.panelWidth}</output>
                 </label>

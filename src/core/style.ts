@@ -17,8 +17,10 @@ export interface PanelStyle {
   /** Brightness / contrast of what shows through, 1 = unchanged. */
   brightness: number;
   contrast: number;
-  /** Corner radius in px at 100 %. */
+  /** Corner radius in px at 100 % (legacy; used only when a panel's size is unknown). */
   radius: number;
+  /** Corner shape: 0 = square, 1 = fully round (each corner is a half circle of the panel's shorter side). */
+  roundness: number;
   /** Show the name tag above each panel. */
   labels: boolean;
 }
@@ -33,8 +35,22 @@ export const DEFAULT_STYLE: PanelStyle = {
   brightness: 0.85,
   contrast: 1.05,
   radius: 12,
+  roundness: 0.14,
   labels: true,
 };
+
+/** Quick corner shapes for the Roundness control. */
+export const CORNER_PRESETS: { label: string; roundness: number }[] = [
+  { label: "Square", roundness: 0 },
+  { label: "Soft", roundness: 0.08 },
+  { label: "Round", roundness: 0.22 },
+  { label: "Pill", roundness: 1 },
+];
+
+/** Corner radius in px for a box of the given size. */
+export function cornerRadius(style: PanelStyle, w: number, h: number) {
+  return Math.round(style.roundness * Math.min(w, h) / 2);
+}
 
 export const STYLE_PRESETS: { id: string; label: string; style: Partial<PanelStyle> }[] = [
   { id: "glass", label: "Glass", style: { fill: "image", tint: 0.16, opacity: 0.85, blur: 18, brightness: 0.85, contrast: 1.05 } },
@@ -59,6 +75,7 @@ export function normalizeStyle(s: Partial<PanelStyle> | undefined): PanelStyle {
     brightness: clamp(m.brightness, 0.3, 1.6),
     contrast: clamp(m.contrast, 0.5, 1.6),
     radius: clamp(m.radius, 0, 32),
+    roundness: clamp(m.roundness, 0, 1),
   };
 }
 
@@ -76,7 +93,7 @@ export function rgba(hex: string, a: number) {
  * CSS for one panel (preview + widget layer). The look is built from layers so every control is independent:
  * backdrop (blur/brightness/contrast) -> base fill (image shows through / solid / gradient) -> colour tint -> sheen.
  */
-export function panelCss(style: PanelStyle, groupColor: string, scale = 1): Record<string, string> {
+export function panelCss(style: PanelStyle, groupColor: string, scale = 1, size?: { w: number; h: number }): Record<string, string> {
   const c = panelColor(style, groupColor);
   const base =
     style.fill === "solid" ? rgba("#14171f", style.opacity)
@@ -86,8 +103,26 @@ export function panelCss(style: PanelStyle, groupColor: string, scale = 1): Reco
   return {
     background: `linear-gradient(155deg, rgba(255,255,255,${0.16 * style.opacity}) 0%, rgba(255,255,255,0.03) 45%, rgba(255,255,255,0.02) 100%), linear-gradient(${tint}, ${tint}), ${base}`,
     backdropFilter: style.fill === "image" ? `blur(${style.blur * scale}px) brightness(${style.brightness}) contrast(${style.contrast}) saturate(1.4)` : `brightness(${style.brightness}) contrast(${style.contrast})`,
-    borderRadius: `${style.radius * scale}px`,
+    borderRadius: `${size ? cornerRadius(style, size.w, size.h) : style.radius * scale}px`,
     border: `${Math.max(1, scale)}px solid rgba(255,255,255,${0.12 + 0.2 * style.opacity})`,
     boxShadow: `inset 0 1px 0 rgba(255,255,255,${0.15 + 0.2 * style.opacity}), 0 ${8 * scale}px ${24 * scale}px rgba(0,0,0,${0.15 + 0.25 * style.opacity})`,
   };
+}
+
+/** Fields a single group may override (name tags stay a global choice). */
+export type GroupStyle = Partial<Omit<PanelStyle, "labels">>;
+
+/**
+ * Effective look of one group: the shared style with that group's own overrides on top.
+ * A group with its own colour field uses it as a single colour.
+ */
+export function groupStyle(shared: PanelStyle, override?: GroupStyle): PanelStyle {
+  if (!override || !Object.keys(override).length) return shared;
+  const { labels: _l, ...o } = override as Partial<PanelStyle>;
+  return normalizeStyle({ ...shared, ...o, labels: shared.labels });
+}
+
+/** Which fields of a group differ from the shared style (for the "custom" markers in the UI). */
+export function overriddenKeys(override?: GroupStyle): (keyof PanelStyle)[] {
+  return override ? (Object.keys(override) as (keyof PanelStyle)[]).filter((k) => k !== "labels") : [];
 }

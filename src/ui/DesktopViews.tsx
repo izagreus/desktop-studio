@@ -53,10 +53,10 @@ function Panels({ scene, k, edit }: { scene: LayerScene; k: number; edit?: boole
     <>
       {scene.panels.map((p) => (
         <div key={p.groupId} className="dl-panel" data-group={p.groupId}
-          style={{ left: p.rect.x * k, top: p.rect.y * k, width: p.rect.w * k, height: p.rect.h * k, ...(edit ? {} : panelCss(st, p.color, look)) }} />
+          style={{ left: p.rect.x * k, top: p.rect.y * k, width: p.rect.w * k, height: p.rect.h * k, ...(edit ? {} : panelCss(p.style ?? st, p.color, look, { w: p.rect.w * k, h: p.rect.h * k })) }} />
       ))}
       {st.labels && !edit && scene.panels.filter((p) => p.label).map((p) => (
-        <div key={p.groupId + "-tag"} className="dl-tag" style={{ left: p.label!.x * k, top: p.label!.y * k, height: p.label!.h * k, ["--c" as string]: panelColor(st, p.color), fontSize: p.label!.h * k * 0.5 }}>
+        <div key={p.groupId + "-tag"} className="dl-tag" style={{ left: p.label!.x * k, top: p.label!.y * k, height: p.label!.h * k, ["--c" as string]: panelColor(p.style ?? st, p.color), fontSize: p.label!.h * k * 0.5 }}>
           {p.name}
         </div>
       ))}
@@ -129,7 +129,7 @@ export function EditView() {
         const mine = drag?.id === p.groupId;
         const off = mine && drag!.mode === "move" ? snap(drag!) : { x: 0, y: 0 };
         const grow = mine && drag!.mode === "size" ? snap(drag!).x : 0;
-        const c = panelColor(scene.style, p.color);
+        const c = panelColor(p.style ?? scene.style, p.color);
         return (
           <div key={p.groupId}>
             <div className={`edit-panel ${mine ? "active" : ""}`} style={{ left: p.rect.x * k + off.x, top: p.rect.y * k + off.y, width: Math.max(sx, p.rect.w * k + grow), height: p.rect.h * k, ["--c" as string]: c }}>
