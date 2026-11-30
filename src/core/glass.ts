@@ -1,0 +1,53 @@
+// Geometry for the glass group panels drawn into the wallpaper behind the real desktop icons.
+// Pure and DOM-free so it can be unit-tested; rendering lives in src/ui/glassRenderer.ts.
+import { cellToPoint, type MonitorGrid } from "./grid";
+import type { DesktopState, LayoutResult, Rect } from "./types";
+
+export interface GlassPanel {
+  groupId: string;
+  name: string;
+  color: string;
+  /** Panel rectangle in monitor-local physical pixels (0,0 = monitor top-left). */
+  rect: Rect;
+  /** Name tag rectangle, above the panel when the row above is free, otherwise straddling its top edge. */
+  label: Rect;
+  labelAbove: boolean;
+}
+
+export interface GlassScene {
+  monitorId: string;
+  width: number;
+  height: number;
+  /** DPI scale (1 = 100 %). Sizes for radius, blur and text scale with it. */
+  scale: number;
+  panels: GlassPanel[];
+}
+
+export function glassScene(state: DesktopState, grid: MonitorGrid, layout: LayoutResult): GlassScene {
+  const m = grid.monitor;
+  const s = m.dpi / 96;
+  const pad = Math.round(7 * s);
+  const tagH = Math.round(30 * s);
+  const tagGap = Math.round(8 * s);
+  const occupied = new Set(Object.values(layout.placements).map((c) => `${c.col},${c.row}`));
+  // Explorer's item position is the top-left of the ICON IMAGE (measured on a real 150 % desktop), and the
+  // label is centred under it, up to one cell wide. So each item's visual box is centred on the icon:
+  // [x + icon/2 - spacing/2, x + icon/2 + spacing/2]. Vertically it starts a hair above the icon.
+  const iconPx = Math.round((state.view.iconSize || 32) * s);
+  const sx = grid.spacing.x, sy = grid.spacing.y;
+  const panels = layout.frames.map((f) => {
+    const p = cellToPoint(grid, { col: f.cells.x, row: f.cells.y });
+    const x = p.x + state.view.origin.x - m.bounds.x + iconPx / 2 - sx / 2;
+    const y = p.y + state.view.origin.y - m.bounds.y - Math.round(4 * s);
+    const left = Math.max(Math.round(4 * s), Math.round(x - pad));
+    const rect = { x: left, y: Math.round(y - pad), w: Math.round(x + f.cells.w * sx + pad) - left, h: Math.round(f.cells.h * sy - 6 * s + pad * 2) };
+    let rowAboveFree = f.cells.y > 0;
+    for (let c = f.cells.x; c < f.cells.x + f.cells.w && rowAboveFree; c++) if (occupied.has(`${c},${f.cells.y - 1}`)) rowAboveFree = false;
+    const textW = Math.round((f.name.length * 8.6 + 34) * s); // approximate; renderer measures real text
+    const label = rowAboveFree
+      ? { x: rect.x, y: rect.y - tagGap - tagH, w: Math.min(textW, rect.w), h: tagH }
+      : { x: rect.x + pad, y: rect.y - Math.round(tagH / 2), w: Math.min(textW, rect.w - pad * 2), h: tagH };
+    return { groupId: f.groupId, name: f.name, color: f.color, rect, label, labelAbove: rowAboveFree };
+  });
+  return { monitorId: m.id, width: m.bounds.w, height: m.bounds.h, scale: s, panels };
+}

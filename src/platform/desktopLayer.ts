@@ -1,0 +1,39 @@
+// Bridge to the experimental desktop widget layer and the edit overlay (Tauri only).
+import type { GlassPanel } from "../core/glass";
+import type { PanelStyle } from "../core/style";
+import type { Rect } from "../core/types";
+
+export interface LayerScene {
+  /** Monitor bounds in virtual-screen physical px. */
+  monitor: Rect;
+  style: PanelStyle;
+  panels: GlassPanel[];
+  /** Icon-cell rect of each panel (monitor-local cells) and the grid size, for the edit overlay. */
+  frames: { groupId: string; name: string; x: number; y: number; w: number; h: number }[];
+  spacing: { x: number; y: number };
+  /** Original wallpaper to draw underneath (never our own glass image). */
+  wallpaper: { path: string | null; mode: number; color: string };
+}
+
+export type EditChange = { groupId: string; pin?: { col: number; row: number }; width?: number };
+
+const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+async function core() { return import("@tauri-apps/api/core"); }
+async function ev() { return import("@tauri-apps/api/event"); }
+
+export const desktopLayer = {
+  available: isTauri,
+  show: async (bounds: Rect) => (await core()).invoke<void>("layer_show", { bounds }),
+  hide: async () => (await core()).invoke<void>("layer_hide"),
+  active: async () => (await core()).invoke<boolean>("layer_active"),
+  update: async (scene: LayerScene) => (await core()).invoke<void>("layer_update", { scene }),
+  scene: async () => (await core()).invoke<LayerScene | null>("layer_scene"),
+  openEdit: async (bounds: Rect) => (await core()).invoke<void>("edit_open", { bounds }),
+  closeEdit: async () => (await core()).invoke<void>("edit_close"),
+  onScene: async (cb: (s: LayerScene) => void) => (await ev()).listen<LayerScene>("layer-scene", (e) => cb(e.payload)),
+  /** Edit overlay -> main window. */
+  sendEdit: async (c: EditChange) => (await ev()).emitTo("main", "edit-change", c),
+  onEdit: async (cb: (c: EditChange) => void) => (await ev()).listen<EditChange>("edit-change", (e) => cb(e.payload)),
+  onEditToggle: async (cb: () => void) => (await ev()).listen("edit-toggle", () => cb()),
+  onEditState: async (cb: (open: boolean) => void) => (await ev()).listen<boolean>("edit-state", (e) => cb(e.payload)),
+};

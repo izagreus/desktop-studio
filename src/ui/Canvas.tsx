@@ -1,0 +1,149 @@
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { cellToPoint } from "../core/grid";
+import { panelColor, panelCss } from "../core/style";
+import { UNSORTED } from "../core/layout";
+import type { DesktopItem } from "../core/types";
+import type { Studio } from "./useStudio";
+
+const KIND_GLYPH: Record<DesktopItem["kind"], string> = {
+  system: "◆", shortcut: "↗", internetShortcut: "◎", application: "▣", folder: "▭", file: "≡",
+};
+
+function initials(name: string) {
+  const words = name.replace(/[^\p{L}\p{N} ]/gu, " ").trim().split(/\s+/);
+  return ((words[0]?.[0] ?? "?") + (words[1]?.[0] ?? "")).toUpperCase();
+}
+
+export function Canvas({ s, mode, selected, onSelect }: { s: Studio; mode: "before" | "after"; selected: string | null; onSelect: (id: string | null) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 800, h: 480 });
+  const [drag, setDrag] = useState<{ id: string; x0: number; y0: number; dx: number; dy: number } | null>(null);
+  const resizeRef = useRef<{ id: string; x0: number; w0: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const cur = s.current;
+  const union = useMemo(() => {
+    if (!cur?.monitors.length) return { x: 0, y: 0, w: 1920, h: 1080 };
+    const xs = cur.monitors.flatMap((m) => [m.bounds.x, m.bounds.x + m.bounds.w]);
+    const ys = cur.monitors.flatMap((m) => [m.bounds.y, m.bounds.y + m.bounds.h]);
+    return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+  }, [cur]);
+
+  if (!cur || !s.workspace) return <div className="canvas-wrap" ref={box}><div className="empty">Scanning…</div></div>;
+
+  const pad = 8;
+  const scale = Math.min((size.w - pad * 2) / union.w, (size.h - pad * 2) / union.h);
+  const offX = (size.w - union.w * scale) / 2;
+  const offY = (size.h - union.h * scale) / 2;
+  const vx = (x: number) => offX + (x - union.x) * scale; // virtual-screen -> canvas
+  const vy = (y: number) => offY + (y - union.y) * scale;
+  const o = cur.view.origin;
+  const sp = cur.view.spacing;
+  const tileW = sp.x * scale;
+  const tileH = sp.y * scale;
+  const showLabels = tileW >= 44;
+  const glyph = Math.max(8, Math.min(tileW * 0.5, 34));
+  const groupOf = (id: string) => s.workspace!.groups.find((g) => g.id === s.workspace!.assignments[id]) ?? UNSORTED;
+  const positions = mode === "after" ? s.targetPositions : Object.fromEntries(cur.items.map((i) => [i.id, i.position]));
+  const panelsMode = mode === "after" && !s.restoreFrom && s.opts.kind === "panels";
+  // While dragging a group, show it snapped to whole grid cells.
+  const snapOff = drag ? { x: Math.round(drag.dx / tileW) * tileW, y: Math.round(drag.dy / tileH) * tileH } : { x: 0, y: 0 };
+
+  const onDrop = (groupId: string) => (e: React.DragEvent) => {
+    const id = e.dataTransfer.getData("text/item-id");
+    if (id) { e.preventDefault(); s.assignItem(id, groupId); }
+  };
+
+  return (
+    <div className="canvas-wrap" ref={box} onClick={() => onSelect(null)}>
+      {cur.monitors.map((m) => {
+        const active = m.id === s.monitor?.id;
+        return (
+          <div key={m.id} className={`monitor ${active ? "active" : ""}`}
+            style={{ left: vx(m.bounds.x), top: vy(m.bounds.y), width: m.bounds.w * scale, height: m.bounds.h * scale }}
+            onClick={(e) => { e.stopPropagation(); s.setOpts((x) => ({ ...x, monitorId: m.id })); }}>
+            <div className="taskbar" style={{ top: (m.work.y + m.work.h - m.bounds.y) * scale, height: Math.max(0, (m.bounds.y + m.bounds.h - (m.work.y + m.work.h)) * scale) }} />
+            <span className="monitor-tag">{m.primary ? "Primary · " : ""}{m.bounds.w}×{m.bounds.h} · {Math.round((m.dpi / 96) * 100)}%</span>
+          </div>
+        );
+      })}
+
+      {mode === "after" && !s.restoreFrom && s.grid && s.layout?.frames.map((f) => {
+        const p = cellToPoint(s.grid!, { col: f.cells.x, row: f.cells.y });
+        const mine = drag?.id === f.groupId;
+        const off = mine ? snapOff : { x: 0, y: 0 };
+        return (
+          <div key={f.groupId} className={`frame ${panelsMode ? "panel" : ""} ${mine ? "dragging" : ""}`}
+            title={panelsMode ? `${f.name} · drag to move the whole group · drop an icon here to add it` : `${f.name} · drop an icon here to move it into this group`}
+            onDragOver={(e) => e.preventDefault()} onDrop={onDrop(f.groupId)}
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => {
+              if (!panelsMode || e.button !== 0) return;
+              e.preventDefault();
+              try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* capture is a nicety; dragging still works */ }
+              setDrag({ id: f.groupId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0 });
+            }}
+            onPointerMove={(e) => { if (mine) setDrag({ ...drag!, dx: e.clientX - drag!.x0, dy: e.clientY - drag!.y0 }); }}
+            onPointerUp={() => {
+              if (!mine) return;
+              const dc = Math.round(drag!.dx / tileW), dr = Math.round(drag!.dy / tileH);
+              setDrag(null);
+              if (dc || dr) s.pinGroup(f.groupId, { col: f.cells.x + dc, row: f.cells.y - 1 + dr });
+            }}
+            onPointerCancel={() => setDrag(null)}
+            style={{ ...(panelsMode ? panelCss(s.style, f.color, Math.max(0.2, scale * (s.monitor?.dpi ?? 96) / 96)) : {}),
+              left: vx(p.x + o.x) - 3 + off.x, top: vy(p.y + o.y) - 3 + off.y, width: f.cells.w * tileW + 6, height: f.cells.h * tileH + 6, ["--c" as string]: panelColor(s.style, f.color),
+              ["--tag" as string]: `${Math.round(Math.min(tileH * 0.42, 22))}px` }}>
+            <span className="frame-label">{f.name}</span>
+            {panelsMode && (
+              <span className="resize-handle" title="Drag to resize: wider spreads icons into rows, narrower stacks them in a column"
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return;
+                  e.preventDefault();
+                  e.stopPropagation(); // don't start moving the group
+                  try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+                  resizeRef.current = { id: f.groupId, x0: e.clientX, w0: f.cells.w };
+                }}
+                onPointerMove={(e) => {
+                  const r = resizeRef.current;
+                  if (!r || r.id !== f.groupId) return;
+                  e.stopPropagation();
+                  const w = Math.max(1, Math.round((r.w0 * tileW + (e.clientX - r.x0)) / tileW));
+                  if (w !== f.cells.w) s.resizeGroup(f.groupId, w);
+                }}
+                onPointerUp={(e) => { e.stopPropagation(); resizeRef.current = null; }}
+                onPointerCancel={() => { resizeRef.current = null; }}
+              />
+            )}
+          </div>
+        );
+      })}
+
+      {cur.items.map((it) => {
+        const p = positions[it.id] ?? it.position;
+        const g = groupOf(it.id);
+        const moved = mode === "after" && (p.x !== it.position.x || p.y !== it.position.y);
+        const off = drag && mode === "after" && g.id === drag.id && s.layout?.placements[it.id] ? snapOff : { x: 0, y: 0 };
+        return (
+          <button key={it.id} className={`tile ${selected === it.id ? "selected" : ""} ${it.hidden ? "hidden-item" : ""} ${moved ? "moved" : ""} ${off.x || off.y ? "dragging" : ""}`}
+            draggable onDragStart={(e) => e.dataTransfer.setData("text/item-id", it.id)}
+            title={`${it.name}\n${it.parsingPath}\nGroup: ${g.name}`}
+            onClick={(e) => { e.stopPropagation(); onSelect(it.id); }}
+            style={{ width: tileW, height: tileH, transform: `translate(${vx(p.x + o.x) + off.x}px, ${vy(p.y + o.y) + off.y}px)`, ["--c" as string]: g.color }}>
+            <span className="glyph" style={{ width: glyph, height: glyph, fontSize: Math.max(6, Math.min(glyph * 0.42, 13)) }}>
+              {glyph >= 14 && initials(it.name)}
+              {glyph >= 22 && <i className="kind">{KIND_GLYPH[it.kind]}</i>}
+            </span>
+            {showLabels && <span className="tile-name">{it.name}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}

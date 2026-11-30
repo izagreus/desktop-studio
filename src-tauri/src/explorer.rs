@@ -1,0 +1,388 @@
+//! Explorer desktop adapter: read (Stage 1) and position write (Stage 3).
+//!
+//! Path (documented COM only, see docs/RESEARCH.md):
+//!   IShellWindows::FindWindowSW(CSIDL_DESKTOP, SWC_DESKTOP) -> IServiceProvider
+//!   -> QueryService(SID_STopLevelBrowser) -> IShellBrowser::QueryActiveShellView -> IFolderView2
+//!
+//! The only write is `IFolderView::SelectAndPositionItems(SVSI_POSITIONITEM)` (icon positions). It never calls
+//! `SetCurrentFolderFlags` (auto-arrange / align-to-grid stay as the user set them) and never touches files.
+//! The wire format matches `ScanPayload` in src/core/scan.ts and tools/probe-desktop.ps1.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default)]
+pub struct WireRect {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq)]
+pub struct WirePoint {
+    pub x: i32,
+    pub y: i32,
+}
+
+#[derive(Serialize, Debug)]
+pub struct WireMonitor {
+    pub device: String,
+    pub primary: bool,
+    pub bounds: WireRect,
+    pub work: WireRect,
+    pub dpi: u32,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct WireView {
+    pub window_rect: WireRect,
+    pub view_mode: u32,
+    pub icon_size: i32,
+    pub spacing: WirePoint,
+    pub auto_arrange: bool,
+    pub snap_to_grid: bool,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct WireItem {
+    pub name: String,
+    pub parsing_path: String,
+    pub attributes: u32,
+    pub position: WirePoint,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanPayload {
+    pub captured_at: String,
+    pub monitors: Vec<WireMonitor>,
+    pub virtual_screen: WireRect,
+    pub view: WireView,
+    pub items: Vec<WireItem>,
+}
+
+/// Explorer restarts surface as RPC errors; the UI maps this prefix to "reconnect and retry".
+pub const DISCONNECTED: &str = "disconnected";
+
+#[cfg(windows)]
+pub use imp::scan;
+
+#[cfg(not(windows))]
+pub fn scan() -> Result<ScanPayload, String> {
+    Err("not-available: the Explorer desktop exists only on Windows".into())
+}
+
+#[cfg(windows)]
+mod imp {
+    use super::*;
+    use windows::core::{Interface, PWSTR};
+    use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, RPC_E_DISCONNECTED};
+    use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW};
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IServiceProvider, CLSCTX_ALL,
+        COINIT_APARTMENTTHREADED,
+    };
+    use windows::Win32::System::SystemServices::{SFGAO_FILESYSTEM, SFGAO_FOLDER, SFGAO_HIDDEN, SFGAO_LINK, SFGAO_STREAM};
+    use windows::Win32::System::Variant::VARIANT;
+    use windows::Win32::UI::HiDpi::{
+        GetDpiForMonitor, SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, MDT_EFFECTIVE_DPI,
+    };
+    use windows::Win32::UI::Shell::Common::ITEMIDLIST;
+    use windows::Win32::UI::Shell::{
+        IFolderView2, IShellBrowser, IShellItem, IShellWindows, ShellWindows, CSIDL_DESKTOP, FOLDERVIEWMODE,
+        FWF_AUTOARRANGE, FWF_SNAPTOGRID, SID_STopLevelBrowser, SIGDN_DESKTOPABSOLUTEPARSING, SIGDN_NORMALDISPLAY, SVGIO_ALLVIEW, SVSI_POSITIONITEM, SWC_DESKTOP,
+        SWFO_NEEDDISPATCH,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetSystemMetrics, GetWindowRect, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+    };
+
+    fn rect(r: RECT) -> WireRect {
+        WireRect { x: r.left, y: r.top, w: r.right - r.left, h: r.bottom - r.top }
+    }
+
+    fn map_err(context: &str, e: windows::core::Error) -> String {
+        if e.code() == RPC_E_DISCONNECTED || e.code().0 as u32 == 0x800706BA {
+            format!("{DISCONNECTED}: {context}: Explorer restarted or is not running")
+        } else {
+            format!("{context}: {e}")
+        }
+    }
+
+    /// COM apartment scoped to the worker thread that runs the scan.
+    struct Apartment;
+    impl Apartment {
+        fn enter() -> Result<Self, String> {
+            unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok().map_err(|e| map_err("CoInitializeEx", e))?;
+            Ok(Apartment)
+        }
+    }
+    impl Drop for Apartment {
+        fn drop(&mut self) {
+            unsafe { CoUninitialize() };
+        }
+    }
+
+    unsafe fn take_pwstr(p: PWSTR) -> String {
+        let s = p.to_string().unwrap_or_default();
+        CoTaskMemFree(Some(p.0 as *const _));
+        s
+    }
+
+    unsafe extern "system" fn monitor_cb(hmon: HMONITOR, _hdc: HDC, _r: *mut RECT, data: LPARAM) -> windows::core::BOOL {
+        let out = &mut *(data.0 as *mut Vec<WireMonitor>);
+        let mut mi = MONITORINFOEXW::default();
+        mi.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+        if GetMonitorInfoW(hmon, &mut mi as *mut MONITORINFOEXW as *mut MONITORINFO).as_bool() {
+            let (mut dx, mut dy) = (96u32, 96u32);
+            let _ = GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
+            let len = mi.szDevice.iter().position(|&c| c == 0).unwrap_or(mi.szDevice.len());
+            out.push(WireMonitor {
+                device: String::from_utf16_lossy(&mi.szDevice[..len]),
+                primary: mi.monitorInfo.dwFlags & 1 == 1,
+                bounds: rect(mi.monitorInfo.rcMonitor),
+                work: rect(mi.monitorInfo.rcWork),
+                dpi: dx,
+            });
+        }
+        true.into()
+    }
+
+    unsafe fn desktop_view() -> Result<(IFolderView2, HWND), String> {
+        let windows: IShellWindows =
+            CoCreateInstance(&ShellWindows, None, CLSCTX_ALL).map_err(|e| map_err("ShellWindows", e))?;
+        let loc = VARIANT::from(CSIDL_DESKTOP as i32);
+        let root = VARIANT::default();
+        let mut hwnd = 0i32;
+        let disp = windows
+            .FindWindowSW(&loc, &root, SWC_DESKTOP, &mut hwnd, SWFO_NEEDDISPATCH)
+            .map_err(|e| map_err("FindWindowSW(desktop)", e))?;
+        let sp: IServiceProvider = disp.cast().map_err(|e| map_err("IServiceProvider", e))?;
+        let browser: IShellBrowser =
+            sp.QueryService(&SID_STopLevelBrowser).map_err(|e| map_err("SID_STopLevelBrowser", e))?;
+        let view = browser.QueryActiveShellView().map_err(|e| map_err("QueryActiveShellView", e))?;
+        let fv: IFolderView2 = view.cast().map_err(|e| map_err("IFolderView2", e))?;
+        let view_hwnd = browser.GetWindow().map_err(|e| map_err("IShellBrowser::GetWindow", e))?;
+        Ok((fv, view_hwnd))
+    }
+
+    fn scan_on_this_thread() -> Result<ScanPayload, String> {
+        let _apt = Apartment::enter()?;
+        unsafe {
+            // Physical pixels for monitor rects, matching Explorer's per-monitor-aware coordinates.
+            let _ = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+
+            let mut monitors: Vec<WireMonitor> = Vec::new();
+            let _ = EnumDisplayMonitors(None, None, Some(monitor_cb), LPARAM(&mut monitors as *mut _ as isize));
+
+            let (fv, view_hwnd) = desktop_view()?;
+            let mut wr = RECT::default();
+            GetWindowRect(view_hwnd, &mut wr).map_err(|e| map_err("GetWindowRect", e))?;
+
+            let flags = fv.GetCurrentFolderFlags().map_err(|e| map_err("GetCurrentFolderFlags", e))?;
+            let view_mode = fv.GetCurrentViewMode().map_err(|e| map_err("GetCurrentViewMode", e))?;
+            let (mut vm, mut icon) = (FOLDERVIEWMODE::default(), 0i32);
+            fv.GetViewModeAndIconSize(&mut vm, &mut icon).map_err(|e| map_err("GetViewModeAndIconSize", e))?;
+            let mut spacing = POINT::default();
+            fv.GetSpacing(&mut spacing).map_err(|e| map_err("GetSpacing", e))?;
+
+            let count = fv.ItemCount(SVGIO_ALLVIEW).map_err(|e| map_err("ItemCount", e))?;
+            let mut items = Vec::with_capacity(count as usize);
+            for i in 0..count {
+                let pidl: *mut ITEMIDLIST = fv.Item(i).map_err(|e| map_err("IFolderView::Item", e))?;
+                let pos = fv.GetItemPosition(pidl);
+                CoTaskMemFree(Some(pidl as *const _));
+                let pos = pos.map_err(|e| map_err("GetItemPosition", e))?;
+                let si: IShellItem = fv.GetItem(i).map_err(|e| map_err("IFolderView2::GetItem", e))?;
+                let name = si.GetDisplayName(SIGDN_NORMALDISPLAY).map(|p| take_pwstr(p)).unwrap_or_default();
+                let path = si.GetDisplayName(SIGDN_DESKTOPABSOLUTEPARSING).map(|p| take_pwstr(p)).unwrap_or_default();
+                let mask = SFGAO_LINK | SFGAO_FOLDER | SFGAO_FILESYSTEM | SFGAO_HIDDEN | SFGAO_STREAM;
+                let attrs = si.GetAttributes(mask).map(|a| a.0).unwrap_or(0);
+                items.push(WireItem { name, parsing_path: path, attributes: attrs, position: WirePoint { x: pos.x, y: pos.y } });
+            }
+
+            Ok(ScanPayload {
+                captured_at: crate::store::now_iso(),
+                monitors,
+                virtual_screen: WireRect {
+                    x: GetSystemMetrics(SM_XVIRTUALSCREEN),
+                    y: GetSystemMetrics(SM_YVIRTUALSCREEN),
+                    w: GetSystemMetrics(SM_CXVIRTUALSCREEN),
+                    h: GetSystemMetrics(SM_CYVIRTUALSCREEN),
+                },
+                view: WireView {
+                    window_rect: rect(wr),
+                    view_mode: view_mode as u32,
+                    icon_size: icon,
+                    spacing: WirePoint { x: spacing.x, y: spacing.y },
+                    auto_arrange: flags & (FWF_AUTOARRANGE.0 as u32) != 0,
+                    snap_to_grid: flags & (FWF_SNAPTOGRID.0 as u32) != 0,
+                },
+                items,
+            })
+        }
+    }
+
+    /// Runs on a dedicated thread so the STA apartment and DPI context never leak into Tauri's runtime.
+    pub fn scan() -> Result<ScanPayload, String> {
+        std::thread::spawn(scan_on_this_thread).join().map_err(|_| "scan thread panicked".to_string())?
+    }
+
+    fn write_on_this_thread(moves: Vec<MoveIn>) -> Result<usize, String> {
+        if moves.is_empty() {
+            return Ok(0);
+        }
+        let _apt = Apartment::enter()?;
+        unsafe {
+            let (fv, _) = desktop_view()?;
+            let flags = fv.GetCurrentFolderFlags().map_err(|e| map_err("GetCurrentFolderFlags", e))?;
+            if flags & (FWF_AUTOARRANGE.0 as u32) != 0 {
+                return Err("auto-arrange-on: Explorer ignores positions while Auto arrange is on".into());
+            }
+            // Resolve ids against a fresh enumeration so we never act on stale indices.
+            let count = fv.ItemCount(SVGIO_ALLVIEW).map_err(|e| map_err("ItemCount", e))?;
+            let mut paths = Vec::with_capacity(count as usize);
+            for i in 0..count {
+                let si: IShellItem = fv.GetItem(i).map_err(|e| map_err("IFolderView2::GetItem", e))?;
+                paths.push(si.GetDisplayName(SIGDN_DESKTOPABSOLUTEPARSING).map(|p| take_pwstr(p)).unwrap_or_default());
+            }
+            let targets = match_moves(&ids_for(&paths), &moves)?;
+
+            let mut pidls: Vec<*mut ITEMIDLIST> = Vec::with_capacity(targets.len());
+            let mut points: Vec<POINT> = Vec::with_capacity(targets.len());
+            let free = |pidls: &[*mut ITEMIDLIST]| {
+                for p in pidls {
+                    CoTaskMemFree(Some(*p as *const _));
+                }
+            };
+            for (i, to) in &targets {
+                match fv.Item(*i as i32) {
+                    Ok(pidl) => {
+                        pidls.push(pidl);
+                        points.push(POINT { x: to.x, y: to.y });
+                    }
+                    Err(e) => {
+                        free(&pidls);
+                        return Err(map_err("IFolderView::Item", e));
+                    }
+                }
+            }
+            let apidl: Vec<*const ITEMIDLIST> = pidls.iter().map(|p| *p as *const ITEMIDLIST).collect();
+            let result = fv.SelectAndPositionItems(apidl.len() as u32, apidl.as_ptr(), Some(points.as_ptr()), SVSI_POSITIONITEM.0 as u32);
+            free(&pidls);
+            result.map_err(|e| map_err("SelectAndPositionItems", e))?;
+            Ok(targets.len())
+        }
+    }
+
+    /// Positions icons only. Callers (the TS apply engine) snapshot first and verify with a fresh scan after.
+    pub fn set_positions(moves: Vec<MoveIn>) -> Result<usize, String> {
+        std::thread::spawn(move || write_on_this_thread(moves)).join().map_err(|_| "write thread panicked".to_string())?
+    }
+}
+
+/// One requested icon move. `id` is the domain identity from src/core/identity.ts.
+#[derive(Deserialize, Debug, Clone)]
+pub struct MoveIn {
+    pub id: String,
+    pub to: WirePoint,
+}
+
+/// Must stay identical to `identityKey` in src/core/identity.ts.
+pub fn identity_key(parsing_path: &str) -> String {
+    parsing_path.trim().replace('/', "\\").trim_end_matches('\\').to_lowercase()
+}
+
+/// Ids for items in view order, with the same "#n" disambiguation as `buildItems` in identity.ts.
+pub fn ids_for(paths: &[String]) -> Vec<String> {
+    let mut seen = std::collections::HashMap::<String, usize>::new();
+    paths
+        .iter()
+        .map(|p| {
+            let key = identity_key(p);
+            let n = seen.entry(key.clone()).or_insert(0);
+            *n += 1;
+            if *n > 1 { format!("{key}#{n}") } else { key }
+        })
+        .collect()
+}
+
+/// Resolve moves to view indices. Every id must exist exactly once; otherwise nothing is written.
+pub fn match_moves(ids: &[String], moves: &[MoveIn]) -> Result<Vec<(usize, WirePoint)>, String> {
+    let index: std::collections::HashMap<&str, usize> = ids.iter().enumerate().map(|(i, id)| (id.as_str(), i)).collect();
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::with_capacity(moves.len());
+    let mut missing = Vec::new();
+    for m in moves {
+        if !seen.insert(m.id.as_str()) {
+            return Err(format!("duplicate move for {}", m.id));
+        }
+        match index.get(m.id.as_str()) {
+            Some(&i) => out.push((i, m.to)),
+            None => missing.push(m.id.clone()),
+        }
+    }
+    if !missing.is_empty() {
+        return Err(format!("missing: {} item(s) are no longer on the desktop: {}", missing.len(), missing.join(", ")));
+    }
+    Ok(out)
+}
+
+#[cfg(windows)]
+pub use imp::set_positions;
+
+#[cfg(not(windows))]
+pub fn set_positions(_moves: Vec<MoveIn>) -> Result<usize, String> {
+    Err("not-available: the Explorer desktop exists only on Windows".into())
+}
+
+
+#[cfg(test)]
+mod id_tests {
+    use super::*;
+
+    #[test]
+    fn identity_matches_ts_rules() {
+        assert_eq!(identity_key(" C:/Users/Demo/Desktop/Steam.LNK "), "c:\\users\\demo\\desktop\\steam.lnk");
+        assert_eq!(identity_key("C:\\Users\\Demo\\"), "c:\\users\\demo");
+        assert_eq!(identity_key("::{645FF040-5081-101B-9F08-00AA002F954E}"), "::{645ff040-5081-101b-9f08-00aa002f954e}");
+    }
+
+    #[test]
+    fn duplicates_get_numbered_like_ts() {
+        let ids = ids_for(&["C:\\a.txt".into(), "c:\\A.txt".into(), "c:\\b.txt".into(), "C:\\a.txt".into()]);
+        assert_eq!(ids, ["c:\\a.txt", "c:\\a.txt#2", "c:\\b.txt", "c:\\a.txt#3"]);
+    }
+
+    #[test]
+    fn match_moves_is_all_or_nothing() {
+        let ids = ids_for(&["C:\\a.lnk".into(), "C:\\b.lnk".into()]);
+        let mv = |id: &str, x| MoveIn { id: id.into(), to: WirePoint { x, y: 2 } };
+        let ok = match_moves(&ids, &[mv("c:\\b.lnk", 141), mv("c:\\a.lnk", 29)]).unwrap();
+        assert_eq!(ok, vec![(1, WirePoint { x: 141, y: 2 }), (0, WirePoint { x: 29, y: 2 })]);
+        assert!(match_moves(&ids, &[mv("c:\\a.lnk", 1), mv("c:\\gone.lnk", 2)]).unwrap_err().starts_with("missing"));
+        assert!(match_moves(&ids, &[mv("c:\\a.lnk", 1), mv("c:\\a.lnk", 2)]).unwrap_err().starts_with("duplicate"));
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    /// Read-only smoke test against the real Explorer desktop. Opt in with:
+    ///   cargo test -- --ignored real_desktop_scan --nocapture
+    #[test]
+    #[ignore]
+    fn real_desktop_scan() {
+        let s = super::scan().expect("scan");
+        let v = &s.view;
+        println!(
+            "items={} monitors={} spacing={}x{} autoArrange={} snap={} iconSize={} window={:?}",
+            s.items.len(), s.monitors.len(), v.spacing.x, v.spacing.y, v.auto_arrange, v.snap_to_grid, v.icon_size, v.window_rect
+        );
+        assert!(!s.monitors.is_empty());
+        assert!(!s.items.is_empty());
+        assert!(s.items.iter().all(|i| !i.parsing_path.is_empty()));
+        assert!(v.spacing.x > 0 && v.spacing.y > 0);
+    }
+}

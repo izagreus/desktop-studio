@@ -1,0 +1,133 @@
+// Shared domain model. Coordinates are Explorer desktop-view client pixels (physical) unless noted.
+
+export interface Point { x: number; y: number }
+export interface Rect { x: number; y: number; w: number; h: number }
+export interface Cell { col: number; row: number }
+
+export type ItemKind = "shortcut" | "internetShortcut" | "application" | "folder" | "file" | "system";
+export type ItemSource = "user" | "public" | "virtual" | "other";
+
+export interface DesktopItem {
+  /** Stable identity: normalized parsing path (see identity.ts). */
+  id: string;
+  name: string;
+  parsingPath: string;
+  kind: ItemKind;
+  ext: string | null;
+  source: ItemSource;
+  hidden: boolean;
+  position: Point;
+  /** Resolved .lnk target when the adapter knows it (Stage 2). */
+  target?: string | null;
+}
+
+export interface Monitor {
+  id: string;
+  primary: boolean;
+  /** Virtual-screen coordinates. */
+  bounds: Rect;
+  work: Rect;
+  dpi: number;
+}
+
+export interface ViewInfo {
+  /** View window origin in virtual-screen coords; item positions are relative to it. */
+  origin: Point;
+  autoArrange: boolean;
+  snapToGrid: boolean;
+  iconSize: number;
+  spacing: Point;
+  viewMode: number;
+}
+
+export interface DesktopState {
+  capturedAt: string;
+  source: "explorer" | "fixture" | "mock";
+  monitors: Monitor[];
+  view: ViewInfo;
+  items: DesktopItem[];
+  warnings: string[];
+}
+
+export interface Group {
+  id: string;
+  name: string;
+  color: string;
+  /** Lower = earlier in layout order. */
+  order: number;
+  /** Manual item order inside the group (ids). Items not listed are appended by sort. */
+  itemOrder: string[];
+  /** Panels layout: top-left cell (label row) the user dragged this group to, monitor-local. Unset = automatic. */
+  pin?: Cell;
+  /** Panels layout: icons per row the user resized this group to (1 = single column). Unset = layout default. */
+  width?: number;
+}
+
+export interface Workspace {
+  groups: Group[];
+  /** Panel look (see style.ts); missing fields fall back to defaults. */
+  style?: Partial<import("./style").PanelStyle>;
+  /** itemId -> groupId */
+  assignments: Record<string, string>;
+}
+
+export type LayoutKind = "panels" | "columns" | "zones" | "dock";
+export type SortMode = "manual" | "name" | "kind";
+
+export interface LayoutOptions {
+  kind: LayoutKind;
+  monitorId: string;
+  sort: SortMode;
+  /** Empty cells between groups. */
+  groupGap: number;
+  /** Icons per row in "panels" layout. */
+  panelWidth: number;
+  /** Columns each group starts with in "columns" layout. */
+  columnsPerGroup: number;
+  /** Which side of the monitor the layout grows from. */
+  anchor: "left" | "right";
+  /** Dock-style row placement. */
+  dockEdge: "bottom" | "top";
+  /** Extra cell spacing multiplier preview only (Explorer spacing is a system setting). */
+  includeHidden: boolean;
+}
+
+export interface GroupFrame { groupId: string; name: string; color: string; cells: Rect /* in cells */ }
+
+export interface LayoutResult {
+  placements: Record<string, Cell>;
+  frames: GroupFrame[];
+  overflow: string[];
+  warnings: string[];
+}
+
+export interface Snapshot {
+  id: string;
+  name: string;
+  createdAt: string;
+  kind: "manual" | "before-apply" | "scan";
+  monitorSignature: string;
+  spacing: Point;
+  gridOrigin: Point;
+  positions: Record<string, Point>;
+  names: Record<string, string>;
+  workspace?: Workspace;
+}
+
+export interface Move { id: string; from: Point; to: Point }
+
+export type BlockerCode =
+  | "auto-arrange-on"
+  | "adapter-read-only"
+  | "monitor-missing"
+  | "no-moves";
+
+export interface Plan {
+  createdAt: string;
+  monitorSignature: string;
+  moves: Move[];
+  unchanged: string[];
+  missing: string[];
+  blockers: { code: BlockerCode; message: string }[];
+  warnings: string[];
+}

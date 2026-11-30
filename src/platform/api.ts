@@ -1,0 +1,140 @@
+import { AdapterError, FixtureAdapter, type DesktopAdapter } from "../core/adapter";
+import { stateFromScan, type ScanPayload } from "../core/scan";
+import { LocalStorageSnapshotStore, type SnapshotStore } from "../core/snapshots";
+import type { DesktopState, Snapshot, Workspace } from "../core/types";
+import { FIXTURES } from "../fixtures";
+
+export interface Persisted { workspace: Workspace | null; baseline: Snapshot | null }
+
+export interface Source { id: string; label: string; live: boolean }
+
+export interface Platform {
+  kind: "tauri" | "browser";
+  sources: Source[];
+  adapterFor(sourceId: string): DesktopAdapter;
+  snapshots: SnapshotStore;
+  load(): Promise<Persisted>;
+  save(p: Persisted): Promise<void>;
+}
+
+const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<T>(cmd, args);
+}
+
+export interface WallInfo {
+  monitors: { devicePath: string; rect: { x: number; y: number; w: number; h: number }; wallpaper: string }[];
+  position: number;
+  slideshow: boolean;
+  background: number;
+  wallpaperEngine: boolean;
+  glassActive: boolean;
+  originals: WallInfo["monitors"];
+}
+
+/** Glass panels on the real desktop = a generated wallpaper (Tauri only). Originals are backed up first. */
+export const wallpaperApi = {
+  available: () => isTauri(),
+  info: () => invoke<WallInfo>("wallpaper_info"),
+  image: (path: string) => invoke<ArrayBuffer>("wallpaper_image", { path }),
+  async set(devicePath: string, png: Blob): Promise<string> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<string>("set_glass_wallpaper", new Uint8Array(await png.arrayBuffer()), { headers: { "x-device": devicePath } });
+  },
+  restore: () => invoke<void>("restore_wallpaper"),
+};
+
+/**
+ * Real Explorer desktop. Reads via IFolderView2; writes via SelectAndPositionItems (Stage 3).
+ * Only ever driven by applyPlan/History, which snapshot first and verify/roll back after.
+ */
+class ExplorerAdapter implements DesktopAdapter {
+  capabilities() {
+    return { canWrite: true, label: "Explorer desktop" };
+  }
+  async read(): Promise<DesktopState> {
+    try {
+      return stateFromScan(await invoke<ScanPayload>("scan_desktop"), "explorer");
+    } catch (e) {
+      const msg = String(e);
+      throw new AdapterError(msg.startsWith("disconnected") ? "disconnected" : "not-available", msg);
+    }
+  }
+  async setPositions(moves: { id: string; to: { x: number; y: number } }[]): Promise<void> {
+    try {
+      await invoke<number>("set_desktop_positions", { moves: moves.map((m) => ({ id: m.id, to: { x: m.to.x, y: m.to.y } })) });
+    } catch (e) {
+      const msg = String(e);
+      throw new AdapterError(msg.startsWith("disconnected") ? "disconnected" : "write-failed", msg);
+    }
+  }
+}
+
+class TauriSnapshotStore implements SnapshotStore {
+  list = () => invoke<Snapshot[]>("list_snapshots");
+  get = async (id: string) => (await this.list()).find((s) => s.id === id);
+  save = (snapshot: Snapshot) => invoke<void>("save_snapshot", { snapshot });
+  remove = (id: string) => invoke<void>("delete_snapshot", { id });
+}
+
+const imported = new Map<string, DesktopState>();
+
+/** Register a scan JSON produced by tools/probe-desktop.ps1 (browser dev mode). */
+export function importScan(label: string, scan: ScanPayload): Source {
+  const id = `import-${imported.size + 1}`;
+  imported.set(id, stateFromScan(scan, "fixture"));
+  const src = { id, label: `Imported · ${label}`, live: false };
+  platform.sources.push(src);
+  return src;
+}
+
+function fixtureAdapter(id: string): DesktopAdapter {
+  const imp = imported.get(id);
+  if (imp) return new FixtureAdapter(imp, "Imported scan");
+  const f = FIXTURES.find((x) => x.id === id) ?? FIXTURES[0];
+  return new FixtureAdapter(stateFromScan(structuredClone(f.scan), "fixture"), f.label);
+}
+
+const LS_KEY = "desktop-studio.persisted";
+
+function makePlatform(): Platform {
+  const fixtureSources: Source[] = FIXTURES.map((f) => ({ id: f.id, label: f.label, live: false }));
+  if (isTauri()) {
+    return {
+      kind: "tauri",
+      sources: [{ id: "explorer", label: "This PC · Explorer desktop", live: true }, ...fixtureSources],
+      adapterFor: (id) => (id === "explorer" ? new ExplorerAdapter() : fixtureAdapter(id)),
+      snapshots: new TauriSnapshotStore(),
+      load: async () => {
+        const v = await invoke<Persisted | null>("load_workspace");
+        return { workspace: v?.workspace ?? null, baseline: v?.baseline ?? null };
+      },
+      save: (p) => invoke<void>("save_workspace", { workspace: p }),
+    };
+  }
+  return {
+    kind: "browser",
+    sources: fixtureSources,
+    adapterFor: fixtureAdapter,
+    snapshots: new LocalStorageSnapshotStore(),
+    load: async () => {
+      try {
+        const v = JSON.parse(localStorage.getItem(LS_KEY) ?? "null");
+        return { workspace: v?.workspace ?? null, baseline: v?.baseline ?? null };
+      } catch {
+        return { workspace: null, baseline: null };
+      }
+    },
+    save: async (p) => {
+      try {
+        localStorage.setItem(LS_KEY, JSON.stringify(p));
+      } catch {
+        /* session only */
+      }
+    },
+  };
+}
+
+export const platform: Platform = makePlatform();
