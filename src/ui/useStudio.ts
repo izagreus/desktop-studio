@@ -349,6 +349,8 @@ export function useStudio() {
   const closeEdit = () => desktopLayer.closeEdit().catch(() => {});
 
   // Events from the desktop (edit overlay, global shortcut). Latest callbacks via refs.
+  const styleRef = useRef(style);
+  styleRef.current = style;
   const editRef = useRef({ openEdit, closeEdit, editing, pinGroup, resizeGroup });
   editRef.current = { openEdit, closeEdit, editing, pinGroup, resizeGroup };
   useEffect(() => {
@@ -361,6 +363,15 @@ export function useStudio() {
       }),
       desktopLayer.onEditToggle(() => void (editRef.current.editing ? editRef.current.closeEdit() : editRef.current.openEdit())),
       desktopLayer.onEditState(setEditing),
+      desktopLayer.onRestored(() => {
+        setWidgetError(null);
+        if (lastScene.current) void desktopLayer.update({ ...lastScene.current, style: styleRef.current }).catch(() => {});
+      }),
+      desktopLayer.onFailed((reason) => {
+        setWidgetsOnState(false);
+        try { localStorage.setItem("desktop-studio.widgets", "off"); } catch { /* ignore */ }
+        setWidgetError(`Explorer restarted and the widgets could not be placed back (${reason}). Turn them on again, or use the glass wallpaper.`);
+      }),
     ];
     return () => { offs.forEach((p) => void p.then((off) => off())); };
   }, []);

@@ -90,6 +90,7 @@ pub fn run() {
             let dir = app.path().app_data_dir()?;
             app.manage(AppState { store: Mutex::new(store::Store::new(dir)) });
             app.manage(desktop_layer::LayerState::default());
+            desktop_layer::start_watcher(app.handle().clone());
             // Ctrl+Alt+E from anywhere (e.g. the desktop) toggles "Edit desktop" mode in the main window.
             #[cfg(desktop)]
             {

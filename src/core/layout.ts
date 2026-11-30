@@ -135,15 +135,19 @@ function clash(a: Footprint, b: Footprint, gap: number) {
  * reading order. Panels never overlap and keep `groupGap` columns between them.
  */
 function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: LayoutOptions, ctx: Ctx) {
-  const w = Math.max(1, Math.min(o.panelWidth, g.cols));
+  // Explorer's first/last column sits right at the screen edge, so long labels would touch it. Keep an
+  // empty column on both sides (when the screen is wide enough).
+  const m = g.cols >= 8 ? Math.max(0, o.edgeMargin ?? 1) : 0;
+  const lo = m, hi = g.cols - m; // usable columns [lo, hi)
+  const w = Math.max(1, Math.min(o.panelWidth, hi - lo));
   const gap = Math.max(1, o.groupGap);
   // Per-group width (user-resized) wins over the default; clamp to the screen and to the item count.
   const blocks = groups.map(({ group, items }) => {
-    const bw = group.width ? Math.max(1, Math.min(group.width, g.cols, items.length)) : w;
+    const bw = group.width ? Math.max(1, Math.min(group.width, hi - lo, items.length)) : w;
     return { group, items, w: bw, h: Math.ceil(items.length / bw), colMajor: false };
   });
   const taken: Footprint[] = [];
-  const free = (f: Footprint) => f.x >= 0 && f.y >= 0 && f.x + f.w <= g.cols && f.y + f.h <= g.rows && !taken.some((t) => clash(t, f, gap));
+  const free = (f: Footprint) => f.x >= lo && f.y >= 0 && f.x + f.w <= hi && f.y + f.h <= g.rows && !taken.some((t) => clash(t, f, gap));
   const place = (b: (typeof blocks)[number], f: Footprint) => {
     taken.push(f);
     placeBlock(ctx, b, f.x, f.y + 1);
@@ -151,10 +155,10 @@ function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: Lay
   const auto: typeof blocks = [];
   for (const b of blocks) {
     const fh = b.h + 1;
-    if (fh > g.rows || b.w > g.cols) { overflow(ctx.res, b); continue; }
+    if (fh > g.rows || b.w > hi - lo) { overflow(ctx.res, b); continue; }
     if (b.group.pin) {
       const f = {
-        x: Math.min(Math.max(0, b.group.pin.col), g.cols - b.w),
+        x: Math.min(Math.max(lo, b.group.pin.col), hi - b.w),
         y: Math.min(Math.max(0, b.group.pin.row), g.rows - fh),
         w: b.w, h: fh,
       };
@@ -166,7 +170,7 @@ function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: Lay
   for (const b of auto) {
     const fh = b.h + 1;
     let done = false;
-    for (let x = 0; x + b.w <= g.cols && !done; x++) {
+    for (let x = lo; x + b.w <= hi && !done; x++) {
       for (let y = 0; y + fh <= g.rows && !done; y++) {
         const f = { x, y, w: b.w, h: fh };
         if (free(f)) { place(b, f); done = true; }

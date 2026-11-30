@@ -17,9 +17,13 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 pub struct LayerState {
     /// Last scene payload from the main window (panels, style, wallpaper info). Layer/edit windows read it on load.
     pub scene: Mutex<Option<Value>>,
+    /// Where the user wants the layer (None = widgets off). The watcher restores it after Explorer restarts.
+    pub desired: Mutex<Option<Bounds>>,
+    /// Progman window the layer was embedded under; a new Progman means Explorer restarted.
+    pub progman: Mutex<isize>,
 }
 
-#[derive(serde::Deserialize, Clone, Copy, Debug)]
+#[derive(serde::Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct Bounds {
     pub x: i32,
     pub y: i32,
@@ -34,7 +38,7 @@ mod host {
     use windows::core::{w, BOOL};
     use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, FindWindowExW, FindWindowW, GetWindowLongPtrW, GetWindowRect, SendMessageTimeoutW, SetParent,
+        EnumWindows, FindWindowExW, FindWindowW, GetParent, GetWindowLongPtrW, GetWindowRect, IsWindow, SendMessageTimeoutW, SetParent,
         SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, GWL_STYLE, SMTO_NORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE,
         SWP_SHOWWINDOW, WS_CAPTION, WS_CHILD, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
         WS_THICKFRAME, WS_VISIBLE, HWND_TOP,
@@ -76,7 +80,7 @@ mod host {
     }
 
     /// Make `child` a borderless child of the wallpaper host, covering `b` (virtual-screen physical px).
-    pub unsafe fn embed(child_raw: *mut c_void, b: Bounds) -> Result<(), String> {
+    pub unsafe fn embed(child_raw: *mut c_void, b: Bounds) -> Result<isize, String> {
         let child = HWND(child_raw);
         let host = wallpaper_host()?;
         let style = GetWindowLongPtrW(child, GWL_STYLE) as u32;
@@ -88,7 +92,45 @@ mod host {
         let mut hr = RECT::default();
         GetWindowRect(host, &mut hr).map_err(|e| format!("embed-failed: host rect: {e}"))?;
         SetWindowPos(child, Some(HWND_TOP), b.x - hr.left, b.y - hr.top, b.w, b.h, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED)
-            .map_err(|e| format!("embed-failed: SetWindowPos: {e}"))
+            .map_err(|e| format!("embed-failed: SetWindowPos: {e}"))?;
+        Ok(current_progman())
+    }
+
+    /// Current Progman handle (0 while Explorer is not running).
+    pub unsafe fn current_progman() -> isize {
+        FindWindowW(w!("Progman"), None).map(|h| h.0 as isize).unwrap_or(0)
+    }
+
+    unsafe extern "system" fn find_defview(top: HWND, out: LPARAM) -> BOOL {
+        if let Ok(dv) = FindWindowExW(Some(top), None, w!("SHELLDLL_DefView"), None) {
+            if !dv.is_invalid() {
+                *(out.0 as *mut HWND) = dv;
+                return false.into();
+            }
+        }
+        true.into()
+    }
+
+    /// Explorer's desktop is ready again (its icon view exists).
+    pub unsafe fn desktop_ready() -> bool {
+        if current_progman() == 0 {
+            return false;
+        }
+        let mut found = HWND::default();
+        let _ = EnumWindows(Some(find_defview), LPARAM(&mut found as *mut HWND as isize));
+        !found.is_invalid()
+    }
+
+    /// The layer window still exists and is still parented inside a live wallpaper host.
+    pub unsafe fn layer_healthy(child_raw: isize) -> bool {
+        let child = HWND(child_raw as *mut c_void);
+        if !IsWindow(Some(child)).as_bool() {
+            return false;
+        }
+        match GetParent(child) {
+            Ok(parent) => !parent.is_invalid() && IsWindow(Some(parent)).as_bool(),
+            Err(_) => false,
+        }
     }
 }
 
@@ -125,13 +167,11 @@ fn build(app: &AppHandle, label: &str, view: &str, b: Bounds, transparent: bool,
         .map_err(|e| e.to_string())
 }
 
-/// Show the widget layer behind the icons on one monitor. Errors starting with "embed-failed" mean the
-/// undocumented host could not be used; the window is closed and the UI should fall back to the wallpaper.
-#[tauri::command]
-pub async fn layer_show(app: AppHandle, bounds: Bounds) -> Result<(), String> {
+/// Create the layer window and embed it behind the icons. Returns the Progman handle it was embedded under.
+async fn show_inner(app: &AppHandle, bounds: Bounds) -> Result<isize, String> {
     #[cfg(windows)]
     {
-        let win = build(&app, "layer", "layer", bounds, false, false)?;
+        let win = build(app, "layer", "layer", bounds, false, false)?;
         let raw = win.hwnd().map_err(|e| e.to_string())?.0 as usize;
         let (tx, rx) = std::sync::mpsc::channel();
         app.run_on_main_thread(move || {
@@ -139,12 +179,13 @@ pub async fn layer_show(app: AppHandle, bounds: Bounds) -> Result<(), String> {
             let _ = tx.send(r);
         })
         .map_err(|e| e.to_string())?;
-        let result = rx.recv().map_err(|e| e.to_string())?;
-        if let Err(e) = result {
-            let _ = win.close();
-            return Err(e);
+        match rx.recv().map_err(|e| e.to_string())? {
+            Ok(progman) => Ok(progman),
+            Err(e) => {
+                let _ = win.destroy();
+                Err(e)
+            }
         }
-        Ok(())
     }
     #[cfg(not(windows))]
     {
@@ -153,8 +194,73 @@ pub async fn layer_show(app: AppHandle, bounds: Bounds) -> Result<(), String> {
     }
 }
 
+/// Show the widget layer behind the icons on one monitor. Errors starting with "embed-failed" mean the
+/// undocumented host could not be used; the window is closed and the UI should fall back to the wallpaper.
 #[tauri::command]
-pub fn layer_hide(app: AppHandle) {
+pub async fn layer_show(app: AppHandle, state: tauri::State<'_, LayerState>, bounds: Bounds) -> Result<(), String> {
+    let progman = show_inner(&app, bounds).await?;
+    *state.desired.lock().map_err(|e| e.to_string())? = Some(bounds);
+    *state.progman.lock().map_err(|e| e.to_string())? = progman;
+    Ok(())
+}
+
+/// Background watcher: when Explorer restarts (new Progman) or the layer window died with its old host,
+/// wait for the new desktop and re-embed the layer. Gives up after 5 failed tries and tells the UI.
+pub fn start_watcher(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut failures = 0u32;
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let state = app.state::<LayerState>();
+            let desired = *state.desired.lock().unwrap();
+            let Some(bounds) = desired else {
+                failures = 0;
+                continue;
+            };
+            #[cfg(windows)]
+            unsafe {
+                let stored = *state.progman.lock().unwrap();
+                let now = host::current_progman();
+                let window_ok = app
+                    .get_webview_window("layer")
+                    .and_then(|w| w.hwnd().ok())
+                    .map(|h| host::layer_healthy(h.0 as isize))
+                    .unwrap_or(false);
+                if window_ok && now == stored {
+                    failures = 0;
+                    continue;
+                }
+                if !host::desktop_ready() {
+                    continue; // Explorer is still starting
+                }
+                // Let the new desktop finish creating its wallpaper host.
+                std::thread::sleep(std::time::Duration::from_millis(800));
+                match tauri::async_runtime::block_on(show_inner(&app, bounds)) {
+                    Ok(progman) => {
+                        *state.progman.lock().unwrap() = progman;
+                        failures = 0;
+                        let _ = app.emit_to("main", "layer-restored", ());
+                    }
+                    Err(e) => {
+                        failures += 1;
+                        if failures >= 5 {
+                            *state.desired.lock().unwrap() = None;
+                            let _ = app.emit_to("main", "layer-failed", e);
+                        }
+                    }
+                }
+            }
+            #[cfg(not(windows))]
+            let _ = bounds;
+        }
+    });
+}
+
+#[tauri::command]
+pub fn layer_hide(app: AppHandle, state: tauri::State<LayerState>) {
+    if let Ok(mut d) = state.desired.lock() {
+        *d = None; // stop the watcher from bringing it back
+    }
     if let Some(w) = app.get_webview_window("layer") {
         let _ = w.close();
     }

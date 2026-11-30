@@ -36,4 +36,7 @@ export const desktopLayer = {
   onEdit: async (cb: (c: EditChange) => void) => (await ev()).listen<EditChange>("edit-change", (e) => cb(e.payload)),
   onEditToggle: async (cb: () => void) => (await ev()).listen("edit-toggle", () => cb()),
   onEditState: async (cb: (open: boolean) => void) => (await ev()).listen<boolean>("edit-state", (e) => cb(e.payload)),
+  /** Watcher re-embedded the layer after an Explorer restart / gave up after repeated failures. */
+  onRestored: async (cb: () => void) => (await ev()).listen("layer-restored", () => cb()),
+  onFailed: async (cb: (reason: string) => void) => (await ev()).listen<string>("layer-failed", (e) => cb(e.payload)),
 };

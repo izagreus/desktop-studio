@@ -82,6 +82,8 @@ export interface LayoutOptions {
   groupGap: number;
   /** Icons per row in "panels" layout. */
   panelWidth: number;
+  /** Panels layout: empty columns kept at the left and right screen edges (default 1). */
+  edgeMargin?: number;
   /** Columns each group starts with in "columns" layout. */
   columnsPerGroup: number;
   /** Which side of the monitor the layout grows from. */
