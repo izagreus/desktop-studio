@@ -21,6 +21,23 @@ pub struct LayerState {
     pub desired: Mutex<Option<Bounds>>,
     /// Progman window the layer was embedded under; a new Progman means Explorer restarted.
     pub progman: Mutex<isize>,
+    /// Label of the current layer window. Each (re)creation gets a fresh label: when Explorer restarts, Windows
+    /// destroys our window with its parent but Tauri may keep the old label registered.
+    pub label: Mutex<String>,
+    pub counter: std::sync::atomic::AtomicU32,
+}
+
+fn is_layer_label(l: &str) -> bool {
+    l == "layer" || l.starts_with("layer-")
+}
+
+/// Best-effort removal of every layer window Tauri still knows about (including ones already destroyed by Windows).
+fn drop_layers(app: &AppHandle) {
+    for (label, w) in app.webview_windows() {
+        if is_layer_label(&label) {
+            let _ = w.destroy();
+        }
+    }
 }
 
 #[derive(serde::Deserialize, Clone, Copy, Debug, PartialEq)]
@@ -171,7 +188,12 @@ fn build(app: &AppHandle, label: &str, view: &str, b: Bounds, transparent: bool,
 async fn show_inner(app: &AppHandle, bounds: Bounds) -> Result<isize, String> {
     #[cfg(windows)]
     {
-        let win = build(app, "layer", "layer", bounds, false, false)?;
+        drop_layers(app);
+        let state = app.state::<LayerState>();
+        let n = state.counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        let label = format!("layer-{n}");
+        let win = build(app, &label, "layer", bounds, false, false)?;
+        *state.label.lock().map_err(|e| e.to_string())? = label;
         let raw = win.hwnd().map_err(|e| e.to_string())?.0 as usize;
         let (tx, rx) = std::sync::mpsc::channel();
         app.run_on_main_thread(move || {
@@ -221,8 +243,9 @@ pub fn start_watcher(app: AppHandle) {
             unsafe {
                 let stored = *state.progman.lock().unwrap();
                 let now = host::current_progman();
+                let label = state.label.lock().unwrap().clone();
                 let window_ok = app
-                    .get_webview_window("layer")
+                    .get_webview_window(&label)
                     .and_then(|w| w.hwnd().ok())
                     .map(|h| host::layer_healthy(h.0 as isize))
                     .unwrap_or(false);
@@ -261,22 +284,21 @@ pub fn layer_hide(app: AppHandle, state: tauri::State<LayerState>) {
     if let Ok(mut d) = state.desired.lock() {
         *d = None; // stop the watcher from bringing it back
     }
-    if let Some(w) = app.get_webview_window("layer") {
-        let _ = w.close();
-    }
+    drop_layers(&app);
 }
 
 #[tauri::command]
-pub fn layer_active(app: AppHandle) -> bool {
-    app.get_webview_window("layer").is_some()
+pub fn layer_active(app: AppHandle, state: tauri::State<LayerState>) -> bool {
+    let label = state.label.lock().map(|l| l.clone()).unwrap_or_default();
+    !label.is_empty() && app.get_webview_window(&label).is_some()
 }
 
 /// Store the latest scene and push it to the layer and edit windows.
 #[tauri::command]
 pub fn layer_update(app: AppHandle, state: tauri::State<LayerState>, scene: Value) -> Result<(), String> {
     *state.scene.lock().map_err(|e| e.to_string())? = Some(scene.clone());
-    let _ = app.emit_to("layer", "layer-scene", scene.clone());
-    let _ = app.emit_to("edit", "layer-scene", scene);
+    // Broadcast: the layer window's label changes after each Explorer restart.
+    let _ = app.emit("layer-scene", scene);
     Ok(())
 }
 

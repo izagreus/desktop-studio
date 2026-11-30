@@ -4,7 +4,7 @@
   "description": "App windows: main studio, desktop widget layer, edit overlay. Core IPC/events only; app commands are registered in lib.rs.",
   "windows": [
     "main",
-    "layer",
+    "layer-*",
     "edit"
   ],
   "permissions": [
