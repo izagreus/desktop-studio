@@ -155,6 +155,12 @@ export function SidePanel({ s, selected }: { s: Studio; selected: string | null 
               </div>
               {glassNotes.map((w, i) => <div key={i} className="note warn">{w}</div>)}
             </div>
+            {s.autostart !== null && (
+              <label className="check app-setting">
+                <input type="checkbox" checked={!!s.autostart} onChange={(e) => void s.setAutostart(e.target.checked)} />
+                <span><b>Start with Windows</b><br /><span className="hint">Starts hidden in the tray and brings your widgets back. Closing this window keeps it running there; quit from the tray icon.</span></span>
+              </label>
+            )}
             {s.live && (
               <div className={`result ${s.live.last.status}`}>
                 <div className="result-head"><b>Desktop {s.live.action.toLowerCase()} · {STATUS_TEXT[s.live.last.status]}</b></div>

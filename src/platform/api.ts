@@ -34,6 +34,13 @@ export interface WallInfo {
   originals: WallInfo["monitors"];
 }
 
+/** "Start with Windows" (Tauri only). The app then starts hidden in the tray and brings the widgets back. */
+export const autostartApi = {
+  available: () => isTauri(),
+  get: () => invoke<boolean>("autostart_get"),
+  set: (enabled: boolean) => invoke<boolean>("autostart_set", { enabled }),
+};
+
 /** Glass panels on the real desktop = a generated wallpaper (Tauri only). Originals are backed up first. */
 export const wallpaperApi = {
   available: () => isTauri(),

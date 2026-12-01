@@ -9,7 +9,7 @@ import { planFromLayout, planFromSnapshot } from "../core/plan";
 import { MemorySnapshotStore, newId, snapshotFromState } from "../core/snapshots";
 import type { DesktopState, Group, LayoutOptions, Plan, Point, Snapshot, Workspace } from "../core/types";
 import { groupStyle, normalizeStyle, type GroupStyle, type PanelStyle } from "../core/style";
-import { platform, wallpaperApi, type WallInfo } from "../platform/api";
+import { autostartApi, platform, wallpaperApi, type WallInfo } from "../platform/api";
 import { originalWallpaper, renderForMonitor, wallMonitorFor } from "./glassService";
 import { desktopLayer, type LayerScene } from "../platform/desktopLayer";
 import { glassScene } from "../core/glass";
@@ -63,14 +63,34 @@ export function useStudio() {
       setRestoreFrom(null);
       setOpts((o) => ({ ...o, monitorId: fresh.monitors.some((m) => m.id === o.monitorId) ? o.monitorId : (fresh.monitors.find((m) => m.primary) ?? fresh.monitors[0])?.id ?? "" }));
       await refreshSnapshots();
+      return true;
     } catch (e) {
       setError((e as Error).message);
+      return false;
     } finally {
       setBusy(false);
     }
   }, [sourceId, workspace, baseline, refreshSnapshots]);
 
-  useEffect(() => { void scan(sourceId); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [sourceId]);
+  // First scan. Right after Windows sign-in (autostart) Explorer may not be ready yet, so keep trying for ~1 min.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      for (let i = 0; i < 20 && !cancelled; i++) {
+        if (await scan(sourceId)) { setError(null); return; }
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sourceId]);
+
+  // ---------------- start with Windows ----------------
+  const [autostart, setAutostartState] = useState<boolean | null>(null);
+  useEffect(() => { if (autostartApi.available()) void autostartApi.get().then(setAutostartState).catch(() => setAutostartState(null)); }, []);
+  const setAutostart = async (on: boolean) => {
+    try { setAutostartState(await autostartApi.set(on)); } catch (e) { setError(`Could not change “Start with Windows”: ${String(e)}`); }
+  };
 
   useEffect(() => {
     if (workspace && loaded.current) void platform.save({ workspace, baseline });
@@ -319,7 +339,10 @@ export function useStudio() {
 
   // What is REALLY on the desktop: only when the live desktop already matches the Panels layout.
   const appliedScene = useMemo(() => {
-    if (!isLiveSource || sim || restoreFrom || !current || !grid || !layout || !plan || plan.moves.length) return null;
+    // Draw the panels when the desktop matches the layout, allowing a few strays (a new file, one icon nudged):
+    // otherwise one new desktop item would make every panel disappear.
+    if (!isLiveSource || sim || restoreFrom || !current || !grid || !layout || !plan) return null;
+    if (plan.moves.length > Math.max(2, Math.floor(current.items.length * 0.1))) return null;
     const sc = glassScene(current, grid, layout);
     const positions: Record<string, { x: number; y: number }> = {};
     for (const id of Object.keys(layout.placements)) { const it = current.items.find((i) => i.id === id); if (it) positions[id] = it.position; }
@@ -342,7 +365,8 @@ export function useStudio() {
     // panels no longer match, so show only the wallpaper until a layout is applied again.
     else if (lastScene.current?.positions && state && !sim) {
       const at = new Map(state.items.map((i) => [i.id, i.position]));
-      const drifted = Object.entries(lastScene.current.positions).some(([id, p]) => { const q = at.get(id); return !q || q.x !== p.x || q.y !== p.y; });
+      const off = Object.entries(lastScene.current.positions).filter(([id, p]) => { const q = at.get(id); return !q || q.x !== p.x || q.y !== p.y; }).length;
+      const drifted = off > Math.max(2, Math.floor(Object.keys(lastScene.current.positions).length * 0.1));
       if (drifted) lastScene.current = { ...lastScene.current, panels: [], frames: [], positions: {} };
     }
     // Never leave the layer empty: until a Panels layout is on the desktop, show just the wallpaper.
@@ -420,7 +444,7 @@ export function useStudio() {
   }, [editing, plan, busy, sim]);
 
   return {
-    isLiveSource, live, liveRun, liveCanUndo, liveCanRedo,
+    isLiveSource, live, liveRun, liveCanUndo, liveCanRedo, autostart, setAutostart,
     wallInfo, glassOn, setGlassOn, renderWallpaperPreview, restoreWallpaper, glassAvailable: wallpaperApi.available(),
     pinGroup, clearPins, releasePins, resizeGroup, style, setStyle, styleFor, setGroupStyle, resetGroupStyle,
     widgetsOn, setWidgetsOn, widgetError, widgetsAvailable: desktopLayer.available(), editing, openEdit, closeEdit,

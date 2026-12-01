@@ -83,11 +83,95 @@ async fn restore_wallpaper(app: tauri::AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || wallpaper::restore(&dir)).await.map_err(|e| e.to_string())?
 }
 
+/// Bring the studio window back (from the tray, a second launch, or the shortcut).
+fn show_main(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
+/// "Start with Windows" (per-user Run entry via the official autostart plugin; launched with --autostart).
+#[tauri::command]
+fn autostart_get(app: tauri::AppHandle) -> Result<bool, String> {
+    use tauri_plugin_autostart::ManagerExt;
+    app.autolaunch().is_enabled().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn autostart_set(app: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
+    use tauri_plugin_autostart::ManagerExt;
+    let l = app.autolaunch();
+    if enabled { l.enable() } else { l.disable() }.map_err(|e| e.to_string())?;
+    l.is_enabled().map_err(|e| e.to_string())
+}
+
+/// Tray icon: the app keeps running there so the desktop widgets stay alive when the window is closed.
+fn build_tray(app: &tauri::App) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    let open = MenuItem::with_id(app, "open", "Open Desktop Studio", true, None::<&str>)?;
+    let edit = MenuItem::with_id(app, "edit", "Edit desktop  (Ctrl+Alt+E)", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit (removes the widgets)", true, None::<&str>)?;
+    let sep = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(app, &[&open, &edit, &sep, &quit])?;
+    let mut tray = TrayIconBuilder::with_id("main-tray")
+        .tooltip("Desktop Studio")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, e| match e.id.as_ref() {
+            "open" => show_main(app),
+            "edit" => {
+                let _ = app.emit_to("main", "edit-toggle", ());
+            }
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, e| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+                show_main(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // A second launch (e.g. double-clicking the exe while it runs at startup) just shows the window.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
+        // Closing the window hides it to the tray; the widgets keep running. Quit from the tray menu.
+        .on_window_event(|window, event| {
+            if window.label() == "main" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&dir).ok();
+            // Started by Windows at sign-in: stay in the tray, only the desktop widgets come up.
+            if std::env::args().any(|a| a == "--autostart") {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.hide();
+                }
+            }
+            // First run: turn "Start with Windows" on (requested by the user); afterwards the in-app toggle decides.
+            let flag = dir.join("autostart-initialized");
+            if !flag.exists() {
+                use tauri_plugin_autostart::ManagerExt;
+                let _ = app.autolaunch().enable();
+                let _ = std::fs::write(&flag, "1");
+            }
+            build_tray(app)?;
             app.manage(AppState { store: Mutex::new(store::Store::new(dir)) });
             app.manage(desktop_layer::LayerState::default());
             desktop_layer::start_watcher(app.handle().clone());
@@ -126,7 +210,9 @@ pub fn run() {
             desktop_layer::layer_update,
             desktop_layer::layer_scene,
             desktop_layer::edit_open,
-            desktop_layer::edit_close
+            desktop_layer::edit_close,
+            autostart_get,
+            autostart_set
         ])
         .run(tauri::generate_context!())
         .expect("error while running Desktop Studio");

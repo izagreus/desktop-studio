@@ -335,3 +335,4 @@ html.desktop-view, html.desktop-view body { background: transparent; overflow: h
   border: 1px solid var(--border-strong); background: var(--card); color: var(--text-2); font-size: 11px; }
 .corner.on { border-color: var(--accent); color: var(--text); background: var(--accent-soft); }
 .corner i { width: 30px; height: 18px; border: 2px solid currentColor; }
+.app-setting { padding: 10px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); }
