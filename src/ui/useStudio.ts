@@ -118,7 +118,13 @@ export function useStudio() {
     if (!wallpaperApi.available()) return;
     try { setWallInfo(await wallpaperApi.info()); } catch { setWallInfo(null); }
   }, []);
-  useEffect(() => { void refreshWall(); }, [refreshWall]);
+  useEffect(() => {
+    void refreshWall();
+    const t = setInterval(() => void refreshWall(), 10000); // notices Wallpaper Engine starting or stopping
+    return () => clearInterval(t);
+  }, [refreshWall]);
+  /** Wallpaper Engine is drawing the desktop: the widgets become a transparent layer above it. */
+  const weActive = !!wallInfo?.wallpaperEngine;
 
   const style = normalizeStyle(workspace?.style);
   const styleFor = (groupId: string) => groupStyle(style, workspace?.groups.find((g) => g.id === groupId)?.style);
@@ -142,7 +148,7 @@ export function useStudio() {
         skipUndoPush.current = false;
         applied.current = cfg;
         // No live widgets (failed or off): draw the panels into the wallpaper instead.
-        if (!widgetsOn && wallpaperApi.available() && appliedState && appliedGrid && appliedLayout) {
+        if (!widgetsOn && !weActive && wallpaperApi.available() && appliedState && appliedGrid && appliedLayout) {
           const info = await wallpaperApi.info();
           const slot = wallMonitorFor(info, appliedGrid);
           if (slot) await wallpaperApi.set(slot.devicePath, await renderForMonitor(appliedState, appliedGrid, appliedLayout, info, style, styleFor)).catch(() => {});
@@ -306,9 +312,9 @@ export function useStudio() {
       if (off > tolerance) lastScene.current = { ...lastScene.current, panels: [], frames: [], positions: {} };
     }
     const base = lastScene.current ?? (grid ? { monitor: grid.monitor.bounds, panels: [], frames: [], spacing: grid.spacing, wallpaper: originalWallpaper(wallInfo, grid) } : null);
-    if (base) void desktopLayer.update({ ...base, style, panels: base.panels.map((p) => ({ ...p, style: styleFor(p.groupId) })) }).catch(() => {});
+    if (base) void desktopLayer.update({ ...base, transparent: weActive, style, panels: base.panels.map((p) => ({ ...p, style: styleFor(p.groupId) })) }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appliedScene, style, grid, wallInfo, state, workspace]);
+  }, [appliedScene, style, grid, wallInfo, state, workspace, weActive]);
 
   const setWidgetsOn = async (on: boolean) => {
     setWidgetError(null);
@@ -316,7 +322,8 @@ export function useStudio() {
     if (!on) { setWidgetsOnState(false); await desktopLayer.hide().catch(() => {}); return; }
     if (!grid) return;
     try {
-      await desktopLayer.show(grid.monitor.bounds);
+      await desktopLayer.show(grid.monitor.bounds, weActive);
+      shownTransparent.current = weActive;
       setWidgetsOnState(true);
     } catch (e) {
       setWidgetsOnState(false);
@@ -324,6 +331,13 @@ export function useStudio() {
     }
   };
   const layerBooted = useRef(false);
+  const shownTransparent = useRef<boolean | null>(null);
+  // Wallpaper Engine started or stopped: re-create the layer in the matching mode.
+  useEffect(() => {
+    if (!widgetsOn || !layerBooted.current || shownTransparent.current === null || shownTransparent.current === weActive) return;
+    void setWidgetsOn(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [weActive, widgetsOn]);
   useEffect(() => {
     if (layerBooted.current || !widgetsOn || !grid || !isLive) return;
     layerBooted.current = true;
@@ -386,7 +400,7 @@ export function useStudio() {
     renameGroup, recolorGroup, addGroup, removeGroup, moveGroup, assignItem, resetGroups,
     setArrange, pinGroup, resizeGroup, tidyUp,
     style, styleFor, setStyle, setGroupStyle, resetGroupStyle,
-    widgetsOn, setWidgetsOn, widgetError, editing, openEdit, closeEdit, autostart, setAutostart,
+    widgetsOn, setWidgetsOn, widgetError, weActive, editing, openEdit, closeEdit, autostart, setAutostart,
   };
 }
 

@@ -211,6 +211,7 @@ pub fn run() {
             desktop_layer::layer_scene,
             desktop_layer::edit_open,
             desktop_layer::edit_close,
+            desktop_layer::desktop_tree,
             autostart_get,
             autostart_set
         ])

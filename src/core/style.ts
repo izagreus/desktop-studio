@@ -93,8 +93,20 @@ export function rgba(hex: string, a: number) {
  * CSS for one panel (preview + widget layer). The look is built from layers so every control is independent:
  * backdrop (blur/brightness/contrast) -> base fill (image shows through / solid / gradient) -> colour tint -> sheen.
  */
-export function panelCss(style: PanelStyle, groupColor: string, scale = 1, size?: { w: number; h: number }): Record<string, string> {
+export function panelCss(style: PanelStyle, groupColor: string, scale = 1, size?: { w: number; h: number }, o: { noBackdrop?: boolean } = {}): Record<string, string> {
   const c = panelColor(style, groupColor);
+  // Over another app's live wallpaper (Wallpaper Engine) there is nothing to blur, so the glass is a
+  // stronger translucent tint instead.
+  if (o.noBackdrop && style.fill === "image") {
+    const tint = rgba(c, Math.min(1, style.tint * 1.4 + 0.06));
+    return {
+      background: `linear-gradient(155deg, rgba(255,255,255,${0.2 * style.opacity}) 0%, rgba(255,255,255,0.04) 45%, rgba(255,255,255,0.02) 100%), linear-gradient(${tint}, ${tint}), ${rgba("#0b0d14", style.opacity * 0.55 * (2 - style.brightness))}`,
+      backdropFilter: "none",
+      borderRadius: `${size ? cornerRadius(style, size.w, size.h) : style.radius * scale}px`,
+      border: `${Math.max(1, scale)}px solid rgba(255,255,255,${0.16 + 0.22 * style.opacity})`,
+      boxShadow: `inset 0 1px 0 rgba(255,255,255,${0.18 + 0.2 * style.opacity}), 0 ${8 * scale}px ${24 * scale}px rgba(0,0,0,${0.2 + 0.25 * style.opacity})`,
+    };
+  }
   const base =
     style.fill === "solid" ? rgba("#14171f", style.opacity)
     : style.fill === "gradient" ? `linear-gradient(160deg, ${rgba(c, style.opacity)}, ${rgba("#0b0d14", style.opacity)})`

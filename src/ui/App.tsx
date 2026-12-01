@@ -75,7 +75,8 @@ function Settings({ s, onClose }: { s: Studio; onClose: () => void }) {
     <div className="popover settings" ref={box} role="dialog" aria-label="Settings">
       {s.autostart !== null && <Toggle on={!!s.autostart} onChange={(v) => void s.setAutostart(v)} label="Start with Windows" hint="Starts quietly in the tray" />}
       {s.isLive && <Toggle on={!s.paused} onChange={(v) => s.setPaused(!v)} label="Apply changes automatically" hint="Off = changes wait until you resume" />}
-      {s.isLive && <Toggle on={s.widgetsOn} onChange={(v) => void s.setWidgetsOn(v)} label="Live panels behind icons" hint="Off = panels are drawn into the wallpaper" />}
+      {s.isLive && <Toggle on={s.widgetsOn} onChange={(v) => void s.setWidgetsOn(v)} label="Live panels behind icons"
+        hint={s.weActive ? "Working with Wallpaper Engine (clear glass over your live wallpaper)" : "Off = panels are drawn into the wallpaper"} />}
       {s.widgetError && <p className="note">{s.widgetError}</p>}
       <div className="sep" />
       <button className="menu-btn" onClick={() => { s.tidyUp(); onClose(); }}>Tidy up<small>Forget moved and resized groups</small></button>

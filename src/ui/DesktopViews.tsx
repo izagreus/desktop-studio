@@ -53,7 +53,7 @@ function Panels({ scene, k, edit }: { scene: LayerScene; k: number; edit?: boole
     <>
       {scene.panels.map((p) => (
         <div key={p.groupId} className="dl-panel" data-group={p.groupId}
-          style={{ left: p.rect.x * k, top: p.rect.y * k, width: p.rect.w * k, height: p.rect.h * k, ...(edit ? {} : panelCss(p.style ?? st, p.color, look, { w: p.rect.w * k, h: p.rect.h * k })) }} />
+          style={{ left: p.rect.x * k, top: p.rect.y * k, width: p.rect.w * k, height: p.rect.h * k, ...(edit ? {} : panelCss(p.style ?? st, p.color, look, { w: p.rect.w * k, h: p.rect.h * k }, { noBackdrop: scene.transparent })) }} />
       ))}
       {st.labels && !edit && scene.panels.filter((p) => p.label).map((p) => (
         <div key={p.groupId + "-tag"} className="dl-tag" style={{ left: p.label!.x * k, top: p.label!.y * k, height: p.label!.h * k, ["--c" as string]: panelColor(p.style ?? st, p.color), fontSize: p.label!.h * k * 0.5 }}>
@@ -67,13 +67,13 @@ function Panels({ scene, k, edit }: { scene: LayerScene; k: number; edit?: boole
 /** Behind the icons: wallpaper + live glass panels. Receives no input (Explorer's icons are above it). */
 export function LayerView() {
   const scene = useScene();
-  const wall = useWallpaper(scene?.wallpaper.path);
+  const wall = useWallpaper(scene?.transparent ? null : scene?.wallpaper.path);
   const k = useScale(scene);
   useEffect(() => { document.documentElement.classList.add("desktop-view"); }, []);
   if (!scene) return null;
   const mode = scene.wallpaper.mode;
   return (
-    <div className="dl-root" style={{
+    <div className="dl-root" style={scene.transparent ? {} : {
       backgroundColor: scene.wallpaper.color,
       backgroundImage: wall ? `url(${wall})` : undefined,
       backgroundSize: FIT[mode] ?? "cover",

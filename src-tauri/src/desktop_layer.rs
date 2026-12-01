@@ -17,8 +17,9 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 pub struct LayerState {
     /// Last scene payload from the main window (panels, style, wallpaper info). Layer/edit windows read it on load.
     pub scene: Mutex<Option<Value>>,
-    /// Where the user wants the layer (None = widgets off). The watcher restores it after Explorer restarts.
-    pub desired: Mutex<Option<Bounds>>,
+    /// Where the user wants the layer and whether it is transparent (Wallpaper Engine mode). None = widgets off.
+    /// The watcher restores it after Explorer restarts.
+    pub desired: Mutex<Option<(Bounds, bool)>>,
     /// Progman window the layer was embedded under; a new Progman means Explorer restarted.
     pub progman: Mutex<isize>,
     /// Label of the current layer window. Each (re)creation gets a fresh label: when Explorer restarts, Windows
@@ -138,6 +139,61 @@ mod host {
         !found.is_invalid()
     }
 
+    /// Keep our layer above sibling windows in the wallpaper host (e.g. Wallpaper Engine's renderer window,
+    /// which lives in the same WorkerW). Only reorders our own window.
+    pub unsafe fn keep_on_top(child_raw: isize) {
+        use windows::Win32::UI::WindowsAndMessaging::{GetWindow, GW_CHILD, SWP_NOMOVE, SWP_NOSIZE};
+        let child = HWND(child_raw as *mut c_void);
+        let Ok(parent) = GetParent(child) else { return };
+        let first = GetWindow(parent, GW_CHILD).unwrap_or_default();
+        if first != child {
+            let _ = SetWindowPos(child, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+    }
+
+    /// Read-only: describe Progman's children (and their children) in z-order, with owning process names.
+    pub unsafe fn describe_tree() -> Vec<String> {
+        use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetWindow, GetWindowThreadProcessId, IsWindowVisible, GW_CHILD, GW_HWNDNEXT};
+        use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
+        let name = |h: HWND| {
+            let mut buf = [0u16; 128];
+            let n = GetClassNameW(h, &mut buf);
+            String::from_utf16_lossy(&buf[..n as usize])
+        };
+        let exe = |h: HWND| {
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(h, Some(&mut pid));
+            let Ok(ph) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return format!("pid {pid}") };
+            let mut buf = [0u16; 512];
+            let mut len = buf.len() as u32;
+            let r = QueryFullProcessImageNameW(ph, PROCESS_NAME_WIN32, windows::core::PWSTR(buf.as_mut_ptr()), &mut len);
+            let _ = windows::Win32::Foundation::CloseHandle(ph);
+            if r.is_ok() { String::from_utf16_lossy(&buf[..len as usize]).rsplit('\\').next().unwrap_or("").to_string() } else { format!("pid {pid}") }
+        };
+        let mut out = Vec::new();
+        let Ok(progman) = FindWindowW(w!("Progman"), None) else { return vec!["no Progman".into()] };
+        out.push(format!("Progman {:?} ({})", progman.0, exe(progman)));
+        let mut c = GetWindow(progman, GW_CHILD).unwrap_or_default();
+        let mut i = 0;
+        while !c.is_invalid() && i < 40 {
+            out.push(format!("  [{i}] {} {:?} visible={} ({})", name(c), c.0, IsWindowVisible(c).as_bool(), exe(c)));
+            let mut g = GetWindow(c, GW_CHILD).unwrap_or_default();
+            let mut j = 0;
+            while !g.is_invalid() && j < 40 {
+                out.push(format!("      [{j}] {} {:?} visible={} ({})", name(g), g.0, IsWindowVisible(g).as_bool(), exe(g)));
+                g = GetWindow(g, GW_HWNDNEXT).unwrap_or_default();
+                j += 1;
+            }
+            c = GetWindow(c, GW_HWNDNEXT).unwrap_or_default();
+            i += 1;
+        }
+        // Pre-24H2 layout: top-level WorkerW windows
+        let mut found = HWND::default();
+        let _ = EnumWindows(Some(find_worker), LPARAM(&mut found as *mut HWND as isize));
+        if !found.is_invalid() { out.push(format!("top-level WorkerW after DefView host: {:?}", found.0)); }
+        out
+    }
+
     /// The layer window still exists and is still parented inside a live wallpaper host.
     pub unsafe fn layer_healthy(child_raw: isize) -> bool {
         let child = HWND(child_raw as *mut c_void);
@@ -185,14 +241,15 @@ fn build(app: &AppHandle, label: &str, view: &str, b: Bounds, transparent: bool,
 }
 
 /// Create the layer window and embed it behind the icons. Returns the Progman handle it was embedded under.
-async fn show_inner(app: &AppHandle, bounds: Bounds) -> Result<isize, String> {
+async fn show_inner(app: &AppHandle, bounds: Bounds, transparent: bool) -> Result<isize, String> {
     #[cfg(windows)]
     {
         drop_layers(app);
         let state = app.state::<LayerState>();
         let n = state.counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
         let label = format!("layer-{n}");
-        let win = build(app, &label, "layer", bounds, false, false)?;
+        // Transparent when Wallpaper Engine draws the wallpaper: only our panels are painted, its animation shows through.
+        let win = build(app, &label, "layer", bounds, transparent, false)?;
         *state.label.lock().map_err(|e| e.to_string())? = label;
         let raw = win.hwnd().map_err(|e| e.to_string())?.0 as usize;
         let (tx, rx) = std::sync::mpsc::channel();
@@ -211,7 +268,7 @@ async fn show_inner(app: &AppHandle, bounds: Bounds) -> Result<isize, String> {
     }
     #[cfg(not(windows))]
     {
-        let _ = (app, bounds);
+        let _ = (app, bounds, transparent);
         Err("embed-failed: Windows only".into())
     }
 }
@@ -219,9 +276,10 @@ async fn show_inner(app: &AppHandle, bounds: Bounds) -> Result<isize, String> {
 /// Show the widget layer behind the icons on one monitor. Errors starting with "embed-failed" mean the
 /// undocumented host could not be used; the window is closed and the UI should fall back to the wallpaper.
 #[tauri::command]
-pub async fn layer_show(app: AppHandle, state: tauri::State<'_, LayerState>, bounds: Bounds) -> Result<(), String> {
-    let progman = show_inner(&app, bounds).await?;
-    *state.desired.lock().map_err(|e| e.to_string())? = Some(bounds);
+pub async fn layer_show(app: AppHandle, state: tauri::State<'_, LayerState>, bounds: Bounds, transparent: Option<bool>) -> Result<(), String> {
+    let transparent = transparent.unwrap_or(false);
+    let progman = show_inner(&app, bounds, transparent).await?;
+    *state.desired.lock().map_err(|e| e.to_string())? = Some((bounds, transparent));
     *state.progman.lock().map_err(|e| e.to_string())? = progman;
     Ok(())
 }
@@ -235,7 +293,7 @@ pub fn start_watcher(app: AppHandle) {
             std::thread::sleep(std::time::Duration::from_secs(2));
             let state = app.state::<LayerState>();
             let desired = *state.desired.lock().unwrap();
-            let Some(bounds) = desired else {
+            let Some((bounds, transparent)) = desired else {
                 failures = 0;
                 continue;
             };
@@ -251,6 +309,9 @@ pub fn start_watcher(app: AppHandle) {
                     .unwrap_or(false);
                 if window_ok && now == stored {
                     failures = 0;
+                    if let Some(h) = app.get_webview_window(&label).and_then(|w| w.hwnd().ok()) {
+                        host::keep_on_top(h.0 as isize);
+                    }
                     continue;
                 }
                 if !host::desktop_ready() {
@@ -258,7 +319,7 @@ pub fn start_watcher(app: AppHandle) {
                 }
                 // Let the new desktop finish creating its wallpaper host.
                 std::thread::sleep(std::time::Duration::from_millis(800));
-                match tauri::async_runtime::block_on(show_inner(&app, bounds)) {
+                match tauri::async_runtime::block_on(show_inner(&app, bounds, transparent)) {
                     Ok(progman) => {
                         *state.progman.lock().unwrap() = progman;
                         failures = 0;
@@ -274,9 +335,18 @@ pub fn start_watcher(app: AppHandle) {
                 }
             }
             #[cfg(not(windows))]
-            let _ = bounds;
+            let _ = (bounds, transparent);
         }
     });
+}
+
+/// Read-only diagnostics of the desktop window tree (used to check how Wallpaper Engine is layered).
+#[tauri::command]
+pub fn desktop_tree() -> Vec<String> {
+    #[cfg(windows)]
+    unsafe { host::describe_tree() }
+    #[cfg(not(windows))]
+    { Vec::new() }
 }
 
 #[tauri::command]

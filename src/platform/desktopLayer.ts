@@ -15,6 +15,8 @@ export interface LayerScene {
   scale?: number;
   /** Icon positions (view px) the panels were drawn for; if icons move elsewhere, the panels are dropped. */
   positions?: Record<string, { x: number; y: number }>;
+  /** Wallpaper Engine is drawing the wallpaper: paint panels only, no background. */
+  transparent?: boolean;
   /** Original wallpaper to draw underneath (never our own glass image). */
   wallpaper: { path: string | null; mode: number; color: string };
 }
@@ -27,7 +29,8 @@ async function ev() { return import("@tauri-apps/api/event"); }
 
 export const desktopLayer = {
   available: isTauri,
-  show: async (bounds: Rect) => (await core()).invoke<void>("layer_show", { bounds }),
+  /** transparent = Wallpaper Engine mode: only the panels are painted, the live wallpaper shows through. */
+  show: async (bounds: Rect, transparent = false) => (await core()).invoke<void>("layer_show", { bounds, transparent }),
   hide: async () => (await core()).invoke<void>("layer_hide"),
   active: async () => (await core()).invoke<boolean>("layer_active"),
   update: async (scene: LayerScene) => (await core()).invoke<void>("layer_update", { scene }),
