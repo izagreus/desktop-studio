@@ -14,7 +14,9 @@ function initials(name: string) {
   return ((words[0]?.[0] ?? "?") + (words[1]?.[0] ?? "")).toUpperCase();
 }
 
-export function Canvas({ s, mode, selected, onSelect }: { s: Studio; mode: "before" | "after"; selected: string | null; onSelect: (id: string | null) => void }) {
+/** Live preview of the desktop: the layout as it is (or is about to be) on the real desktop. */
+export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string | null; onSelect: (id: string | null) => void }) {
+  const mode = "after" as const;
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 800, h: 480 });
   const [drag, setDrag] = useState<{ id: string; x0: number; y0: number; dx: number; dy: number } | null>(null);
@@ -27,7 +29,7 @@ export function Canvas({ s, mode, selected, onSelect }: { s: Studio; mode: "befo
     return () => ro.disconnect();
   }, []);
 
-  const cur = s.current;
+  const cur = s.state;
   const union = useMemo(() => {
     if (!cur?.monitors.length) return { x: 0, y: 0, w: 1920, h: 1080 };
     const xs = cur.monitors.flatMap((m) => [m.bounds.x, m.bounds.x + m.bounds.w]);
@@ -51,7 +53,7 @@ export function Canvas({ s, mode, selected, onSelect }: { s: Studio; mode: "befo
   const glyph = Math.max(8, Math.min(tileW * 0.5, 34));
   const groupOf = (id: string) => s.workspace!.groups.find((g) => g.id === s.workspace!.assignments[id]) ?? UNSORTED;
   const positions = mode === "after" ? s.targetPositions : Object.fromEntries(cur.items.map((i) => [i.id, i.position]));
-  const panelsMode = mode === "after" && !s.restoreFrom && s.opts.kind === "panels";
+  const panelsMode = true;
   // While dragging a group, show it snapped to whole grid cells.
   const snapOff = drag ? { x: Math.round(drag.dx / tileW) * tileW, y: Math.round(drag.dy / tileH) * tileH } : { x: 0, y: 0 };
 
@@ -67,14 +69,14 @@ export function Canvas({ s, mode, selected, onSelect }: { s: Studio; mode: "befo
         return (
           <div key={m.id} className={`monitor ${active ? "active" : ""}`}
             style={{ left: vx(m.bounds.x), top: vy(m.bounds.y), width: m.bounds.w * scale, height: m.bounds.h * scale }}
-            onClick={(e) => { e.stopPropagation(); s.setOpts((x) => ({ ...x, monitorId: m.id })); }}>
+            onClick={(e) => { e.stopPropagation(); if (m.id !== s.opts.monitorId) s.setArrange({ monitorId: m.id }); }}>
             <div className="taskbar" style={{ top: (m.work.y + m.work.h - m.bounds.y) * scale, height: Math.max(0, (m.bounds.y + m.bounds.h - (m.work.y + m.work.h)) * scale) }} />
             <span className="monitor-tag">{m.primary ? "Primary · " : ""}{m.bounds.w}×{m.bounds.h} · {Math.round((m.dpi / 96) * 100)}%</span>
           </div>
         );
       })}
 
-      {mode === "after" && !s.restoreFrom && s.grid && s.layout?.frames.map((f) => {
+      {s.grid && s.layout?.frames.map((f) => {
         const p = cellToPoint(s.grid!, { col: f.cells.x, row: f.cells.y });
         const mine = drag?.id === f.groupId;
         const off = mine ? snapOff : { x: 0, y: 0 };

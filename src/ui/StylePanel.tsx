@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CORNER_PRESETS, overriddenKeys, STYLE_PRESETS, type PanelFill, type PanelStyle } from "../core/style";
+import { CORNER_PRESETS, overriddenKeys, type PanelFill, type PanelStyle } from "../core/style";
 import type { Studio } from "./useStudio";
 
 function Slider(p: { label: string; value: number; min: number; max: number; step: number; custom?: boolean; fmt?: (v: number) => string; onChange: (v: number) => void; onReset?: () => void }) {
@@ -29,7 +29,7 @@ export function StylePanel({ s }: { s: Studio }) {
   const isCustom = (k: keyof PanelStyle) => !!group && custom.has(k);
 
   return (
-    <div className="panel-body style-panel">
+    <div className="drawer-body style-panel">
       <div className="field">Editing
         <div className="scope">
           <button className={`scope-chip ${scope === "all" ? "on" : ""}`} onClick={() => setScope("all")}>All groups</button>
@@ -48,12 +48,6 @@ export function StylePanel({ s }: { s: Studio }) {
         {group && custom.size > 0 && (
           <button className="btn subtle" onClick={() => s.resetGroupStyle(group.id)}>Reset “{group.name}” to All groups</button>
         )}
-      </div>
-
-      <div className="presets">
-        {STYLE_PRESETS.map((p) => (
-          <button key={p.id} className="btn subtle preset" onClick={() => set(p.style)}>{p.label}</button>
-        ))}
       </div>
 
       <div className={`field ${isCustom("fill") ? "custom" : ""}`}>Behind the panel{isCustom("fill") && <button className="mini-reset" title="Use the All groups value" onClick={() => reset("fill")}>↺</button>}
@@ -105,7 +99,7 @@ export function StylePanel({ s }: { s: Studio }) {
           Show group names
         </label>
       )}
-      <p className="hint">Changes show live in the preview and on the desktop widgets.</p>
+
     </div>
   );
 }

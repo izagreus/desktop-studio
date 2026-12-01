@@ -3,13 +3,19 @@ import { UNSORTED } from "../core/layout";
 import type { DesktopItem, Group } from "../core/types";
 import { SWATCHES, type Studio } from "./useStudio";
 
-export function GroupsPanel({ s, selected, onSelect }: { s: Studio; selected: string | null; onSelect: (id: string) => void }) {
+/**
+ * Groups list: one quiet row per group (colour, name, count). Click a row to see its icons; drag icons between
+ * groups, drag a row to reorder. Double-click a name to rename. Everything applies to the desktop on its own.
+ */
+export function GroupsPanel({ s }: { s: Studio }) {
+  const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [palette, setPalette] = useState<string | null>(null);
+  const [menu, setMenu] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
-  if (!s.workspace || !s.current) return null;
+  if (!s.workspace || !s.state) return <aside className="groups"><div className="groups-empty">Reading your desktop…</div></aside>;
   const ws = s.workspace;
-  const items = s.current.items;
+  const items = s.state.items;
   const groups = [...ws.groups].sort((a, b) => a.order - b.order);
   const known = new Set(groups.map((g) => g.id));
   const unsorted = items.filter((i) => !known.has(ws.assignments[i.id]));
@@ -29,61 +35,70 @@ export function GroupsPanel({ s, selected, onSelect }: { s: Studio; selected: st
     else if (gid && gid !== groupId && groupId !== UNSORTED.id) s.moveGroup(gid, groupId);
   };
 
-  const card = (g: Group, members: DesktopItem[], fixed = false) => (
-    <section key={g.id} className={`group-card ${over === g.id ? "drop-over" : ""}`} style={{ ["--c" as string]: g.color }}
-      onDragOver={(e) => { e.preventDefault(); setOver(g.id); }} onDragLeave={() => setOver(null)} onDrop={drop(g.id, null)}>
-      <header draggable={!fixed} onDragStart={(e) => e.dataTransfer.setData("text/group-id", g.id)}>
-        {!fixed && <span className="grip" aria-hidden>⋮⋮</span>}
-        <button className="dot" aria-label={`Color of ${g.name}`} disabled={fixed} onClick={() => setPalette(palette === g.id ? null : g.id)} />
-        {editing === g.id ? (
-          <input autoFocus defaultValue={g.name} aria-label="Group name"
-            onBlur={(e) => { s.renameGroup(g.id, e.target.value); setEditing(null); }}
-            onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setEditing(null); }} />
-        ) : (
-          <h3 onDoubleClick={() => !fixed && setEditing(g.id)} title={fixed ? "" : "Double-click to rename"}>{g.name}</h3>
-        )}
-        <span className="count">{members.length}</span>
-        {!fixed && <button className="icon-btn" title="Rename" onClick={() => setEditing(g.id)}>✎</button>}
-        {!fixed && <button className="icon-btn" title="Remove group (items become Unsorted)" onClick={() => s.removeGroup(g.id)}>✕</button>}
-      </header>
-      {palette === g.id && (
-        <div className="swatches">
-          {SWATCHES.map((c) => (
-            <button key={c} className={`swatch ${c === g.color ? "on" : ""}`} style={{ background: c }} aria-label={c} onClick={() => { s.recolorGroup(g.id, c); setPalette(null); }} />
-          ))}
-          <label className="swatch custom-color" title="Any color">
-            <input type="color" value={g.color} onChange={(e) => s.recolorGroup(g.id, e.target.value)} aria-label={`Any color for ${g.name}`} />
-          </label>
+  const row = (g: Group, members: DesktopItem[], fixed = false) => {
+    const isOpen = open === g.id;
+    return (
+      <li key={g.id} className={`grp ${isOpen ? "open" : ""} ${over === g.id ? "over" : ""}`} style={{ ["--c" as string]: g.color }}
+        onDragOver={(e) => { e.preventDefault(); setOver(g.id); }} onDragLeave={() => setOver(null)} onDrop={drop(g.id, null)}>
+        <div className="grp-row" draggable={!fixed} onDragStart={(e) => e.dataTransfer.setData("text/group-id", g.id)}
+          onClick={() => setOpen(isOpen ? null : g.id)}>
+          <button className="grp-dot" aria-label={`Colour of ${g.name}`} disabled={fixed}
+            onClick={(e) => { e.stopPropagation(); setPalette(palette === g.id ? null : g.id); setMenu(null); }} />
+          {editing === g.id ? (
+            <input className="grp-name-input" autoFocus defaultValue={g.name} aria-label="Group name" onClick={(e) => e.stopPropagation()}
+              onBlur={(e) => { s.renameGroup(g.id, e.target.value); setEditing(null); }}
+              onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setEditing(null); }} />
+          ) : (
+            <span className="grp-name" onDoubleClick={(e) => { e.stopPropagation(); if (!fixed) setEditing(g.id); }}>{g.name}</span>
+          )}
+          <span className="grp-count">{members.length}</span>
+          {!fixed && (
+            <button className="grp-more" aria-label={`More for ${g.name}`} onClick={(e) => { e.stopPropagation(); setMenu(menu === g.id ? null : g.id); setPalette(null); }}>⋯</button>
+          )}
         </div>
-      )}
-      <div className="chips">
-        {members.map((it) => (
-          <button key={it.id} className={`chip ${selected === it.id ? "selected" : ""}`} draggable
-            onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.setData("text/item-id", it.id); }}
-            onDragOver={(e) => e.preventDefault()} onDrop={drop(g.id, it.id)}
-            onClick={() => onSelect(it.id)} title={it.parsingPath}>
-            {it.name}
-          </button>
-        ))}
-        {!members.length && <span className="hint">Drop items here</span>}
-      </div>
-    </section>
-  );
+        {menu === g.id && (
+          <div className="grp-menu" role="menu">
+            <button role="menuitem" onClick={() => { setEditing(g.id); setMenu(null); }}>Rename</button>
+            <button role="menuitem" className="danger" onClick={() => { s.removeGroup(g.id); setMenu(null); }}>Delete group</button>
+          </div>
+        )}
+        {palette === g.id && (
+          <div className="grp-palette">
+            {SWATCHES.map((c) => (
+              <button key={c} className={`sw ${c === g.color ? "on" : ""}`} style={{ background: c }} aria-label={c} onClick={() => { s.recolorGroup(g.id, c); setPalette(null); }} />
+            ))}
+            <label className="sw any" title="Any colour">
+              <input type="color" value={g.color} onChange={(e) => s.recolorGroup(g.id, e.target.value)} aria-label={`Any colour for ${g.name}`} />
+            </label>
+          </div>
+        )}
+        {isOpen && (
+          <div className="grp-items">
+            {members.map((it) => (
+              <span key={it.id} className="item" draggable title={it.name}
+                onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.setData("text/item-id", it.id); }}
+                onDragOver={(e) => e.preventDefault()} onDrop={drop(g.id, it.id)}>
+                {it.name}
+              </span>
+            ))}
+            {!members.length && <span className="muted">Drag icons here</span>}
+          </div>
+        )}
+      </li>
+    );
+  };
 
   return (
     <aside className="groups">
-      <div className="panel-head">
+      <div className="groups-head">
         <h2>Groups</h2>
-        <div className="row">
-          <button className="btn subtle" onClick={s.resetSuggestions} title="Re-run automatic categorization">Re-suggest</button>
-          <button className="btn" onClick={() => setEditing(s.addGroup())}>+ Group</button>
-        </div>
+        <button className="icon-btn" title="New group" aria-label="New group" onClick={() => { const id = s.addGroup(); setEditing(id); setOpen(id); }}>＋</button>
       </div>
-      <p className="hint">Drag items between groups, drag a group header to reorder. Double-click a name to rename.</p>
-      <div className="group-list">
-        {groups.map((g) => card(g, membersOf(g)))}
-        {unsorted.length > 0 && card(UNSORTED, unsorted, true)}
-      </div>
+      <ul className="grp-list">
+        {groups.map((g) => row(g, membersOf(g)))}
+        {unsorted.length > 0 && row(UNSORTED, unsorted, true)}
+      </ul>
+      <p className="groups-tip">Click a group to see its icons and drag them between groups.</p>
     </aside>
   );
 }
