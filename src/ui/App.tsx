@@ -73,7 +73,7 @@ function Settings({ s, onClose }: { s: Studio; onClose: () => void }) {
   }, [onClose]);
   return (
     <div className="popover settings" ref={box} role="dialog" aria-label="Settings">
-      {s.autostart !== null && <Toggle on={!!s.autostart} onChange={(v) => void s.setAutostart(v)} label="Start with Windows" hint="Starts quietly in the tray" />}
+      {s.autostart !== null && <Toggle on={!!s.autostart} onChange={(v) => void s.setAutostart(v)} label="Start with Windows" hint="Needed to keep your organized desktop after a restart" />}
       {s.isLive && <Toggle on={!s.paused} onChange={(v) => s.setPaused(!v)} label="Apply changes automatically" hint="Off = changes wait until you resume" />}
       {s.isLive && <Toggle on={s.widgetsOn} onChange={(v) => void s.setWidgetsOn(v)} label="Live panels behind icons"
         hint={s.weActive ? "Working with Wallpaper Engine (clear glass over your live wallpaper)" : "Off = panels are drawn into the wallpaper"} />}
@@ -120,6 +120,7 @@ export function App() {
   const [drawer, setDrawer] = useState(false);
   const [settings, setSettings] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [startupHidden, setStartupHidden] = useState(false);
   const o = s.opts;
 
   return (
@@ -139,6 +140,14 @@ export function App() {
           {settings && <Settings s={s} onClose={() => setSettings(false)} />}
         </div>
       </header>
+
+      {s.isLive && s.autostart === false && !startupHidden && (
+        <div className="toast startup-note" role="status">
+          <span>To keep your desktop organized after you restart the computer, Desktop Studio has to <b>start with Windows</b>. Without it, the groups and panels disappear until you open the app again.</span>
+          <button className="btn primary small" onClick={() => void s.setAutostart(true)}>Turn on</button>
+          <button className="link" onClick={() => setStartupHidden(true)}>Not now</button>
+        </div>
+      )}
 
       {s.error && (
         <div className="toast" role="status">

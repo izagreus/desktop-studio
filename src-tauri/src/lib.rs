@@ -98,11 +98,37 @@ fn show_main(app: &tauri::AppHandle) {
     }
 }
 
+/// Windows' own Startup-apps switch (Settings > Apps > Startup, Task Manager > Startup). It is stored apart from
+/// the Run entry, so the app can be "enabled" in Run and still never start. First byte odd = switched off.
+#[cfg(windows)]
+mod startup_switch {
+    use windows::core::w;
+    use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_BINARY};
+    const KEY: windows::core::PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run");
+    const NAME: windows::core::PCWSTR = w!("Desktop Studio");
+
+    pub fn blocked() -> bool {
+        let mut buf = [0u8; 12];
+        let mut len = buf.len() as u32;
+        let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, KEY, NAME, RRF_RT_REG_BINARY, None, Some(buf.as_mut_ptr() as *mut _), Some(&mut len)) };
+        r.is_ok() && len > 0 && buf[0] & 1 == 1
+    }
+
+    /// Clear the "off" marker (only when the user turns Start with Windows on). Absent value = allowed.
+    pub fn allow() {
+        let _ = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, KEY, NAME) };
+    }
+}
+
 /// "Start with Windows" (per-user Run entry via the official autostart plugin; launched with --autostart).
+/// Off if either the Run entry is missing or Windows' Startup-apps switch is off.
 #[tauri::command]
 fn autostart_get(app: tauri::AppHandle) -> Result<bool, String> {
     use tauri_plugin_autostart::ManagerExt;
-    app.autolaunch().is_enabled().map_err(|e| e.to_string())
+    let on = app.autolaunch().is_enabled().map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    let on = on && !startup_switch::blocked();
+    Ok(on)
 }
 
 #[tauri::command]
@@ -110,7 +136,11 @@ fn autostart_set(app: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
     use tauri_plugin_autostart::ManagerExt;
     let l = app.autolaunch();
     if enabled { l.enable() } else { l.disable() }.map_err(|e| e.to_string())?;
-    l.is_enabled().map_err(|e| e.to_string())
+    #[cfg(windows)]
+    if enabled {
+        startup_switch::allow();
+    }
+    autostart_get(app)
 }
 
 /// Tray icon: the app keeps running there so the desktop widgets stay alive when the window is closed.
