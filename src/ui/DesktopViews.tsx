@@ -46,17 +46,57 @@ function useScale(scene: LayerScene | null) {
 
 const FIT: Record<number, string> = { 0: "auto", 1: "auto", 2: "100% 100%", 3: "contain", 4: "cover", 5: "cover" };
 
-function Panels({ scene, k, edit }: { scene: LayerScene; k: number; edit?: boolean }) {
+type Live = Record<string, { x: number; y: number; w: number; h: number; until: number }>;
+
+/** Live drag positions from the edit overlay, kept until the saved layout shows the group there. */
+function useLiveDrags(scene: LayerScene | null) {
+  const [live, setLive] = useState<Live>({});
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    void desktopLayer.onDrag((d) => setLive((m) => {
+      const next = { ...m };
+      if ("reset" in d) delete next[d.groupId];
+      else next[d.groupId] = { x: d.x, y: d.y, w: d.w, h: d.h, until: Date.now() + 6000 };
+      return next;
+    })).then((u) => (off = u));
+    return () => off?.();
+  }, []);
+  useEffect(() => {
+    if (!scene) return;
+    setLive((m) => {
+      const next = { ...m };
+      for (const [id, v] of Object.entries(m)) {
+        const f = scene.frames.find((x) => x.groupId === id);
+        if (!f || (f.x === v.x && f.y === v.y && f.w === v.w) || Date.now() > v.until) delete next[id];
+      }
+      return next;
+    });
+  }, [scene]);
+  return live;
+}
+
+function Panels({ scene, k, edit, live = {} }: { scene: LayerScene; k: number; edit?: boolean; live?: Live }) {
   const st = scene.style;
+  // Offset/size change of a group that is being dragged on the desktop (cells -> CSS px).
+  const shift = (id: string) => {
+    const d = live[id], f = scene.frames.find((x) => x.groupId === id);
+    if (!d || !f) return { dx: 0, dy: 0, dw: 0, dh: 0 };
+    return { dx: (d.x - f.x) * scene.spacing.x * k, dy: (d.y - f.y) * scene.spacing.y * k, dw: (d.w - f.w) * scene.spacing.x * k, dh: (d.h - f.h) * scene.spacing.y * k };
+  };
   const look = (scene.scale ?? 1) * k; // style sizes are defined at 100 % scale
   return (
     <>
-      {scene.panels.map((p) => (
-        <div key={p.groupId} className="dl-panel" data-group={p.groupId}
-          style={{ left: p.rect.x * k, top: p.rect.y * k, width: p.rect.w * k, height: p.rect.h * k, ...(edit ? {} : panelCss(p.style ?? st, p.color, look, { w: p.rect.w * k, h: p.rect.h * k }, { noBackdrop: scene.transparent })) }} />
-      ))}
+      {scene.panels.map((p) => {
+        const m = shift(p.groupId);
+        const w = p.rect.w * k + m.dw, h = p.rect.h * k + m.dh;
+        return (
+          <div key={p.groupId} className="dl-panel" data-group={p.groupId}
+            style={{ left: p.rect.x * k, top: p.rect.y * k, width: w, height: h, transform: `translate(${m.dx}px, ${m.dy}px)`,
+              ...(edit ? {} : panelCss(p.style ?? st, p.color, look, { w, h }, { noBackdrop: scene.transparent })) }} />
+        );
+      })}
       {st.labels && !edit && scene.panels.filter((p) => p.label).map((p) => (
-        <div key={p.groupId + "-tag"} className="dl-tag" style={{ left: p.label!.x * k, top: p.label!.y * k, height: p.label!.h * k, ["--c" as string]: panelColor(p.style ?? st, p.color), fontSize: p.label!.h * k * 0.5 }}>
+        <div key={p.groupId + "-tag"} className="dl-tag" style={{ left: p.label!.x * k, top: p.label!.y * k, transform: `translate(${shift(p.groupId).dx}px, ${shift(p.groupId).dy}px)`, height: p.label!.h * k, ["--c" as string]: panelColor(p.style ?? st, p.color), fontSize: p.label!.h * k * 0.5 }}>
           {p.name}
         </div>
       ))}
@@ -69,6 +109,7 @@ export function LayerView() {
   const scene = useScene();
   const wall = useWallpaper(scene?.transparent ? null : scene?.wallpaper.path);
   const k = useScale(scene);
+  const live = useLiveDrags(scene);
   useEffect(() => { document.documentElement.classList.add("desktop-view"); }, []);
   if (!scene) return null;
   const mode = scene.wallpaper.mode;
@@ -80,7 +121,7 @@ export function LayerView() {
       backgroundRepeat: mode === 1 ? "repeat" : "no-repeat",
       backgroundPosition: "center",
     }}>
-      <Panels scene={scene} k={k} />
+      <Panels scene={scene} k={k} live={live} />
     </div>
   );
 }
@@ -158,6 +199,7 @@ export function EditView() {
     if (key === queue.current.lastKey) return;
     queue.current.lastKey = key;
     const moves = ids.map((iid, i) => ({ id: iid, to: point(t.x + (i % t.w), t.y + Math.floor(i / t.w)) }));
+    void desktopLayer.sendDrag({ groupId: id, ...t }); // the glass panel behind the icons moves in the same step
     const job = () => desktopLayer.moveIcons(moves).catch(() => 0);
     const pump = (j: () => Promise<unknown>) => {
       const q = queue.current;
@@ -192,7 +234,11 @@ export function EditView() {
     const t = targetOf(d);
     if (!f || !t) return;
     const unchanged = t.x === f.x && t.y === f.y && t.w === f.w;
-    if (unchanged || clashes(d.id, t)) { moveIcons(d.id, f); return; } // put the icons back where they were
+    if (unchanged || clashes(d.id, t)) { // put the icons (and the glass panel) back where they were
+      moveIcons(d.id, f);
+      void desktopLayer.sendDrag({ groupId: d.id, reset: true });
+      return;
+    }
     setHold((h) => ({ ...h, [d.id]: { cells: t, until: Date.now() + 5000 } }));
     void desktopLayer.sendEdit(d.mode === "move" ? { groupId: d.id, pin: { col: t.x, row: t.y - 1 } } : { groupId: d.id, width: t.w });
   };
@@ -212,9 +258,9 @@ export function EditView() {
         const held = hold[p.groupId]?.cells;
         const t = mine ? targetOf(drag!) : null;
         const bad = !!(t && clashes(p.groupId, t));
-        // free-following offset while dragging; held offset after the drop
-        const offX = mine && drag!.mode === "move" ? drag!.dx : held ? (held.x - f.x) * sx : 0;
-        const offY = mine && drag!.mode === "move" ? drag!.dy : held ? (held.y - f.y) * sy : 0;
+        // Moves in whole cells, at the same moment as the real icons (they can only sit on grid cells).
+        const offX = mine && drag!.mode === "move" && t ? (t.x - f.x) * sx : held ? (held.x - f.x) * sx : 0;
+        const offY = mine && drag!.mode === "move" && t ? (t.y - f.y) * sy : held ? (held.y - f.y) * sy : 0;
         const wCells = mine && drag!.mode === "size" && t ? t.w : held ? held.w : f.w;
         const hCells = mine && drag!.mode === "size" && t ? t.h : held ? held.h : f.h;
         const bw = p.rect.w * k + (wCells - f.w) * sx, bh = p.rect.h * k + (hCells - f.h) * sy;
@@ -222,16 +268,13 @@ export function EditView() {
         const tagTop = (p.label ? p.label.y : p.rect.y - 34 * (scene.scale ?? 1)) * k;
         return (
           <div key={p.groupId} style={{ ["--c" as string]: c }}>
-            {mine && t && drag!.mode === "move" && (
-              <div className={`edit-ghost ${bad ? "bad" : ""}`} style={{ left: left + (t.x - f.x) * sx, top: top + (t.y - f.y) * sy, width: bw, height: bh }} />
-            )}
             <div className={`edit-panel ${mine ? "active" : ""} ${bad ? "bad" : ""}`} onPointerDown={start(p.groupId, "move")}
-              style={{ left, top, width: bw, height: bh, transform: `translate(${offX}px, ${offY}px)`, transition: mine ? "none" : undefined }}>
+              style={{ left, top, width: bw, height: bh, transform: `translate(${offX}px, ${offY}px)` }}>
               <div className="edit-size" onPointerDown={start(p.groupId, "size")} title="Drag to resize" />
             </div>
             <div className="edit-tag" onPointerDown={start(p.groupId, "move")}
               style={{ left: (p.label ?? p.rect).x * k, top: tagTop, height: 30 * (scene.scale ?? 1) * k, fontSize: 14 * (scene.scale ?? 1) * k,
-                transform: `translate(${offX}px, ${offY}px)`, transition: mine ? "none" : undefined }}>
+                transform: `translate(${offX}px, ${offY}px)` }}>
               {p.name}
             </div>
           </div>

@@ -25,6 +25,8 @@ export interface LayerScene {
   wallpaper: { path: string | null; mode: number; color: string };
 }
 
+export type LayerDrag = { groupId: string; x: number; y: number; w: number; h: number } | { groupId: string; reset: true };
+
 export type EditChange = { groupId: string; pin?: { col: number; row: number }; width?: number };
 
 const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -44,6 +46,9 @@ export const desktopLayer = {
   onScene: async (cb: (s: LayerScene) => void) => (await ev()).listen<LayerScene>("layer-scene", (e) => cb(e.payload)),
   /** Move real icons right away (edit overlay, live while dragging). The final layout is applied on drop. */
   moveIcons: async (moves: { id: string; to: { x: number; y: number } }[]) => (await core()).invoke<number>("set_desktop_positions", { moves }),
+  /** Edit overlay -> widget layer: where a group is being dragged to (cells), so the glass panel moves along. */
+  sendDrag: async (d: LayerDrag) => (await ev()).emit("layer-drag", d),
+  onDrag: async (cb: (d: LayerDrag) => void) => (await ev()).listen<LayerDrag>("layer-drag", (e) => cb(e.payload)),
   /** Edit overlay -> main window. */
   sendEdit: async (c: EditChange) => (await ev()).emitTo("main", "edit-change", c),
   onEdit: async (cb: (c: EditChange) => void) => (await ev()).listen<EditChange>("edit-change", (e) => cb(e.payload)),

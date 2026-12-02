@@ -378,6 +378,26 @@ pub fn layer_scene(state: tauri::State<LayerState>) -> Result<Option<Value>, Str
     Ok(state.scene.lock().map_err(|e| e.to_string())?.clone())
 }
 
+/// Edit mode works on the real desktop, so open windows are minimised while editing and restored afterwards
+/// (Shell.Application MinimizeAll / UndoMinimizeALL, the same as the taskbar's "Show desktop").
+fn show_desktop(minimize: bool) {
+    #[cfg(windows)]
+    {
+        let _ = std::thread::spawn(move || unsafe {
+            use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_APARTMENTTHREADED};
+            use windows::Win32::UI::Shell::{IShellDispatch, Shell};
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            if let Ok(sh) = CoCreateInstance::<_, IShellDispatch>(&Shell, None, CLSCTX_ALL) {
+                let _ = if minimize { sh.MinimizeAll() } else { sh.UndoMinimizeALL() };
+            }
+            CoUninitialize();
+        })
+        .join();
+    }
+    #[cfg(not(windows))]
+    let _ = minimize;
+}
+
 /// Create the edit overlay hidden ahead of time so Ctrl+Alt+E opens it instantly.
 pub fn prewarm_edit(app: &AppHandle) {
     if app.get_webview_window("edit").is_some() {
@@ -402,6 +422,9 @@ pub async fn edit_open(app: AppHandle, bounds: Bounds) -> Result<(), String> {
     };
     let _ = w.set_position(tauri::PhysicalPosition::new(bounds.x, bounds.y));
     let _ = w.set_size(tauri::PhysicalSize::new(bounds.w as u32, bounds.h as u32));
+    if !w.is_visible().unwrap_or(false) {
+        show_desktop(true); // clear the windows away so the overlay lines up with the visible desktop
+    }
     let _ = w.show();
     let _ = w.set_focus();
     let _ = app.emit_to("main", "edit-state", true);
@@ -411,7 +434,10 @@ pub async fn edit_open(app: AppHandle, bounds: Bounds) -> Result<(), String> {
 #[tauri::command]
 pub fn edit_close(app: AppHandle) {
     if let Some(w) = app.get_webview_window("edit") {
-        let _ = w.hide();
+        if w.is_visible().unwrap_or(false) {
+            let _ = w.hide();
+            show_desktop(false); // bring the windows back
+        }
     }
     let _ = app.emit_to("main", "edit-state", false);
 }
