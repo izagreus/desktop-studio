@@ -4,7 +4,8 @@
 //!   IShellWindows::FindWindowSW(CSIDL_DESKTOP, SWC_DESKTOP) -> IServiceProvider
 //!   -> QueryService(SID_STopLevelBrowser) -> IShellBrowser::QueryActiveShellView -> IFolderView2
 //!
-//! The only write is `IFolderView::SelectAndPositionItems(SVSI_POSITIONITEM)` (icon positions). It never calls
+//! The only writes are `IFolderView::SelectAndPositionItems(SVSI_POSITIONITEM)` (icon positions) followed by
+//! `IShellView::SaveViewState` (so a refresh keeps them). It never calls
 //! `SetCurrentFolderFlags` (auto-arrange / align-to-grid stay as the user set them) and never touches files.
 //! The wire format matches `ScanPayload` in src/core/scan.ts and tools/probe-desktop.ps1.
 
@@ -91,7 +92,7 @@ mod imp {
     };
     use windows::Win32::UI::Shell::Common::ITEMIDLIST;
     use windows::Win32::UI::Shell::{
-        IFolderView2, IShellBrowser, IShellItem, IShellWindows, ShellWindows, CSIDL_DESKTOP, FOLDERVIEWMODE,
+        IFolderView2, IShellBrowser, IShellItem, IShellView, IShellWindows, ShellWindows, CSIDL_DESKTOP, FOLDERVIEWMODE,
         FWF_AUTOARRANGE, FWF_SNAPTOGRID, SID_STopLevelBrowser, SIGDN_DESKTOPABSOLUTEPARSING, SIGDN_NORMALDISPLAY, SVGIO_ALLVIEW, SVSI_POSITIONITEM, SWC_DESKTOP,
         SWFO_NEEDDISPATCH,
     };
@@ -273,6 +274,12 @@ mod imp {
             let result = fv.SelectAndPositionItems(apidl.len() as u32, apidl.as_ptr(), Some(points.as_ptr()), SVSI_POSITIONITEM.0 as u32);
             free(&pidls);
             result.map_err(|e| map_err("SelectAndPositionItems", e))?;
+            // SelectAndPositionItems only changes the live view. Explorer writes positions to its saved view
+            // state (the IconLayouts bag) lazily, so a refresh (F5) or Explorer restart reloaded the OLD layout
+            // and the icons jumped back. Ask the view to persist now (documented IShellView method).
+            if let Ok(sv) = fv.cast::<IShellView>() {
+                let _ = sv.SaveViewState();
+            }
             Ok(targets.len())
         }
     }
