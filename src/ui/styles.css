@@ -217,12 +217,21 @@ html.desktop-view, html.desktop-view body { background: transparent; overflow: h
 .dl-panel { position: absolute; box-sizing: border-box; }
 .dl-tag { position: absolute; display: flex; align-items: center; gap: .5em; padding: 0 .9em 0 .75em; border-radius: 99px; color: #fff; font-weight: 600; white-space: nowrap; background: rgba(18, 22, 32, .5); border: 1px solid rgba(255, 255, 255, .24); backdrop-filter: blur(10px) saturate(1.4); box-shadow: 0 4px 14px rgba(0, 0, 0, .3); text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
 .dl-tag::before { content: ""; width: .55em; height: .55em; border-radius: 50%; background: var(--c); }
-.edit-root { position: fixed; inset: 0; background: rgba(0, 0, 0, .12); user-select: none; }
-.edit-banner { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 10; display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 16px; border-radius: 12px; color: #fff; font: 13px "Segoe UI Variable Text", "Segoe UI", sans-serif; background: rgba(20, 24, 34, .85); border: 1px solid rgba(255, 255, 255, .2); box-shadow: 0 10px 30px rgba(0, 0, 0, .4); }
-.edit-done { border: 0; border-radius: 8px; padding: 6px 12px; background: #3d8bff; color: #fff; font-weight: 600; cursor: pointer; }
-.edit-panel { position: absolute; box-sizing: border-box; border-radius: 12px; border: 2px dashed color-mix(in srgb, var(--c) 80%, white); background: color-mix(in srgb, var(--c) 10%, transparent); transition: left .08s, top .08s; }
-.edit-panel.active { border-style: solid; background: color-mix(in srgb, var(--c) 22%, transparent); box-shadow: 0 16px 40px rgba(0, 0, 0, .45); }
-.edit-size { position: absolute; top: 0; right: -8px; width: 16px; height: 100%; cursor: ew-resize; }
-.edit-size::after { content: ""; position: absolute; left: 5px; top: 30%; height: 40%; width: 5px; border-radius: 4px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .4); }
-.edit-tag { position: absolute; display: flex; align-items: center; padding: 0 .9em; border-radius: 99px; cursor: grab; white-space: nowrap; color: #fff; font-weight: 600; background: color-mix(in srgb, var(--c) 70%, #000); border: 1px solid rgba(255, 255, 255, .4); box-shadow: 0 4px 14px rgba(0, 0, 0, .4); font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; }
+.edit-root { position: fixed; inset: 0; background: rgba(0, 0, 0, .02); user-select: none; cursor: default; }
+.edit-root.dragging { cursor: grabbing; }
+.edit-banner { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 10; display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; border-radius: 99px; color: #fff; font: 13px "Segoe UI Variable Text", "Segoe UI", sans-serif; background: rgba(22, 26, 36, .82); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 10px 30px rgba(0, 0, 0, .35); animation: drop .2s ease-out; }
+@keyframes drop { from { transform: translate(-50%, -8px); opacity: 0; } }
+.edit-dot { width: 8px; height: 8px; border-radius: 50%; background: #4c8dff; box-shadow: 0 0 0 4px rgba(76, 141, 255, .25); }
+.edit-hint { color: rgba(255, 255, 255, .6); }
+.edit-done { display: flex; align-items: center; gap: 6px; border: 0; border-radius: 99px; height: 28px; padding: 0 12px; background: #3d8bff; color: #fff; font-weight: 600; cursor: pointer; }
+.edit-done kbd { font: 11px inherit; padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, .2); }
+.edit-panel { position: absolute; box-sizing: border-box; border-radius: 14px; cursor: grab; border: 1.5px solid color-mix(in srgb, var(--c) 55%, rgba(255,255,255,.7)); background: color-mix(in srgb, var(--c) 8%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 12%, transparent); transition: transform .22s cubic-bezier(.2,.8,.2,1), width .18s, height .18s, box-shadow .15s; will-change: transform; }
+.edit-panel:hover { background: color-mix(in srgb, var(--c) 14%, transparent); }
+.edit-panel.active { cursor: grabbing; background: color-mix(in srgb, var(--c) 18%, transparent); box-shadow: 0 18px 44px rgba(0, 0, 0, .4), 0 0 0 4px color-mix(in srgb, var(--c) 22%, transparent); }
+.edit-panel.bad { border-color: #ff6b5b; }
+.edit-ghost { position: absolute; box-sizing: border-box; border-radius: 14px; border: 2px dashed rgba(255, 255, 255, .75); background: rgba(255, 255, 255, .06); pointer-events: none; transition: left .08s ease-out, top .08s ease-out; }
+.edit-ghost.bad { border-color: #ff6b5b; background: rgba(255, 107, 91, .1); }
+.edit-size { position: absolute; top: 0; right: -9px; width: 18px; height: 100%; cursor: ew-resize; }
+.edit-size::after { content: ""; position: absolute; left: 6px; top: 50%; height: 34px; margin-top: -17px; width: 6px; border-radius: 4px; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); opacity: .85; }
+.edit-tag { position: absolute; display: flex; align-items: center; gap: .5em; padding: 0 .95em; border-radius: 99px; cursor: grab; white-space: nowrap; color: #fff; font-weight: 600; background: color-mix(in srgb, var(--c) 72%, #0b0d14); border: 1px solid rgba(255, 255, 255, .35); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; transition: transform .22s cubic-bezier(.2,.8,.2,1); will-change: transform; }
 .edit-tag:active { cursor: grabbing; }

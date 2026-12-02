@@ -17,6 +17,10 @@ export interface LayerScene {
   positions?: Record<string, { x: number; y: number }>;
   /** Wallpaper Engine is drawing the wallpaper: paint panels only, no background. */
   transparent?: boolean;
+  /** For live moves in the edit overlay: grid geometry (view px), usable columns and the gap between panels. */
+  grid?: { ox: number; oy: number; colStart: number; rowStart: number; cols: number; rows: number; margin: number; gap: number };
+  /** Each group's items in layout order (row-major inside the panel). */
+  members?: Record<string, string[]>;
   /** Original wallpaper to draw underneath (never our own glass image). */
   wallpaper: { path: string | null; mode: number; color: string };
 }
@@ -38,6 +42,8 @@ export const desktopLayer = {
   openEdit: async (bounds: Rect) => (await core()).invoke<void>("edit_open", { bounds }),
   closeEdit: async () => (await core()).invoke<void>("edit_close"),
   onScene: async (cb: (s: LayerScene) => void) => (await ev()).listen<LayerScene>("layer-scene", (e) => cb(e.payload)),
+  /** Move real icons right away (edit overlay, live while dragging). The final layout is applied on drop. */
+  moveIcons: async (moves: { id: string; to: { x: number; y: number } }[]) => (await core()).invoke<number>("set_desktop_positions", { moves }),
   /** Edit overlay -> main window. */
   sendEdit: async (c: EditChange) => (await ev()).emitTo("main", "edit-change", c),
   onEdit: async (cb: (c: EditChange) => void) => (await ev()).listen<EditChange>("edit-change", (e) => cb(e.payload)),

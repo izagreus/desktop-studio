@@ -6,7 +6,7 @@ import { mergeNewItems, suggestWorkspace } from "../core/categorize";
 import { History } from "../core/engine";
 import { glassScene } from "../core/glass";
 import { monitorGrid } from "../core/grid";
-import { computeLayout, DEFAULT_LAYOUT, UNSORTED } from "../core/layout";
+import { computeLayout, DEFAULT_LAYOUT, PANEL_SPACING, UNSORTED } from "../core/layout";
 import { planFromLayout, planFromSnapshot } from "../core/plan";
 import { newId } from "../core/snapshots";
 import { groupStyle, normalizeStyle, type GroupStyle, type PanelStyle } from "../core/style";
@@ -98,8 +98,11 @@ export function useStudio() {
   const applied = useRef<Config | null>(null); // the configuration currently on the desktop
   const undoStack = useRef<Config[]>([]);
   const [undoCount, setUndoCount] = useState(0);
+  const [tick, setTick] = useState(0); // re-runs the apply effect after a desktop re-read
   const skipUndoPush = useRef(false);
   const history = useRef<History | null>(null);
+  const immediate = useRef(false); // next apply without the debounce (drops from the desktop overlay)
+  const syncing = useRef(false); // re-reading the desktop after live icon moves; don't plan yet
 
   const allow = () => { pref.set("consent", "yes"); setConsentState(true); setAskConsent(false); };
   const notNow = () => { setAskConsent(false); dirty.current = false; };
@@ -168,14 +171,27 @@ export function useStudio() {
 
   // After a user edit: ask once, then apply automatically (debounced so a slider drag is one change).
   useEffect(() => {
-    if (!dirty.current || !plan || busy || !isLive) return;
-    if (plan.moves.length === 0) { dirty.current = false; if (workspace) applied.current = { workspace, opts }; return; }
+    if (!dirty.current || !plan || busy || !isLive || syncing.current) return;
+    if (plan.moves.length === 0) {
+      // The icons are already in place (e.g. they moved live while dragging on the desktop): just record it.
+      dirty.current = false;
+      if (workspace) {
+        const now: Config = { workspace, opts };
+        const prev = applied.current;
+        if (prev && !skipUndoPush.current && JSON.stringify(prev) !== JSON.stringify(now)) { undoStack.current.push(prev); setUndoCount(undoStack.current.length); }
+        skipUndoPush.current = false;
+        applied.current = now;
+      }
+      return;
+    }
     if (!consent) { setAskConsent(true); return; }
     if (paused || plan.blockers.length) return;
-    const t = setTimeout(() => { dirty.current = false; void applyNow(plan); }, 600);
+    // Edits made on the desktop are applied at once; edits in the app wait a moment so a slider drag is one change.
+    const delay = immediate.current ? 0 : 600;
+    const t = setTimeout(() => { dirty.current = false; immediate.current = false; void applyNow(plan); }, delay);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plan, busy, consent, paused]);
+  }, [plan, busy, consent, paused, tick]);
 
   /** "Arrange" button: bring the desktop in line with the layout (e.g. after new files appeared). */
   const arrange = () => { changed(); if (consent && plan && !paused) { dirty.current = false; void applyNow(plan); } else if (!consent) setAskConsent(true); };
@@ -300,8 +316,15 @@ export function useStudio() {
       monitor: grid.monitor.bounds, panels: sc.panels,
       frames: layout.frames.map((f) => ({ groupId: f.groupId, name: f.name, x: f.cells.x, y: f.cells.y, w: f.cells.w, h: f.cells.h })),
       spacing: grid.spacing, scale: sc.scale, positions, wallpaper: originalWallpaper(wallInfo, grid),
+      grid: {
+        ox: grid.origin.x, oy: grid.origin.y, colStart: grid.colStart, rowStart: grid.rowStart, cols: grid.cols, rows: grid.rows,
+        margin: grid.cols >= 8 ? (opts.edgeMargin ?? 1) : 0, gap: PANEL_SPACING[opts.panelSpacing ?? "comfortable"].h,
+      },
+      members: Object.fromEntries(layout.frames.map((f) => [f.groupId, Object.entries(layout.placements)
+        .filter(([, c]) => c.col >= f.cells.x && c.col < f.cells.x + f.cells.w && c.row >= f.cells.y && c.row < f.cells.y + f.cells.h)
+        .sort(([, a], [, b]) => a.row - b.row || a.col - b.col).map(([id]) => id)])),
     };
-  }, [isLive, state, grid, layout, plan, wallInfo, tolerance]);
+  }, [isLive, state, grid, layout, plan, wallInfo, tolerance, opts.edgeMargin, opts.panelSpacing]);
 
   useEffect(() => {
     if (!desktopLayer.available()) return;
@@ -356,14 +379,18 @@ export function useStudio() {
   const closeEdit = () => desktopLayer.closeEdit().catch(() => {});
   const styleRef = useRef(style);
   styleRef.current = style;
-  const ref = useRef({ openEdit, closeEdit, editing, pinGroup, resizeGroup });
-  ref.current = { openEdit, closeEdit, editing, pinGroup, resizeGroup };
+  const ref = useRef({ openEdit, closeEdit, editing, pinGroup, resizeGroup, scan });
+  ref.current = { openEdit, closeEdit, editing, pinGroup, resizeGroup, scan };
   useEffect(() => {
     if (!desktopLayer.available()) return;
     const offs = [
       desktopLayer.onEdit((c) => {
+        // The overlay already moved the icons live: update the layout, re-read the desktop, then save at once.
+        syncing.current = true;
+        immediate.current = true;
         if (c.pin) ref.current.pinGroup(c.groupId, c.pin);
         if (c.width) ref.current.resizeGroup(c.groupId, c.width);
+        void ref.current.scan().finally(() => { syncing.current = false; dirty.current = true; setTick((n) => n + 1); });
       }),
       desktopLayer.onEditToggle(() => void (ref.current.editing ? ref.current.closeEdit() : ref.current.openEdit())),
       desktopLayer.onEditState(setEditing),

@@ -207,7 +207,7 @@ mod host {
     }
 }
 
-fn build(app: &AppHandle, label: &str, view: &str, b: Bounds, transparent: bool, on_top: bool) -> Result<tauri::WebviewWindow, String> {
+fn build(app: &AppHandle, label: &str, view: &str, b: Bounds, transparent: bool, on_top: bool, visible: bool) -> Result<tauri::WebviewWindow, String> {
     // close() is asynchronous; destroy and wait so the label is free before re-creating it.
     if let Some(w) = app.get_webview_window(label) {
         let _ = w.destroy();
@@ -232,7 +232,8 @@ fn build(app: &AppHandle, label: &str, view: &str, b: Bounds, transparent: bool,
         .shadow(false)
         .transparent(transparent)
         .always_on_top(on_top)
-        .focused(on_top)
+        .focused(on_top && visible)
+        .visible(visible)
         .drag_and_drop(false)
         .position(b.x as f64 / scale, b.y as f64 / scale)
         .inner_size(b.w as f64 / scale, b.h as f64 / scale)
@@ -249,7 +250,7 @@ async fn show_inner(app: &AppHandle, bounds: Bounds, transparent: bool) -> Resul
         let n = state.counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
         let label = format!("layer-{n}");
         // Transparent when Wallpaper Engine draws the wallpaper: only our panels are painted, its animation shows through.
-        let win = build(app, &label, "layer", bounds, transparent, false)?;
+        let win = build(app, &label, "layer", bounds, transparent, false, true)?;
         *state.label.lock().map_err(|e| e.to_string())? = label;
         let raw = win.hwnd().map_err(|e| e.to_string())?.0 as usize;
         let (tx, rx) = std::sync::mpsc::channel();
@@ -377,10 +378,31 @@ pub fn layer_scene(state: tauri::State<LayerState>) -> Result<Option<Value>, Str
     Ok(state.scene.lock().map_err(|e| e.to_string())?.clone())
 }
 
+/// Create the edit overlay hidden ahead of time so Ctrl+Alt+E opens it instantly.
+pub fn prewarm_edit(app: &AppHandle) {
+    if app.get_webview_window("edit").is_some() {
+        return;
+    }
+    let b = app
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .map(|m| Bounds { x: m.position().x, y: m.position().y, w: m.size().width as i32, h: m.size().height as i32 })
+        .unwrap_or(Bounds { x: 0, y: 0, w: 1920, h: 1080 });
+    let _ = build(app, "edit", "edit", b, true, true, false);
+}
+
 /// Transparent always-on-top overlay over a monitor for dragging/resizing groups on the real desktop.
+/// The window is reused: shown here, hidden on close.
 #[tauri::command]
 pub async fn edit_open(app: AppHandle, bounds: Bounds) -> Result<(), String> {
-    let w = build(&app, "edit", "edit", bounds, true, true)?;
+    let w = match app.get_webview_window("edit") {
+        Some(w) => w,
+        None => build(&app, "edit", "edit", bounds, true, true, false)?,
+    };
+    let _ = w.set_position(tauri::PhysicalPosition::new(bounds.x, bounds.y));
+    let _ = w.set_size(tauri::PhysicalSize::new(bounds.w as u32, bounds.h as u32));
+    let _ = w.show();
     let _ = w.set_focus();
     let _ = app.emit_to("main", "edit-state", true);
     Ok(())
@@ -389,7 +411,7 @@ pub async fn edit_open(app: AppHandle, bounds: Bounds) -> Result<(), String> {
 #[tauri::command]
 pub fn edit_close(app: AppHandle) {
     if let Some(w) = app.get_webview_window("edit") {
-        let _ = w.close();
+        let _ = w.hide();
     }
     let _ = app.emit_to("main", "edit-state", false);
 }

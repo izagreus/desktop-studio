@@ -83,6 +83,12 @@ async fn restore_wallpaper(app: tauri::AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || wallpaper::restore(&dir)).await.map_err(|e| e.to_string())?
 }
 
+async fn tokio_sleep(ms: u64) {
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_millis(ms)); let _ = tx.send(()); });
+    let _ = tauri::async_runtime::spawn_blocking(move || rx.recv()).await;
+}
+
 /// Bring the studio window back (from the tray, a second launch, or the shortcut).
 fn show_main(app: &tauri::AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
@@ -184,6 +190,14 @@ pub fn run() {
             app.manage(AppState { store: Mutex::new(store::Store::new(dir)) });
             app.manage(desktop_layer::LayerState::default());
             desktop_layer::start_watcher(app.handle().clone());
+            // Build the edit overlay in the background so Ctrl+Alt+E opens instantly.
+            {
+                let h = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio_sleep(2500).await;
+                    desktop_layer::prewarm_edit(&h);
+                });
+            }
             // Ctrl+Alt+E from anywhere (e.g. the desktop) toggles "Edit desktop" mode in the main window.
             #[cfg(desktop)]
             {

@@ -85,59 +85,154 @@ export function LayerView() {
   );
 }
 
-/** Over the desktop while editing: drag a group by its name, stretch it from the right edge. Icons move on drop. */
+type Drag = { id: string; mode: "move" | "size"; x0: number; y0: number; dx: number; dy: number };
+type Cells = { x: number; y: number; w: number; h: number };
+
+/**
+ * Over the desktop while editing. The panel follows the mouse freely, an outline shows where it will land, and the
+ * real icons follow live every time the target crosses a grid cell (if that spot is free). On release the panel
+ * stays put (no snap-back) and the main window saves the layout in the background.
+ */
 export function EditView() {
   const scene = useScene();
-  const [drag, setDrag] = useState<{ id: string; mode: "move" | "size"; x0: number; y0: number; dx: number; dy: number } | null>(null);
+  const k = useScale(scene);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  // Optimistic positions/sizes after a drop, kept until the next scene shows the group there.
+  const [hold, setHold] = useState<Record<string, { cells: Cells; until: number }>>({});
   const dragRef = useRef(drag);
   dragRef.current = drag;
-  const k = useScale(scene);
+  const queue = useRef<{ busy: boolean; next: (() => Promise<unknown>) | null; lastKey: string }>({ busy: false, next: null, lastKey: "" });
+
   useEffect(() => {
     document.documentElement.classList.add("desktop-view", "edit-view");
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") void desktopLayer.closeEdit(); };
+    const onFocus = () => setDrag(null); // the window is reused: start clean every time it is shown
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("focus", onFocus);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("focus", onFocus); };
   }, []);
-  if (!scene) return <div className="edit-banner">Loading…</div>;
-  const sx = scene.spacing.x * k, sy = scene.spacing.y * k;
-  const snap = (d: { dx: number; dy: number }) => ({ x: Math.round(d.dx / sx) * sx, y: Math.round(d.dy / sy) * sy });
 
+  // Drop held positions once the real layout caught up (or after a few seconds as a safety net).
+  useEffect(() => {
+    if (!scene) return;
+    setHold((h) => {
+      const next = { ...h };
+      for (const [id, v] of Object.entries(h)) {
+        const f = scene.frames.find((x) => x.groupId === id);
+        if (!f || (f.x === v.cells.x && f.y === v.cells.y && f.w === v.cells.w) || Date.now() > v.until) delete next[id];
+      }
+      return next;
+    });
+  }, [scene]);
+
+  if (!scene) return <div className="edit-banner">Loading…</div>;
+  const sp = scene.spacing;
+  const sx = sp.x * k, sy = sp.y * k;
+  const g = scene.grid;
+  const frames = new Map(scene.frames.map((f) => [f.groupId, f]));
+  const lo = g ? g.margin : 0, hi = g ? g.cols - g.margin : 9999, rows = g?.rows ?? 9999, gap = g?.gap ?? 1;
+
+  /** Where the dragged group would land, in icon cells. */
+  const targetOf = (d: Drag): Cells | null => {
+    const f = frames.get(d.id);
+    if (!f) return null;
+    if (d.mode === "move") {
+      const x = Math.min(Math.max(lo, f.x + Math.round(d.dx / sx)), hi - f.w);
+      const y = Math.min(Math.max(1, f.y + Math.round(d.dy / sy)), rows - f.h);
+      return { x, y, w: f.w, h: f.h };
+    }
+    const n = scene.members?.[d.id]?.length ?? f.w * f.h;
+    const w = Math.max(1, Math.min(n, hi - f.x, f.w + Math.round(d.dx / sx)));
+    return { x: f.x, y: f.y, w, h: Math.ceil(n / w) };
+  };
+  /** Would this spot overlap another group (name row included, plus the side gap)? */
+  const clashes = (id: string, t: Cells) =>
+    scene.frames.some((o) => o.groupId !== id && t.x < o.x + o.w + gap && o.x < t.x + t.w + gap && t.y - 1 < o.y + o.h && o.y - 1 < t.y + t.h);
+
+  const point = (col: number, row: number) => ({ x: g!.ox + (g!.colStart + col) * sp.x, y: g!.oy + (g!.rowStart + row) * sp.y });
+  /** Move the group's real icons to the target cells; one request at a time, newest wins. */
+  const moveIcons = (id: string, t: Cells) => {
+    const ids = scene.members?.[id];
+    if (!ids || !g) return;
+    const key = `${id}:${t.x},${t.y},${t.w}`;
+    if (key === queue.current.lastKey) return;
+    queue.current.lastKey = key;
+    const moves = ids.map((iid, i) => ({ id: iid, to: point(t.x + (i % t.w), t.y + Math.floor(i / t.w)) }));
+    const job = () => desktopLayer.moveIcons(moves).catch(() => 0);
+    const pump = (j: () => Promise<unknown>) => {
+      const q = queue.current;
+      if (q.busy) { q.next = j; return; }
+      q.busy = true;
+      void j().finally(() => { q.busy = false; const n = q.next; q.next = null; if (n) pump(n); });
+    };
+    pump(job);
+  };
+
+  const start = (id: string, mode: Drag["mode"]) => (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    queue.current.lastKey = "";
+    setDrag({ id, mode, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0 });
+  };
+  const move = (e: React.PointerEvent) => {
+    const d = dragRef.current;
+    if (!d) return;
+    const next = { ...d, dx: e.clientX - d.x0, dy: d.mode === "size" ? 0 : e.clientY - d.y0 };
+    setDrag(next);
+    const t = targetOf(next);
+    if (t && !clashes(d.id, t)) moveIcons(d.id, t);
+  };
   const finish = () => {
     const d = dragRef.current;
     setDrag(null);
     if (!d) return;
-    const f = scene.frames.find((x) => x.groupId === d.id);
-    if (!f) return;
-    const dc = Math.round(d.dx / sx), dr = Math.round(d.dy / sy);
-    if (d.mode === "move" && (dc || dr)) void desktopLayer.sendEdit({ groupId: d.id, pin: { col: f.x + dc, row: f.y - 1 + dr } });
-    if (d.mode === "size" && dc) void desktopLayer.sendEdit({ groupId: d.id, width: Math.max(1, f.w + dc) });
+    const f = frames.get(d.id);
+    const t = targetOf(d);
+    if (!f || !t) return;
+    const unchanged = t.x === f.x && t.y === f.y && t.w === f.w;
+    if (unchanged || clashes(d.id, t)) { moveIcons(d.id, f); return; } // put the icons back where they were
+    setHold((h) => ({ ...h, [d.id]: { cells: t, until: Date.now() + 5000 } }));
+    void desktopLayer.sendEdit(d.mode === "move" ? { groupId: d.id, pin: { col: t.x, row: t.y - 1 } } : { groupId: d.id, width: t.w });
   };
-  const start = (id: string, mode: "move" | "size") => (e: React.PointerEvent) => {
-    e.preventDefault();
-    try { (e.target as HTMLElement).setPointerCapture(e.pointerId); } catch { /* ignore */ }
-    setDrag({ id, mode, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0 });
-  };
-  const move = (e: React.PointerEvent) => { const d = dragRef.current; if (d) setDrag({ ...d, dx: e.clientX - d.x0, dy: d.mode === "size" ? 0 : e.clientY - d.y0 }); };
 
   return (
-    <div className="edit-root" onPointerMove={move} onPointerUp={finish} onPointerCancel={() => setDrag(null)}>
+    <div className={`edit-root ${drag ? "dragging" : ""}`} onPointerMove={move} onPointerUp={finish} onPointerCancel={() => setDrag(null)}>
       <div className="edit-banner">
-        <b>Edit desktop</b> · drag a group by its name · drag the right edge to resize · icons move when you let go
-        <button className="edit-done" onClick={() => void desktopLayer.closeEdit()}>Done (Esc)</button>
+        <span className="edit-dot" /> <b>Editing desktop</b>
+        <span className="edit-hint">Drag a group to move it · drag its right edge to resize</span>
+        <button className="edit-done" onClick={() => void desktopLayer.closeEdit()}>Done <kbd>Esc</kbd></button>
       </div>
       {scene.panels.map((p) => {
-        const mine = drag?.id === p.groupId;
-        const off = mine && drag!.mode === "move" ? snap(drag!) : { x: 0, y: 0 };
-        const grow = mine && drag!.mode === "size" ? snap(drag!).x : 0;
+        const f = frames.get(p.groupId);
+        if (!f) return null;
         const c = panelColor(p.style ?? scene.style, p.color);
+        const mine = drag?.id === p.groupId;
+        const held = hold[p.groupId]?.cells;
+        const t = mine ? targetOf(drag!) : null;
+        const bad = !!(t && clashes(p.groupId, t));
+        // free-following offset while dragging; held offset after the drop
+        const offX = mine && drag!.mode === "move" ? drag!.dx : held ? (held.x - f.x) * sx : 0;
+        const offY = mine && drag!.mode === "move" ? drag!.dy : held ? (held.y - f.y) * sy : 0;
+        const wCells = mine && drag!.mode === "size" && t ? t.w : held ? held.w : f.w;
+        const hCells = mine && drag!.mode === "size" && t ? t.h : held ? held.h : f.h;
+        const bw = p.rect.w * k + (wCells - f.w) * sx, bh = p.rect.h * k + (hCells - f.h) * sy;
+        const left = p.rect.x * k, top = p.rect.y * k;
+        const tagTop = (p.label ? p.label.y : p.rect.y - 34 * (scene.scale ?? 1)) * k;
         return (
-          <div key={p.groupId}>
-            <div className={`edit-panel ${mine ? "active" : ""}`} style={{ left: p.rect.x * k + off.x, top: p.rect.y * k + off.y, width: Math.max(sx, p.rect.w * k + grow), height: p.rect.h * k, ["--c" as string]: c }}>
+          <div key={p.groupId} style={{ ["--c" as string]: c }}>
+            {mine && t && drag!.mode === "move" && (
+              <div className={`edit-ghost ${bad ? "bad" : ""}`} style={{ left: left + (t.x - f.x) * sx, top: top + (t.y - f.y) * sy, width: bw, height: bh }} />
+            )}
+            <div className={`edit-panel ${mine ? "active" : ""} ${bad ? "bad" : ""}`} onPointerDown={start(p.groupId, "move")}
+              style={{ left, top, width: bw, height: bh, transform: `translate(${offX}px, ${offY}px)`, transition: mine ? "none" : undefined }}>
               <div className="edit-size" onPointerDown={start(p.groupId, "size")} title="Drag to resize" />
             </div>
-            <div className="edit-tag" onPointerDown={start(p.groupId, "move")} title="Drag to move the whole group"
-              style={{ left: (p.label ?? p.rect).x * k + off.x, top: (p.label ? p.label.y : p.rect.y - 34 * (scene.scale ?? 1)) * k + off.y, height: 30 * (scene.scale ?? 1) * k, fontSize: 15 * (scene.scale ?? 1) * k, ["--c" as string]: c }}>
-              ⠿ {p.name}
+            <div className="edit-tag" onPointerDown={start(p.groupId, "move")}
+              style={{ left: (p.label ?? p.rect).x * k, top: tagTop, height: 30 * (scene.scale ?? 1) * k, fontSize: 14 * (scene.scale ?? 1) * k,
+                transform: `translate(${offX}px, ${offY}px)`, transition: mine ? "none" : undefined }}>
+              {p.name}
             </div>
           </div>
         );
