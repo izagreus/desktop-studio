@@ -283,6 +283,7 @@ export function useStudio() {
   const setArrange = (patch: Partial<LayoutOptions>) => {
     updateGroups((gs) => gs.map(({ pin: _p, ...g }) => g)); // let groups follow the new arrangement
     setOpts((o) => ({ ...o, ...patch, kind: "panels" }));
+    immediate.current = true; // a button click, not a slider drag: no debounce
     changed();
   };
   /** Moving one group keeps the others where they are. */
@@ -409,6 +410,43 @@ export function useStudio() {
     ];
     return () => { offs.forEach((p) => void p.then((off) => off())); };
   }, []);
+
+  // ---------------- keep the desktop in shape ----------------
+  // The app used to work from the last scan only, so anything that changed the desktop behind its back (a refresh
+  // that re-laid icons, a new file, a manual drag) went unnoticed: it showed "Live" with icons out of place, and a
+  // click on the current layout did nothing because the stale plan had no moves. Now the desktop is re-read every
+  // couple of seconds; when it differs, the state is refreshed and, if arranging is allowed, the layout is put
+  // back (new files land in their group). Never while editing on the desktop, and at most 4 repairs a minute so it
+  // can't fight something that keeps moving icons.
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const watch = useRef({ busy, editing, consent, paused });
+  watch.current = { busy, editing, consent, paused };
+  useEffect(() => {
+    if (!isLive) return;
+    const key = (d: DesktopState) =>
+      d.items.map((i) => `${i.id}@${i.position.x},${i.position.y}`).sort().join("|") +
+      `#${d.view.spacing.x},${d.view.spacing.y}#` + d.monitors.map((m) => `${m.bounds.x},${m.bounds.y},${m.bounds.w},${m.bounds.h}`).join(";");
+    let stopped = false, running = false;
+    const repairs: number[] = [];
+    const t = setInterval(() => {
+      const w = watch.current;
+      if (running || w.busy || w.editing || syncing.current || !stateRef.current) return;
+      running = true;
+      void platform.adapterFor(sourceId).read().then((fresh) => {
+        const prev = stateRef.current;
+        if (stopped || !prev || watch.current.busy || watch.current.editing || key(prev) === key(fresh)) return;
+        setWorkspace((ws) => (ws ? mergeNewItems(ws, fresh.items).workspace : ws));
+        setState(fresh);
+        if (w.consent && !w.paused) {
+          const now = Date.now();
+          while (repairs.length && now - repairs[0] > 60000) repairs.shift();
+          if (repairs.length < 4) { repairs.push(now); immediate.current = true; dirty.current = true; setTick((n) => n + 1); }
+        }
+      }).catch(() => { /* Explorer restarting: try again next tick */ }).finally(() => { running = false; });
+    }, 2500);
+    return () => { stopped = true; clearInterval(t); };
+  }, [isLive, sourceId]);
 
   // ---------------- start with Windows ----------------
   const [autostart, setAutostartState] = useState<boolean | null>(null);
