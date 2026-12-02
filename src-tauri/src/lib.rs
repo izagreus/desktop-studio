@@ -166,10 +166,19 @@ pub fn run() {
             }
             // First run: turn "Start with Windows" on (requested by the user); afterwards the in-app toggle decides.
             let flag = dir.join("autostart-initialized");
-            if !flag.exists() {
+            {
                 use tauri_plugin_autostart::ManagerExt;
-                let _ = app.autolaunch().enable();
-                let _ = std::fs::write(&flag, "1");
+                if !flag.exists() {
+                    let _ = app.autolaunch().enable();
+                    let _ = std::fs::write(&flag, "1");
+                } else if app.autolaunch().is_enabled().unwrap_or(false) {
+                    // Keep the startup entry pointing at the copy that is running now (e.g. after installing),
+                    // but never at a development build in a `target` folder.
+                    let exe = std::env::current_exe().map(|p| p.to_string_lossy().to_lowercase()).unwrap_or_default();
+                    if !exe.contains("\\target\\") {
+                        let _ = app.autolaunch().enable();
+                    }
+                }
             }
             build_tray(app)?;
             app.manage(AppState { store: Mutex::new(store::Store::new(dir)) });

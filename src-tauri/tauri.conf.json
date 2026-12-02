@@ -35,6 +35,17 @@
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/icon.ico"
-    ]
+    ],
+    "publisher": "Desktop Studio",
+    "category": "Utility",
+    "shortDescription": "Organize your desktop icons into glass groups",
+    "longDescription": "Desktop Studio groups your Windows desktop icons into tidy, customizable glass panels.",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "./windows/hooks.nsh",
+        "displayLanguageSelector": false
+      }
+    }
   }
 }
