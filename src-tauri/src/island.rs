@@ -9,7 +9,7 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Webview
 
 const SMALL: (f64, f64) = (318.0, 50.0);
 /// The whole window, logical px: room for the biggest shape.
-const FULL: (f64, f64) = (480.0, 190.0);
+const FULL: (f64, f64) = (480.0, 210.0);
 
 #[derive(Default)]
 struct Inner {
@@ -231,6 +231,23 @@ mod media {
         })
     }
 
+    /// The cover picture of the current song: (title, artist, bytes).
+    pub fn art() -> windows::core::Result<Option<(String, String, Vec<u8>)>> {
+        use windows::Storage::Streams::DataReader;
+        let p = session()?.TryGetMediaPropertiesAsync()?.get()?;
+        let Ok(thumb) = p.Thumbnail() else { return Ok(None) };
+        let stream = thumb.OpenReadAsync()?.get()?;
+        let size = stream.Size()?;
+        if size == 0 || size > super::ART_MAX {
+            return Ok(None);
+        }
+        let reader = DataReader::CreateDataReader(&stream)?;
+        let got = reader.LoadAsync(size as u32)?.get()?;
+        let mut bytes = vec![0u8; got as usize];
+        reader.ReadBytes(&mut bytes)?;
+        Ok(Some((p.Title()?.to_string(), p.Artist()?.to_string(), bytes)))
+    }
+
     pub fn press(key: &str) -> windows::core::Result<bool> {
         let s = session()?;
         match key {
@@ -248,6 +265,65 @@ pub async fn media_now() -> Option<Media> {
     return tauri::async_runtime::spawn_blocking(|| media::now().ok().filter(|m| !m.title.is_empty())).await.ok().flatten();
     #[cfg(not(windows))]
     None
+}
+
+#[derive(serde::Serialize)]
+pub struct Art {
+    title: String,
+    artist: String,
+    url: String,
+}
+
+const ART_MAX: u64 = 8 * 1024 * 1024;
+
+/// What kind of picture the bytes are; the type an app reports is often missing or wrong.
+fn picture_type(b: &[u8]) -> Option<&'static str> {
+    match b {
+        [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
+        [0xFF, 0xD8, 0xFF, ..] => Some("image/jpeg"),
+        [b'G', b'I', b'F', b'8', ..] => Some("image/gif"),
+        [b'B', b'M', ..] => Some("image/bmp"),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
+        _ => None,
+    }
+}
+
+/// The cover Windows has for the playing song, as a data URL. Kept in memory only.
+#[tauri::command]
+pub async fn media_art() -> Option<Art> {
+    #[cfg(windows)]
+    return tauri::async_runtime::spawn_blocking(|| {
+        use base64::Engine;
+        let (title, artist, bytes) = media::art().ok().flatten()?;
+        let url = format!("data:{};base64,{}", picture_type(&bytes)?, base64::engine::general_purpose::STANDARD.encode(&bytes));
+        Some(Art { title, artist, url })
+    })
+    .await
+    .ok()
+    .flatten();
+    #[cfg(not(windows))]
+    None
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    /// Read-only: saves the current song's cover to the folder in ART_OUT. Run by hand with --ignored.
+    #[test]
+    #[ignore]
+    fn dump_art() {
+        let m = super::media::now().expect("a media session");
+        let (_, _, b) = super::media::art().expect("art").expect("a cover");
+        println!("playing {} type {:?} bytes {}", m.playing, super::picture_type(&b), b.len());
+        std::fs::write(std::path::Path::new(&std::env::var("ART_OUT").unwrap()).join("art.bin"), b).unwrap();
+    }
+
+    #[test]
+    fn knows_pictures() {
+        assert_eq!(super::picture_type(&[0xFF, 0xD8, 0xFF, 0]), Some("image/jpeg"));
+        assert_eq!(super::picture_type(b"RIFF1234WEBPVP8 "), Some("image/webp"));
+        assert_eq!(super::picture_type(b"<svg onload=x>"), None);
+        assert_eq!(super::picture_type(&[]), None);
+    }
 }
 
 #[tauri::command]

@@ -101,9 +101,7 @@
 .isl-date { opacity: .8; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
 .isl-place { opacity: .65; font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
 .isl-bars { display: flex; align-items: center; gap: 2px; height: 14px; flex: none; color: #4ade80; }
-.isl-bars i { width: 2.5px; height: 100%; border-radius: 2px; background: currentColor; transform: scaleY(.3); animation: isl-bar .9s ease-in-out infinite alternate; }
-.isl-bars i:nth-child(2) { animation-duration: .6s; } .isl-bars i:nth-child(3) { animation-duration: .75s; } .isl-bars i:nth-child(4) { animation-duration: 1.05s; }
-@keyframes isl-bar { to { transform: scaleY(1); } }
+.isl-bars i { width: 2.5px; height: 100%; border-radius: 2px; background: currentColor; transform: scaleY(.16); transition: transform .05s linear; }
 .isl-song { min-width: 0; flex: 1; font-size: 12px; opacity: .85; overflow: hidden; text-overflow: ellipsis; }
 .isl-song em { font-style: normal; }
 .isl.notch:not(.open) .isl-in { display: flex; align-items: center; justify-content: space-between; padding: 0 16px; }
@@ -129,7 +127,15 @@
 .isl-row b { font-size: 20px; } .isl-row .isl-sky { margin-inline-start: auto; }
 .isl.island .isl-media { flex-direction: column; gap: 4px; margin-top: 10px; text-align: center; }
 .isl.island .isl-btns { justify-content: center; gap: 12px; }
-@media (prefers-reduced-motion: reduce) { .isl, .isl-in, .isl-bars i { transition: none; animation: none; } }
+/* the song's cover; wide YouTube pictures are cropped to a square */
+.isl-art { flex: none; width: 24px; height: 24px; border-radius: 7px; object-fit: cover; animation: isl-in .3s ease-out both; }
+.isl.island:not(.open) .isl-art { margin-inline-start: -8px; border-radius: 50%; width: 26px; height: 26px; }
+.isl.notch.open .isl-art { width: 46px; height: 46px; border-radius: 10px; }
+.isl.island.open .isl-art { width: 56px; height: 56px; border-radius: 13px; }
+.isl.island .isl-media.with-art { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px 12px; text-align: start; }
+.isl.island .with-art .isl-text { justify-content: center; }
+.isl.island .with-art .isl-btns { grid-column: 1 / -1; }
+@media (prefers-reduced-motion: reduce) { .isl-art { animation: none; } .isl, .isl-in { transition: none; animation: none; } }
 .isl-set { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 10px; }
 .isl-look { display: flex; align-items: center; gap: 14px; padding: 0 10px 10px; color: var(--text-2); font-size: 12px; }
 .isl-look label { display: flex; align-items: center; gap: 6px; }

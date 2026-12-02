@@ -2,6 +2,7 @@ mod explorer;
 mod wallpaper;
 mod walls;
 mod desktop_layer;
+mod audio;
 mod island;
 mod store_package;
 mod updates;
@@ -301,7 +302,9 @@ pub fn run() {
             island::island_set,
             island::island_info,
             island::island_size,
+            audio::island_levels,
             island::media_now,
+            island::media_art,
             island::media_press,
             autostart_get,
             autostart_set,
