@@ -30,7 +30,7 @@ Desktop Studio sorts the icons on your Windows desktop into glass groups that yo
 
 "Auto arrange icons" must be off on your desktop. The live panels behind the icons are experimental. If your Windows version does not support them, groups are drawn into the wallpaper.
 
-**Screenshots:** the five `*-v016.png` files in `store/screenshots/`, in order (2880 to 3200 px wide). They are rendered from the app's real interface with made-up icons, weather and song; no personal files. The files without `-v016` are the older look; do not upload them.
+**Screenshots:** `1-desktop-v017.png`, `2-notch-color-v017.png`, `3-app-v016.png`, `4-customize-v016.png` and `5-wallpapers-v016.png` in `store/screenshots/`, in this order (2880 to 3200 px wide). They are rendered from the app's real interface with made-up icons, weather and song; no personal files. The other files there show older looks; do not upload them.
 
 ## Why runFullTrust (Submission options)
 Desktop Studio is a Win32 desktop app. It reads and sets the positions of the user's desktop icons through the Windows Shell interfaces IShellWindows and IFolderView2, and shows decorative panels behind the icons. These APIs are not available in an app container. It does not need administrator rights and does not move, rename, delete or change files on the desktop. Icons are moved only after the user allows it once in the app.
