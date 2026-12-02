@@ -107,8 +107,12 @@ export function useStudio() {
   const allow = () => { pref.set("consent", "yes"); setConsentState(true); setAskConsent(false); };
   const notNow = () => { setAskConsent(false); dirty.current = false; };
   const setPaused = (p: boolean) => { pref.set("paused", p ? "yes" : "no"); setPausedState(p); };
-  /** Call after every user edit that can move icons. */
-  const changed = () => { dirty.current = true; };
+  /**
+   * Call after every user edit that can move icons. Also bumps `tick`: `dirty` is a ref, so on its own it never
+   * re-runs the apply effect when the plan did not change (e.g. picking the layout that is already selected on a
+   * desktop that was never arranged). Without this the first clicks did nothing until a different layout was chosen.
+   */
+  const changed = () => { dirty.current = true; setTick((n) => n + 1); };
 
   // The desktop already matches: remember this configuration as "applied" (start point for Undo).
   useEffect(() => {

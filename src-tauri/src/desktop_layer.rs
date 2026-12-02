@@ -6,8 +6,9 @@
 //! child of Progman). Every step is checked; on any failure the caller closes the window and the UI falls
 //! back to the documented wallpaper method. Nothing here touches files or settings.
 //!
-//! The edit overlay is an ordinary always-on-top transparent window (documented) shown only while the user
-//! edits groups on the desktop.
+//! The edit overlay is an ordinary transparent top-level window (documented) shown only while the user edits
+//! groups on the desktop. It is NOT always-on-top: any window the user opens covers it, and the overlay closes
+//! itself when it loses focus.
 
 use serde_json::Value;
 use std::sync::Mutex;
@@ -409,7 +410,7 @@ pub fn prewarm_edit(app: &AppHandle) {
         .flatten()
         .map(|m| Bounds { x: m.position().x, y: m.position().y, w: m.size().width as i32, h: m.size().height as i32 })
         .unwrap_or(Bounds { x: 0, y: 0, w: 1920, h: 1080 });
-    let _ = build(app, "edit", "edit", b, true, true, false);
+    let _ = build(app, "edit", "edit", b, true, false, false);
 }
 
 /// Transparent always-on-top overlay over a monitor for dragging/resizing groups on the real desktop.
@@ -418,25 +419,30 @@ pub fn prewarm_edit(app: &AppHandle) {
 pub async fn edit_open(app: AppHandle, bounds: Bounds) -> Result<(), String> {
     let w = match app.get_webview_window("edit") {
         Some(w) => w,
-        None => build(&app, "edit", "edit", bounds, true, true, false)?,
+        None => build(&app, "edit", "edit", bounds, true, false, false)?,
     };
     let _ = w.set_position(tauri::PhysicalPosition::new(bounds.x, bounds.y));
     let _ = w.set_size(tauri::PhysicalSize::new(bounds.w as u32, bounds.h as u32));
     if !w.is_visible().unwrap_or(false) {
         show_desktop(true); // clear the windows away so the overlay lines up with the visible desktop
     }
+    let _ = w.set_always_on_top(false); // an overlay built by an older version may still be topmost
     let _ = w.show();
     let _ = w.set_focus();
     let _ = app.emit_to("main", "edit-state", true);
     Ok(())
 }
 
+/// `restore: false` when the overlay closed because the user switched to another window: don't pop every
+/// minimised window back over the one they just chose.
 #[tauri::command]
-pub fn edit_close(app: AppHandle) {
+pub fn edit_close(app: AppHandle, restore: Option<bool>) {
     if let Some(w) = app.get_webview_window("edit") {
         if w.is_visible().unwrap_or(false) {
             let _ = w.hide();
-            show_desktop(false); // bring the windows back
+            if restore.unwrap_or(true) {
+                show_desktop(false); // bring the windows back
+            }
         }
     }
     let _ = app.emit_to("main", "edit-state", false);

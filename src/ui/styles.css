@@ -233,5 +233,7 @@ html.desktop-view, html.desktop-view body { background: transparent; overflow: h
 .edit-ghost.bad { border-color: #ff6b5b; background: rgba(255, 107, 91, .1); }
 .edit-size { position: absolute; top: 0; right: -9px; width: 18px; height: 100%; cursor: ew-resize; }
 .edit-size::after { content: ""; position: absolute; left: 6px; top: 50%; height: 34px; margin-top: -17px; width: 6px; border-radius: 4px; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); opacity: .85; }
-.edit-tag { position: absolute; display: flex; align-items: center; gap: .5em; padding: 0 .95em; border-radius: 99px; cursor: grab; white-space: nowrap; color: #fff; font-weight: 600; background: color-mix(in srgb, var(--c) 72%, #0b0d14); border: 1px solid rgba(255, 255, 255, .35); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; transition: transform .11s cubic-bezier(.2,.8,.2,1); will-change: transform; }
+/* Same metrics as .dl-tag (padding, dot, inherited font) so it covers the live tag exactly. */
+.edit-tag { position: absolute; box-sizing: border-box; display: flex; align-items: center; gap: .5em; padding: 0 .9em 0 .75em; border-radius: 99px; cursor: grab; white-space: nowrap; color: #fff; font-weight: 600; background: color-mix(in srgb, var(--c) 72%, #0b0d14); border: 1px solid rgba(255, 255, 255, .35); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); transition: transform .11s cubic-bezier(.2,.8,.2,1); will-change: transform; }
+.edit-tag::before { content: ""; width: .55em; height: .55em; border-radius: 50%; background: #fff; flex: none; }
 .edit-tag:active { cursor: grabbing; }

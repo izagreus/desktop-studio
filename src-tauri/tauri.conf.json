@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Desktop Studio",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "app.desktopstudio.local",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -43,6 +43,7 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
         "installerHooks": "./windows/hooks.nsh",
         "displayLanguageSelector": false
       }

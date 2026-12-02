@@ -42,7 +42,8 @@ export const desktopLayer = {
   update: async (scene: LayerScene) => (await core()).invoke<void>("layer_update", { scene }),
   scene: async () => (await core()).invoke<LayerScene | null>("layer_scene"),
   openEdit: async (bounds: Rect) => (await core()).invoke<void>("edit_open", { bounds }),
-  closeEdit: async () => (await core()).invoke<void>("edit_close"),
+  /** restore=false: leave other windows minimised (the user already switched to one). */
+  closeEdit: async (restore = true) => (await core()).invoke<void>("edit_close", { restore }),
   onScene: async (cb: (s: LayerScene) => void) => (await ev()).listen<LayerScene>("layer-scene", (e) => cb(e.payload)),
   /** Move real icons right away (edit overlay, live while dragging). The final layout is applied on drop. */
   moveIcons: async (moves: { id: string; to: { x: number; y: number } }[]) => (await core()).invoke<number>("set_desktop_positions", { moves }),

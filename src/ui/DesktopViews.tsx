@@ -148,9 +148,24 @@ export function EditView() {
     document.documentElement.classList.add("desktop-view", "edit-view");
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") void desktopLayer.closeEdit(); };
     const onFocus = () => setDrag(null); // the window is reused: start clean every time it is shown
+    // Switching to another window ends edit mode, so the group outlines never linger over (or under) other apps.
+    // Short delay + re-check: moving real icons can blip focus, and a drag in progress must never be cut off.
+    let blurTimer: ReturnType<typeof setTimeout> | undefined;
+    const onBlur = () => {
+      clearTimeout(blurTimer);
+      blurTimer = setTimeout(() => {
+        if (!document.hasFocus() && !dragRef.current) void desktopLayer.closeEdit(false);
+      }, 400);
+    };
     window.addEventListener("keydown", onKey);
     window.addEventListener("focus", onFocus);
-    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("focus", onFocus); };
+    window.addEventListener("blur", onBlur);
+    return () => {
+      clearTimeout(blurTimer);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("blur", onBlur);
+    };
   }, []);
 
   // Drop held positions once the real layout caught up (or after a few seconds as a safety net).
@@ -265,7 +280,11 @@ export function EditView() {
         const hCells = mine && drag!.mode === "size" && t ? t.h : held ? held.h : f.h;
         const bw = p.rect.w * k + (wCells - f.w) * sx, bh = p.rect.h * k + (hCells - f.h) * sy;
         const left = p.rect.x * k, top = p.rect.y * k;
-        const tagTop = (p.label ? p.label.y : p.rect.y - 34 * (scene.scale ?? 1)) * k;
+        // Same box and font as the live layer's tag (.dl-tag) so the edit handle sits exactly on top of it
+        // instead of showing as a second, differently sized label.
+        const look = (scene.scale ?? 1) * k;
+        const tagH = p.label ? p.label.h * k : 30 * look;
+        const tagTop = p.label ? p.label.y * k : p.rect.y * k - 34 * look;
         return (
           <div key={p.groupId} style={{ ["--c" as string]: c }}>
             <div className={`edit-panel ${mine ? "active" : ""} ${bad ? "bad" : ""}`} onPointerDown={start(p.groupId, "move")}
@@ -273,7 +292,7 @@ export function EditView() {
               <div className="edit-size" onPointerDown={start(p.groupId, "size")} title="Drag to resize" />
             </div>
             <div className="edit-tag" onPointerDown={start(p.groupId, "move")}
-              style={{ left: (p.label ?? p.rect).x * k, top: tagTop, height: 30 * (scene.scale ?? 1) * k, fontSize: 14 * (scene.scale ?? 1) * k,
+              style={{ left: (p.label ?? p.rect).x * k, top: tagTop, height: tagH, fontSize: tagH * 0.5,
                 transform: `translate(${offX}px, ${offY}px)` }}>
               {p.name}
             </div>
