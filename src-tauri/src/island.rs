@@ -1,25 +1,30 @@
-//! Optional notch / floating island: a small always-on-top window at the top centre of the main screen with the time,
-//! the weather and the playing song. Off unless the user turns it on. The window is only as big as what it shows (so
-//! clicks beside it reach the apps below), never takes the keyboard focus, and hides while an app is full screen.
+//! Optional notch / floating island: a small window at the top centre of the main screen with the time,
+//! the weather and the playing song. Off unless the user turns it on. The window never moves or resizes (that made the
+//! shape jump); a window region cuts it to what it shows, so clicks beside it reach the desktop. It never takes the keyboard focus, and hides while an app is full screen.
+//! It belongs to the desktop: it is kept directly above the desktop window in the z-order, so every app covers it.
 
 use serde_json::Value;
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
-const SMALL: (f64, f64) = (220.0, 34.0);
+const SMALL: (f64, f64) = (318.0, 50.0);
+/// The whole window, logical px: room for the biggest shape.
+const FULL: (f64, f64) = (480.0, 190.0);
 
 #[derive(Default)]
 struct Inner {
     /// What the main window wants shown: { mode: "notch" | "island", weather, … }. None = off.
     info: Option<Value>,
     size: (f64, f64),
+    /// The region the window has now, physical px.
+    cut: (i32, i32),
     watching: bool,
 }
 #[derive(Default)]
 pub struct IslandState(Mutex<Inner>);
 
 /// A game, video or presentation fills the screen (documented shell query; also true for full-screen windows).
-fn fullscreen() -> bool {
+pub fn fullscreen() -> bool {
     #[cfg(windows)]
     unsafe {
         use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN};
@@ -34,21 +39,75 @@ pub fn fullscreen_app() -> bool {
     fullscreen()
 }
 
-/// Top centre of the main screen. Cheap to repeat, so a changed resolution or scale is picked up by the watcher.
-fn place(app: &AppHandle, w: &tauri::WebviewWindow, size: (f64, f64), notch: bool) {
-    let Ok(Some(m)) = app.primary_monitor() else { return };
-    let k = m.scale_factor();
-    let (pw, ph) = ((size.0 * k).round() as u32, (size.1 * k).round() as u32);
-    let x = m.position().x + (m.size().width as i32 - pw as i32) / 2;
-    let y = m.position().y + if notch { 0 } else { (8.0 * k).round() as i32 };
-    if w.outer_position().ok() != Some(PhysicalPosition::new(x, y)) || w.inner_size().ok() != Some(PhysicalSize::new(pw, ph)) {
-        let _ = w.set_size(PhysicalSize::new(pw, ph));
-        let _ = w.set_position(PhysicalPosition::new(x, y));
+/// Only the top centre `size` (logical px) of the window exists for the mouse and the eye.
+fn cut(w: &tauri::WebviewWindow, state: &IslandState, size: (f64, f64), force: bool) {
+    let Ok(k) = w.scale_factor() else { return };
+    let Ok(full) = w.inner_size() else { return };
+    let want = (((size.0 * k).round() as i32).min(full.width as i32), ((size.1 * k).round() as i32).min(full.height as i32));
+    {
+        let Ok(mut s) = state.0.lock() else { return };
+        if s.cut == want && !force {
+            return;
+        }
+        s.cut = want;
+    }
+    #[cfg(windows)]
+    if let Ok(h) = w.hwnd() {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::Graphics::Gdi::{CreateRectRgn, SetWindowRgn};
+        let x = (full.width as i32 - want.0) / 2;
+        // Windows owns the region after this call.
+        unsafe { SetWindowRgn(HWND(h.0), Some(CreateRectRgn(x, 0, x + want.0, want.1)), true) };
     }
 }
 
-fn is_notch(info: &Value) -> bool {
-    info.get("mode").and_then(Value::as_str) == Some("notch")
+/// Top centre of the main screen. Cheap to repeat, so a changed resolution or scale is picked up by the watcher.
+/// The gap above the floating island is drawn by the page, so switching between notch and island never moves the window.
+/// Returns true when the window had to change.
+fn place(app: &AppHandle, w: &tauri::WebviewWindow) -> bool {
+    let size = FULL;
+    let Ok(Some(m)) = app.primary_monitor() else { return false };
+    let k = m.scale_factor();
+    let (pw, ph) = ((size.0 * k).round() as u32, (size.1 * k).round() as u32);
+    let x = m.position().x + (m.size().width as i32 - pw as i32) / 2;
+    let y = m.position().y;
+    if w.outer_position().ok() == Some(PhysicalPosition::new(x, y)) && w.inner_size().ok() == Some(PhysicalSize::new(pw, ph)) {
+        return false;
+    }
+    #[cfg(windows)]
+    if let Ok(h) = w.hwnd() {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER};
+        // One call: size and position change together, without a jump in between.
+        let _ = unsafe { SetWindowPos(HWND(h.0), None, x, y, pw as i32, ph as i32, SWP_NOACTIVATE | SWP_NOZORDER) };
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = w.set_size(PhysicalSize::new(pw, ph));
+        let _ = w.set_position(PhysicalPosition::new(x, y));
+    }
+    true
+}
+
+/// Directly above the desktop, below every app. "Show desktop" (Win+D) raises the desktop window, so this is repeated.
+fn sit_on_desktop(w: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{GetWindow, GetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, GW_HWNDPREV, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_EX_TOPMOST};
+        let Ok(h) = w.hwnd() else { return };
+        let me = HWND(h.0);
+        let Some(desktop) = crate::desktop_layer::icon_window() else { return };
+        let prev = GetWindow(desktop, GW_HWNDPREV).unwrap_or_default();
+        if prev == me {
+            return;
+        }
+        // Behind the window that is just above the desktop; if that one is always-on-top, the top of the normal ones.
+        let topmost = prev.is_invalid() || GetWindowLongPtrW(prev, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0;
+        let _ = SetWindowPos(me, Some(if topmost { HWND_TOP } else { prev }), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+    #[cfg(not(windows))]
+    let _ = w;
 }
 
 /// info = null turns it off and removes the window.
@@ -74,7 +133,7 @@ pub async fn island_set(app: AppHandle, state: tauri::State<'_, IslandState>, in
 /// Owns the window: creates it, hides it during full screen, closes it when turned off, then ends.
 fn watch(app: AppHandle) {
     loop {
-        let (info, size) = {
+        let size = {
             let state = app.state::<IslandState>();
             let mut s = state.0.lock().unwrap();
             if s.info.is_none() {
@@ -85,7 +144,7 @@ fn watch(app: AppHandle) {
                 }
                 return;
             }
-            (s.info.clone().unwrap(), s.size)
+            s.size
         };
         let w = app.get_webview_window("island").or_else(|| {
             WebviewWindowBuilder::new(&app, "island", WebviewUrl::App("index.html?view=island".into()))
@@ -95,14 +154,19 @@ fn watch(app: AppHandle) {
                 .skip_taskbar(true)
                 .shadow(false)
                 .transparent(true)
-                .always_on_top(true)
+                .always_on_top(false)
+                .minimizable(false)
                 .focusable(false)
                 .focused(false)
                 .visible(false)
                 .drag_and_drop(false)
-                .inner_size(size.0, size.1)
+                .inner_size(FULL.0, FULL.1)
                 .build()
                 .ok()
+                .inspect(|w| {
+                    place(&app, w);
+                    cut(w, &app.state::<IslandState>(), size, true);
+                })
         });
         if let Some(w) = w {
             let hide = fullscreen();
@@ -111,10 +175,12 @@ fn watch(app: AppHandle) {
                 let _ = app.emit_to("island", "island-hidden", hide);
             }
             if !hide {
-                place(&app, &w, size, is_notch(&info));
+                let moved = place(&app, &w);
+                cut(&w, &app.state::<IslandState>(), size, moved);
+                sit_on_desktop(&w);
             }
         }
-        std::thread::sleep(std::time::Duration::from_millis(1000));
+        std::thread::sleep(std::time::Duration::from_millis(250));
     }
 }
 
@@ -127,13 +193,12 @@ pub fn island_info(state: tauri::State<IslandState>) -> Option<Value> {
 #[tauri::command]
 pub fn island_size(app: AppHandle, state: tauri::State<IslandState>, w: f64, h: f64) {
     let size = (w.clamp(60.0, 600.0), h.clamp(20.0, 300.0));
-    let notch = {
+    {
         let Ok(mut s) = state.0.lock() else { return };
         s.size = size;
-        s.info.as_ref().is_some_and(is_notch)
-    };
+    }
     if let Some(win) = app.get_webview_window("island") {
-        place(&app, &win, size, notch);
+        cut(&win, &state, size, false);
     }
 }
 

@@ -6,6 +6,7 @@ import { carryRenames, mergeNewItems, suggestWorkspace } from "../core/categoriz
 import { History } from "../core/engine";
 import { glassScene, widgetRect } from "../core/glass";
 import { monitorGrid } from "../core/grid";
+import { normalizeWallpaper, type Wallpaper } from "../core/wallpapers";
 import { computeLayout, DEFAULT_LAYOUT, PANEL_SPACING, UNSORTED } from "../core/layout";
 import { planFromLayout, planFromSnapshot } from "../core/plan";
 import { newId } from "../core/snapshots";
@@ -51,6 +52,7 @@ export function useStudio() {
   const [paused, setPausedState] = useState(() => pref.get("paused") === "yes");
   const [islandMode, setIslandMode] = useState<IslandMode>("off");
   const [islandLook, setIslandLook] = useState<IslandLook>(ISLAND_LOOK);
+  const [wallpaper, setWallpaper] = useState<Wallpaper | null>(null);
   const loaded = useRef(false);
 
   // ---------------- scan ----------------
@@ -69,6 +71,7 @@ export function useStudio() {
         pref.set("paused", persisted.prefs.paused ? "yes" : "no"); setPausedState(persisted.prefs.paused);
         setIslandMode(persisted.prefs.island ?? "off");
         setIslandLook({ ...ISLAND_LOOK, ...persisted.prefs.islandLook });
+        setWallpaper(normalizeWallpaper(persisted.prefs.wallpaper));
       }
       if (first && persisted?.recovered) {
         setError(persisted.recovered === "backup" ? "Your settings file was damaged, so the last good copy was used." : "Your settings file was damaged, so the groups were started over. The damaged file was kept.");
@@ -106,8 +109,8 @@ export function useStudio() {
     if (!workspace || !loaded.current) return;
     const { monitorId: _m, ...keep } = opts;
     // Never lose settings silently: if the file can't be written, say so (the change is still on screen).
-    void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused, island: islandMode, islandLook } }).catch((e) => setError(`Your changes could not be saved: ${String(e)}`));
-  }, [workspace, opts, consent, paused, islandMode, islandLook]);
+    void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused, island: islandMode, islandLook, wallpaper } }).catch((e) => setError(`Your changes could not be saved: ${String(e)}`));
+  }, [workspace, opts, consent, paused, islandMode, islandLook, wallpaper]);
 
   // ---------------- derived layout ----------------
   const monitor = state?.monitors.find((m) => m.id === opts.monitorId) ?? state?.monitors[0];
@@ -447,6 +450,19 @@ export function useStudio() {
       return next as GroupStyle;
     });
 
+  /** Layout, look, island and wallpaper as on the first day. Groups, their icons and the widgets stay. */
+  const resetSettings = () => {
+    setWorkspace((ws) => (ws ? {
+      ...ws, style: undefined,
+      groups: ws.groups.map(({ pin: _p, width: _w, style: _s, ...g }) => g),
+      ...(ws.widgets ? { widgets: ws.widgets.map(({ style: _s, text: _t, plain: _p, ...w }) => w) } : {}),
+    } : ws));
+    setOpts((o) => ({ ...DEFAULT_LAYOUT, monitorId: o.monitorId }));
+    setIslandMode("off"); setIslandLook(ISLAND_LOOK); setWallpaper(null);
+    immediate.current = true;
+    changed();
+  };
+
   // ---------------- widgets: scene + lifecycle ----------------
   const lastScene = useRef<Omit<LayerScene, "style"> | null>(null);
   const appliedScene = useMemo(() => {
@@ -489,9 +505,9 @@ export function useStudio() {
     }
     const groups = lastScene.current ?? (grid ? { monitor: grid.monitor.bounds, panels: [], frames: [], spacing: grid.spacing, wallpaper: originalWallpaper(wallInfo, grid) } : null);
     const base = groups && withWidgets(groups as Omit<LayerScene, "style">);
-    if (base) void desktopLayer.update({ ...base, transparent: weActive, style, panels: base.panels.map((p) => ({ ...p, style: styleFor(p.groupId) })) }).catch(() => {});
+    if (base) void desktopLayer.update({ ...base, transparent: weActive && !wallpaper, custom: wallpaper, style, panels: base.panels.map((p) => ({ ...p, style: styleFor(p.groupId) })) }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appliedScene, widgetScene, style, grid, wallInfo, state, workspace, weActive]);
+  }, [appliedScene, widgetScene, style, grid, wallInfo, state, workspace, weActive, wallpaper]);
 
   const setWidgetsOn = async (on: boolean) => {
     setWidgetError(null);
@@ -533,6 +549,8 @@ export function useStudio() {
   const closeEdit = () => desktopLayer.closeEdit().catch(() => {});
   const styleRef = useRef(style);
   styleRef.current = style;
+  const wallRef = useRef({ we: weActive, wallpaper });
+  wallRef.current = { we: weActive, wallpaper };
   const ref = useRef({ openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets });
   ref.current = { openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets };
   useEffect(() => {
@@ -551,7 +569,7 @@ export function useStudio() {
       desktopLayer.onEditState(setEditing),
       desktopLayer.onRestored(() => {
         setWidgetError(null);
-        if (lastScene.current) void desktopLayer.update({ ...ref.current.withWidgets(lastScene.current), style: styleRef.current }).catch(() => {});
+        if (lastScene.current) void desktopLayer.update({ ...ref.current.withWidgets(lastScene.current), transparent: wallRef.current.we && !wallRef.current.wallpaper, custom: wallRef.current.wallpaper, style: styleRef.current }).catch(() => {});
       }),
       desktopLayer.onFailed((reason) => {
         setWidgetsOnState(false);
@@ -626,11 +644,11 @@ export function useStudio() {
     isLive, state, workspace, opts, monitor, grid, layout, plan, targetPositions, outOfPlace, status, busy, blocker, error: error ?? readError,
     setError: (m: string | null) => { setError(m); if (m === null) setReadError(null); },
     consent, askConsent, allow, notNow, paused, setPaused, arrange, undo, canUndo: undoCount > 0, restoreOriginal,
-    renameGroup, recolorGroup, addGroup, removeGroup, moveGroup, assignItem, resetGroups,
+    renameGroup, recolorGroup, addGroup, removeGroup, moveGroup, assignItem, resetGroups, resetSettings,
     setArrange, pinGroup, resizeGroup, tidyUp,
     style, styleFor, setStyle, setGroupStyle, resetGroupStyle,
     widgets, weather, addWidget, removeWidget, setWidget, placeWidget,
-    islandMode, setIslandMode, islandLook, setIslandLook,
+    islandMode, setIslandMode, islandLook, setIslandLook, wallpaper, setWallpaper,
     widgetsOn, setWidgetsOn, widgetError, weActive, editing, openEdit, closeEdit, autostart, setAutostart,
   };
 }

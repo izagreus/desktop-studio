@@ -22,13 +22,15 @@ Desktop Studio sorts the icons on your Windows desktop into glass groups that yo
 - Edit right on the desktop with Ctrl+Alt+E: drag and resize groups with the mouse.
 - Choose color, transparency, image and corners, per group or for all.
 - Add a clock (five faces), a calendar with the Hijri date, or your city's weather (data by Open-Meteo.com).
-- Optional notch or floating island with time, weather and media buttons. Hidden during full-screen games.
+- Optional notch or floating island with time, weather and media buttons. It stays on the desktop, under your open apps.
+- Change the wallpaper from the app: six built-in scenes, still or moving up to 4K, or your own pictures and videos. Movement pauses while a game or a maximised window covers the desktop.
+- Reset the look and layout to the defaults with one button.
 - Works with Wallpaper Engine.
 - Asks once before moving any icon, saves a restore point before each arrangement and can bring back your original desktop.
 
 "Auto arrange icons" must be off on your desktop. The live panels behind the icons are experimental. If your Windows version does not support them, groups are drawn into the wallpaper.
 
-**Screenshots:** `site/app.png` (2480 × 1560). Add one or two of a real desktop without personal files.
+**Screenshots:** the five PNGs in `store/screenshots/`, in order. 1 to 4 were made before 0.1.6 and show the older notch and no Wallpaper button (2880 to 3200 px wide). They are rendered from the app's real interface with made-up icons, weather and song; no personal files.
 
 ## Why runFullTrust (Submission options)
 Desktop Studio is a Win32 desktop app. It reads and sets the positions of the user's desktop icons through the Windows Shell interfaces IShellWindows and IFolderView2, and shows decorative panels behind the icons. These APIs are not available in an app container. It does not need administrator rights and does not move, rename, delete or change files on the desktop. Icons are moved only after the user allows it once in the app.

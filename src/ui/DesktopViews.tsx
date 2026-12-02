@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { panelColor, panelCss } from "../core/style";
 import { desktopLayer, widgetKey, type LayerScene } from "../platform/desktopLayer";
+import { WallpaperView } from "./WallpaperView";
 import { WidgetFace } from "./WidgetFace";
 
 function useScene() {
@@ -144,6 +145,7 @@ export function LayerView() {
       backgroundRepeat: mode === 1 ? "repeat" : "no-repeat",
       backgroundPosition: "center",
     }}>
+      {scene.custom && <WallpaperView wall={scene.custom} screen={scene.monitor} />}
       <Panels scene={scene} k={k} live={live} />
     </div>
   );

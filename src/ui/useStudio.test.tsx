@@ -200,3 +200,31 @@ describe("widgets", () => {
     expect(h.island[h.island.length - 1]).toMatchObject({ mode: "notch" });
   });
 });
+
+describe("wallpaper and default settings", () => {
+  const scene = { type: "scene", id: "aurora", moving: true, height: 1080 } as const;
+  it("saves the wallpaper and sends it to the desktop layer", async () => {
+    h.layer = true; await mount(); await run(4000);
+    await act(async () => cur.setWallpaper(scene)); await run(500);
+    expect(h.saved.at(-1).prefs.wallpaper).toEqual(scene);
+    expect(h.scenes.at(-1)).toMatchObject({ custom: scene, transparent: false });
+  });
+  it("ignores a wallpaper setting it does not know", async () => {
+    const load = h.load; h.load = async () => ({ ...(await load()), prefs: { consent: true, paused: false, wallpaper: { type: "scene", id: "nope" } } });
+    await mount(); await run(1000);
+    expect(cur.wallpaper).toBeNull();
+  });
+  it("puts settings back to the defaults but keeps groups and widgets", async () => {
+    await mount(); await run(4000);
+    const groups = cur.workspace!.groups.map((g) => g.name), assigned = cur.workspace!.assignments;
+    await act(async () => { cur.addWidget("clock"); }); await run(1000);
+    await act(async () => { cur.setStyle({ blur: 3 }); cur.setGroupStyle(cur.workspace!.groups[0].id, { tint: 0.9 }); cur.setArrange({ panelArrange: "center", panelSpacing: "airy" }); cur.setIslandMode("notch"); cur.setWallpaper(scene); });
+    await run(4000);
+    await act(async () => cur.resetSettings()); await run(4000);
+    expect(cur.style.blur).toBe(18); expect(cur.workspace!.groups.every((g) => !g.style && !g.pin && !g.width)).toBe(true);
+    expect(cur.opts).toMatchObject({ panelArrange: "stack", panelSpacing: "comfortable" });
+    expect(cur.islandMode).toBe("off"); expect(cur.wallpaper).toBeNull();
+    expect(cur.workspace!.groups.map((g) => g.name)).toEqual(groups); expect(cur.workspace!.assignments).toEqual(assigned); expect(cur.widgets).toHaveLength(1);
+    expect(oop()).toBe(0);
+  });
+});

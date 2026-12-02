@@ -5,6 +5,7 @@ import { UNSORTED } from "../core/layout";
 import type { DesktopItem } from "../core/types";
 import { weatherKey } from "../core/widgets";
 import type { Studio } from "./useStudio";
+import { WallpaperView } from "./WallpaperView";
 import { WidgetFace } from "./WidgetFace";
 
 const KIND_GLYPH: Record<DesktopItem["kind"], string> = {
@@ -72,6 +73,7 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
           <div key={m.id} className={`monitor ${active ? "active" : ""}`}
             style={{ left: vx(m.bounds.x), top: vy(m.bounds.y), width: m.bounds.w * scale, height: m.bounds.h * scale }}
             onClick={(e) => { e.stopPropagation(); if (m.id !== s.opts.monitorId) s.setArrange({ monitorId: m.id }); }}>
+            {active && s.wallpaper && <WallpaperView still wall={s.wallpaper} screen={{ w: Math.max(1, Math.round(m.bounds.w * scale * devicePixelRatio)), h: Math.max(1, Math.round(m.bounds.h * scale * devicePixelRatio)) }} />}
             <div className="taskbar" style={{ top: (m.work.y + m.work.h - m.bounds.y) * scale, height: Math.max(0, (m.bounds.y + m.bounds.h - (m.work.y + m.work.h)) * scale) }} />
             <span className="monitor-tag">{m.primary ? "Primary · " : ""}{m.bounds.w}×{m.bounds.h} · {Math.round((m.dpi / 96) * 100)}%</span>
           </div>

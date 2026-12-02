@@ -1,5 +1,6 @@
 mod explorer;
 mod wallpaper;
+mod walls;
 mod desktop_layer;
 mod island;
 mod store_package;
@@ -239,6 +240,7 @@ pub fn run() {
             app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
             app.manage(updates::Ready::default());
             build_tray(app)?;
+            walls::allow_all(app.handle());
             app.manage(AppState { store: Mutex::new(store::Store::new(dir)) });
             app.manage(desktop_layer::LayerState::default());
             app.manage(island::IslandState::default());
@@ -288,6 +290,13 @@ pub fn run() {
             desktop_layer::edit_open,
             desktop_layer::edit_close,
             desktop_layer::desktop_tree,
+            desktop_layer::desktop_covered,
+            walls::walls_list,
+            walls::walls_add_files,
+            walls::walls_pick_folder,
+            walls::walls_forget_folder,
+            walls::walls_forget,
+            walls::walls_open_site,
             island::fullscreen_app,
             island::island_set,
             island::island_info,

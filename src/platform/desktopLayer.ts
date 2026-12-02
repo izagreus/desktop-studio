@@ -2,6 +2,7 @@
 import type { GlassPanel } from "../core/glass";
 import type { PanelStyle } from "../core/style";
 import type { Rect } from "../core/types";
+import type { Wallpaper } from "./../core/wallpapers";
 import type { Weather, Widget, WidgetSize } from "../core/widgets";
 
 export interface LayerScene {
@@ -26,6 +27,8 @@ export interface LayerScene {
   members?: Record<string, string[]>;
   /** Original wallpaper to draw underneath (never our own glass image). */
   wallpaper: { path: string | null; mode: number; color: string };
+  /** Picked in the app, drawn over the original. */
+  custom?: Wallpaper | null;
 }
 
 export type LayerDrag = { groupId: string; x: number; y: number; w: number; h: number } | { groupId: string; reset: true };

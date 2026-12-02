@@ -5,6 +5,7 @@ import { Canvas } from "./Canvas";
 import { GroupsPanel } from "./GroupsPanel";
 import { StylePanel } from "./StylePanel";
 import { useStudio, type Studio } from "./useStudio";
+import { WallpaperPanel } from "./WallpaperPanel";
 import { useUpdate, type Updates } from "./useUpdate";
 
 type Arrange = { id: string; label: string; hint: string; patch: Partial<LayoutOptions> };
@@ -75,6 +76,7 @@ const UPDATE_TEXT: Record<Updates["phase"], string> = {
 
 function Settings({ s, up, onClose }: { s: Studio; up: Updates; onClose: () => void }) {
   const [sure, setSure] = useState(false);
+  const [sureReset, setSureReset] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const off = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) onClose(); };
@@ -107,6 +109,15 @@ function Settings({ s, up, onClose }: { s: Studio; up: Updates; onClose: () => v
       {up.available && <button className="menu-btn" disabled={up.phase === "checking" || up.phase === "installing"} onClick={up.check}>Check for updates<small>{UPDATE_TEXT[up.phase]}{up.phase === "latest" && up.version ? ` (${up.version})` : ""}</small></button>}
       <button className="menu-btn" onClick={() => { s.tidyUp(); onClose(); }}>Tidy up<small>Forget moved and resized groups</small></button>
       <button className="menu-btn" onClick={() => { s.resetGroups(); onClose(); }}>Re-sort icons into groups<small>Start the groups over automatically</small></button>
+      {sureReset ? (
+        <div className="confirm-row">
+          <span>Put layout, look, island and wallpaper back to the defaults? Your groups and widgets stay.</span>
+          <button className="btn danger" onClick={() => { s.resetSettings(); onClose(); }}>Reset</button>
+          <button className="btn ghost" onClick={() => setSureReset(false)}>Cancel</button>
+        </div>
+      ) : (
+        <button className="menu-btn" onClick={() => setSureReset(true)}>Reset to default settings<small>Layout, look, island and wallpaper</small></button>
+      )}
       {s.isLive && (sure ? (
         <div className="confirm-row">
           <span>Put every icon back where it was before Desktop Studio?</span>
@@ -144,7 +155,7 @@ function ConsentDialog({ s }: { s: Studio }) {
 export function App() {
   const s = useStudio();
   const up = useUpdate();
-  const [drawer, setDrawer] = useState(false);
+  const [drawer, setDrawer] = useState<null | "style" | "wallpaper">(null);
   const [scope, setScope] = useState("all"); // what Customize edits: all groups, one group or one widget
   const [settings, setSettings] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
@@ -194,7 +205,7 @@ export function App() {
       )}
 
       <main className="main">
-        <GroupsPanel s={s} onStyle={(id) => { setScope(id); setDrawer(true); }} />
+        <GroupsPanel s={s} onStyle={(id) => { setScope(id); setDrawer("style"); }} />
         <section className="stage">
           <Canvas s={s} selected={selected} onSelect={setSelected} />
           <footer className="bar">
@@ -222,18 +233,19 @@ export function App() {
                     <i style={{ background: PRESET_SWATCH[p.id] }} />
                   </button>
                 ))}
-                <button className={`btn ghost small ${drawer ? "on" : ""}`} onClick={() => setDrawer((v) => !v)}>Customize</button>
+                <button className={`btn ghost small ${drawer === "style" ? "on" : ""}`} onClick={() => setDrawer((v) => (v === "style" ? null : "style"))}>Customize</button>
+                <button className={`btn ghost small ${drawer === "wallpaper" ? "on" : ""}`} onClick={() => setDrawer((v) => (v === "wallpaper" ? null : "wallpaper"))}>Wallpaper</button>
               </div>
             </div>
           </footer>
         </section>
         {drawer && (
-          <aside className="drawer" aria-label="Customize">
+          <aside className="drawer" aria-label={drawer === "style" ? "Customize" : "Wallpaper"}>
             <div className="drawer-head">
-              <h2>Customize</h2>
-              <button className="icon-btn" aria-label="Close" onClick={() => setDrawer(false)}>✕</button>
+              <h2>{drawer === "style" ? "Customize" : "Wallpaper"}</h2>
+              <button className="icon-btn" aria-label="Close" onClick={() => setDrawer(null)}>✕</button>
             </div>
-            <StylePanel s={s} scope={scope} setScope={setScope} />
+            {drawer === "style" ? <StylePanel s={s} scope={scope} setScope={setScope} /> : <WallpaperPanel s={s} />}
           </aside>
         )}
       </main>

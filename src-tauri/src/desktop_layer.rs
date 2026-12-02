@@ -130,6 +130,21 @@ mod host {
         true.into()
     }
 
+    /// The top-level window that holds the desktop icons (Progman, or a WorkerW on older builds).
+    pub unsafe fn icon_window() -> Option<HWND> {
+        let mut found = HWND::default();
+        let _ = EnumWindows(Some(find_icon_top), LPARAM(&mut found as *mut HWND as isize));
+        (!found.is_invalid()).then_some(found)
+    }
+
+    unsafe extern "system" fn find_icon_top(top: HWND, out: LPARAM) -> BOOL {
+        if FindWindowExW(Some(top), None, w!("SHELLDLL_DefView"), None).is_ok_and(|d| !d.is_invalid()) {
+            *(out.0 as *mut HWND) = top;
+            return false.into();
+        }
+        true.into()
+    }
+
     /// Explorer's desktop is ready again (its icon view exists).
     pub unsafe fn desktop_ready() -> bool {
         if current_progman() == 0 {
@@ -205,6 +220,35 @@ mod host {
             Ok(parent) => !parent.is_invalid() && IsWindow(Some(parent)).as_bool(),
             Err(_) => false,
         }
+    }
+}
+
+#[cfg(windows)]
+pub unsafe fn icon_window() -> Option<windows::Win32::Foundation::HWND> {
+    host::icon_window()
+}
+
+/// Nobody can see the desktop on the layer's screen: an app is full screen, or the active window is maximised there.
+/// Moving wallpapers rest then.
+#[tauri::command]
+pub fn desktop_covered(state: tauri::State<LayerState>) -> bool {
+    if crate::island::fullscreen() {
+        return true;
+    }
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::Foundation::POINT;
+        use windows::Win32::Graphics::Gdi::{MonitorFromPoint, MonitorFromWindow, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL};
+        use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, IsZoomed};
+        let Some((b, _)) = state.desired.lock().ok().and_then(|d| *d) else { return false };
+        let fg = GetForegroundWindow();
+        return !fg.is_invalid() && IsZoomed(fg).as_bool()
+            && MonitorFromWindow(fg, MONITOR_DEFAULTTONULL) == MonitorFromPoint(POINT { x: b.x + b.w / 2, y: b.y + b.h / 2 }, MONITOR_DEFAULTTONEAREST);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = state;
+        false
     }
 }
 

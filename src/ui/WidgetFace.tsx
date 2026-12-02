@@ -63,7 +63,7 @@ function Clock({ w, now }: { w: Widget; now: Date }) {
   }
   const date = new Intl.DateTimeFormat(`${w.lang}-u-nu-latn`, { weekday: "long", day: "numeric", month: "long" }).format(now);
   return (
-    <div className={`w-digital ${w.seconds ? "long" : ""}`}>
+    <div className={`w-digital ${w.seconds ? "long" : ""} ${half ? "half" : ""}`}>
       <div className="w-time" dir="ltr">{t.h}:{t.m}{w.seconds && <small>:{t.s}</small>}{half && <small> {half}</small>}</div>
       <div className="w-sub" dir="auto">{date}</div>
     </div>

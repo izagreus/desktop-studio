@@ -1,0 +1,22 @@
+// Wallpaper files (Tauri only). The app remembers where they are; it never copies, changes or deletes them.
+import type { WallLibrary } from "../core/wallpapers";
+
+const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+const call = async <T>(cmd: string, args?: Record<string, unknown>) => (await import("@tauri-apps/api/core")).invoke<T>(cmd, args);
+
+export const walls = {
+  available: isTauri,
+  list: () => (isTauri() ? call<WallLibrary>("walls_list") : Promise.resolve<WallLibrary>({ folder: null, files: [] })),
+  /** Open a file / folder window. Nothing changes when the user cancels. */
+  addFiles: () => call<WallLibrary>("walls_add_files"),
+  pickFolder: () => call<WallLibrary>("walls_pick_folder"),
+  forgetFolder: () => call<WallLibrary>("walls_forget_folder"),
+  /** Takes it off the list; the file itself stays. */
+  forget: (path: string) => call<WallLibrary>("walls_forget", { path }),
+  openSite: (id: string) => call<void>("walls_open_site", { id }),
+  /** A game or a maximised window hides the desktop on the layer's screen. */
+  covered: () => (isTauri() ? call<boolean>("desktop_covered") : Promise.resolve(false)),
+};
+
+/** Same as Tauri's convertFileSrc on Windows; the app allows only files on the list. */
+export const fileUrl = (path: string) => `http://asset.localhost/${encodeURIComponent(path)}`;
