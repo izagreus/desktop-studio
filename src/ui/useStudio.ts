@@ -48,9 +48,16 @@ export function useStudio() {
         const base = ws ?? persisted?.workspace ?? null;
         return base ? mergeNewItems(base, fresh.items).workspace : suggestWorkspace(fresh.items);
       });
+      const first = !loaded.current;
       loaded.current = true;
       setState(fresh);
-      setOpts((o) => ({ ...o, monitorId: fresh.monitors.some((m) => m.id === o.monitorId) ? o.monitorId : (fresh.monitors.find((m) => m.primary) ?? fresh.monitors[0])?.id ?? "" }));
+      setOpts((o) => {
+        // First load: the file's layout choice wins over localStorage (which can lose its last writes).
+        const base = first && persisted?.opts ? { ...o, ...persisted.opts, kind: "panels" as const } : o;
+        return { ...base, monitorId: fresh.monitors.some((m) => m.id === base.monitorId) ? base.monitorId : (fresh.monitors.find((m) => m.primary) ?? fresh.monitors[0])?.id ?? "" };
+      });
+      // Start-up (e.g. after a reboot): bring the desktop back in line with the layout if arranging is allowed.
+      if (first && persisted?.workspace && pref.get("consent") === "yes" && pref.get("paused") !== "yes") { immediate.current = true; dirty.current = true; setTick((n) => n + 1); }
       setError(null);
       return true;
     } catch (e) {
@@ -71,7 +78,11 @@ export function useStudio() {
     return () => { cancelled = true; };
   }, [scan]);
 
-  useEffect(() => { if (workspace && loaded.current) void platform.save({ workspace, baseline: null }); }, [workspace]);
+  useEffect(() => {
+    if (!workspace || !loaded.current) return;
+    const { monitorId: _m, ...keep } = opts;
+    void platform.save({ workspace, baseline: null, opts: keep });
+  }, [workspace, opts]);
 
   // ---------------- derived layout ----------------
   const monitor = state?.monitors.find((m) => m.id === opts.monitorId) ?? state?.monitors[0];

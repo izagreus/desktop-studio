@@ -1,10 +1,11 @@
 import { AdapterError, FixtureAdapter, type DesktopAdapter } from "../core/adapter";
 import { stateFromScan, type ScanPayload } from "../core/scan";
 import { LocalStorageSnapshotStore, type SnapshotStore } from "../core/snapshots";
-import type { DesktopState, Snapshot, Workspace } from "../core/types";
+import type { DesktopState, LayoutOptions, Snapshot, Workspace } from "../core/types";
 import { FIXTURES } from "../fixtures";
 
-export interface Persisted { workspace: Workspace | null; baseline: Snapshot | null }
+/** opts: layout choice. Kept in the file too: WebView localStorage can lose recent writes when the app is closed hard. */
+export interface Persisted { workspace: Workspace | null; baseline: Snapshot | null; opts?: Partial<LayoutOptions> | null }
 
 export interface Source { id: string; label: string; live: boolean }
 
@@ -116,7 +117,7 @@ function makePlatform(): Platform {
       snapshots: new TauriSnapshotStore(),
       load: async () => {
         const v = await invoke<Persisted | null>("load_workspace");
-        return { workspace: v?.workspace ?? null, baseline: v?.baseline ?? null };
+        return { workspace: v?.workspace ?? null, baseline: v?.baseline ?? null, opts: v?.opts ?? null };
       },
       save: (p) => invoke<void>("save_workspace", { workspace: p }),
     };
