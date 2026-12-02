@@ -81,7 +81,8 @@ export function useStudio() {
   useEffect(() => {
     if (!workspace || !loaded.current) return;
     const { monitorId: _m, ...keep } = opts;
-    void platform.save({ workspace, baseline: null, opts: keep });
+    // Never lose settings silently: if the file can't be written, say so (the change is still on screen).
+    void platform.save({ workspace, baseline: null, opts: keep }).catch((e) => setError(`Your changes could not be saved: ${String(e)}`));
   }, [workspace, opts]);
 
   // ---------------- derived layout ----------------
