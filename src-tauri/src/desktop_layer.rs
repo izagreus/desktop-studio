@@ -429,6 +429,16 @@ pub async fn edit_open(app: AppHandle, bounds: Bounds) -> Result<(), String> {
     let _ = w.set_always_on_top(false); // an overlay built by an older version may still be topmost
     let _ = w.show();
     let _ = w.set_focus();
+    // MinimizeAll finishes after it returns and can take the focus with it: ask once more when it has settled.
+    std::thread::spawn({
+        let w = w.clone();
+        move || {
+            std::thread::sleep(std::time::Duration::from_millis(350));
+            if w.is_visible().unwrap_or(false) {
+                let _ = w.set_focus();
+            }
+        }
+    });
     let _ = app.emit_to("main", "edit-state", true);
     Ok(())
 }

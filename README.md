@@ -47,3 +47,16 @@ npx tauri build --no-bundle            # release exe in src-tauri/target/release
 cd src-tauri; cargo test               # store tests
 cargo test -- --ignored real_desktop_scan --nocapture   # read-only scan of the real desktop
 ```
+
+## Releasing an update
+
+Installed copies (0.1.4 and later) read `latest.json` from the newest GitHub release. Packages must be signed with the
+update key in `%USERPROFILE%\.tauri\desktop-studio.key` (never commit it; without it no update can be shipped).
+
+```powershell
+$env:TAURI_SIGNING_PRIVATE_KEY="$env:USERPROFILE\.tauri\desktop-studio.key"; $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+npx tauri build
+node tools/make-latest.mjs "What changed"   # then upload the installer and latest.json to release v<version>
+```
+
+The website is the static folder `site/`.

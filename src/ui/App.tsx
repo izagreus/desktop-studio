@@ -5,6 +5,7 @@ import { Canvas } from "./Canvas";
 import { GroupsPanel } from "./GroupsPanel";
 import { StylePanel } from "./StylePanel";
 import { useStudio, type Studio } from "./useStudio";
+import { useUpdate, type Updates } from "./useUpdate";
 
 type Arrange = { id: string; label: string; hint: string; patch: Partial<LayoutOptions> };
 const ARRANGE: Arrange[] = [
@@ -48,7 +49,7 @@ function StatusPill({ s }: { s: Studio }) {
       <span className="status-dot" />
       <span>{text[s.status]}</span>
       {s.status === "paused" && <button className="link" onClick={() => s.setPaused(false)}>Resume</button>}
-      {s.status === "needs-arrange" && <button className="link" onClick={s.arrange}>Arrange</button>}
+      {s.status === "needs-arrange" && !s.blocker && <button className="link" onClick={s.arrange}>Arrange</button>}
     </div>
   );
 }
@@ -63,7 +64,16 @@ function Toggle({ on, onChange, label, hint, disabled }: { on: boolean; onChange
   );
 }
 
-function Settings({ s, onClose }: { s: Studio; onClose: () => void }) {
+const UPDATE_TEXT: Record<Updates["phase"], string> = {
+  idle: "New versions are also found automatically",
+  checking: "Checking…",
+  latest: "You have the latest version",
+  ready: "A new version is ready to install",
+  installing: "Installing…",
+  failed: "Could not check. Are you online?",
+};
+
+function Settings({ s, up, onClose }: { s: Studio; up: Updates; onClose: () => void }) {
   const [sure, setSure] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -79,6 +89,7 @@ function Settings({ s, onClose }: { s: Studio; onClose: () => void }) {
         hint={s.weActive ? "Working with Wallpaper Engine (clear glass over your live wallpaper)" : "Off = panels are drawn into the wallpaper"} />}
       {s.widgetError && <p className="note">{s.widgetError}</p>}
       <div className="sep" />
+      {up.available && <button className="menu-btn" disabled={up.phase === "checking" || up.phase === "installing"} onClick={up.check}>Check for updates<small>{UPDATE_TEXT[up.phase]}{up.phase === "latest" && up.version ? ` (${up.version})` : ""}</small></button>}
       <button className="menu-btn" onClick={() => { s.tidyUp(); onClose(); }}>Tidy up<small>Forget moved and resized groups</small></button>
       <button className="menu-btn" onClick={() => { s.resetGroups(); onClose(); }}>Re-sort icons into groups<small>Start the groups over automatically</small></button>
       {s.isLive && (sure ? (
@@ -117,6 +128,7 @@ function ConsentDialog({ s }: { s: Studio }) {
 
 export function App() {
   const s = useStudio();
+  const up = useUpdate();
   const [drawer, setDrawer] = useState(false);
   const [settings, setSettings] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
@@ -137,7 +149,7 @@ export function App() {
         )}
         <div className="anchor">
           <button className={`icon-btn ${settings ? "on" : ""}`} aria-label="Settings" title="Settings" onClick={() => setSettings((v) => !v)}>⚙</button>
-          {settings && <Settings s={s} onClose={() => setSettings(false)} />}
+          {settings && <Settings s={s} up={up} onClose={() => setSettings(false)} />}
         </div>
       </header>
 
@@ -148,6 +160,15 @@ export function App() {
           <button className="link" onClick={() => setStartupHidden(true)}>Not now</button>
         </div>
       )}
+
+      {(up.phase === "ready" || up.phase === "installing") && (
+        <div className="toast startup-note" role="status">
+          <span>Version {up.version} is ready. Your groups and settings are kept.</span>
+          <button className="btn primary small" disabled={up.phase === "installing"} onClick={up.install}>{up.phase === "installing" ? "Installing…" : "Update now"}</button>
+        </div>
+      )}
+
+      {s.blocker && <div className="toast" role="status">{s.blocker}</div>}
 
       {s.error && (
         <div className="toast" role="status">

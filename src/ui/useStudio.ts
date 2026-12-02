@@ -2,7 +2,7 @@
 // the user makes (groups, arrangement, spacing, moving/resizing a group) is applied to the real desktop
 // automatically through the apply engine (fresh read, stale check, restore point, verify, rollback).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { mergeNewItems, suggestWorkspace } from "../core/categorize";
+import { carryRenames, mergeNewItems, suggestWorkspace } from "../core/categorize";
 import { History } from "../core/engine";
 import { glassScene } from "../core/glass";
 import { monitorGrid } from "../core/grid";
@@ -23,6 +23,8 @@ const pref = {
 };
 
 type Config = { workspace: Workspace; opts: LayoutOptions };
+/** Waits before trying a failed arrange again (ms); after the last one the user gets an Arrange button. */
+const RETRY_MS = [600, 3000, 10000, 30000, 60000, 120000];
 export type Status = "loading" | "error" | "preview" | "applying" | "live" | "paused" | "needs-arrange";
 
 export function useStudio() {
@@ -35,8 +37,15 @@ export function useStudio() {
     try { return { ...DEFAULT_LAYOUT, ...JSON.parse(pref.get("layout") ?? "{}"), kind: "panels", monitorId: "" }; } catch { return DEFAULT_LAYOUT; }
   });
   useEffect(() => { const { monitorId: _m, ...rest } = opts; pref.set("layout", JSON.stringify(rest)); }, [opts]);
+  // Two kinds of message: "can't read the desktop" clears itself on the next good read; everything else (a failed
+  // arrange, a save problem) must stay until it is solved or dismissed - a re-read follows every arrange.
+  const [readError, setReadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const [busy, setBusy] = useState(false);
+  const [consent, setConsentState] = useState(() => pref.get("consent") === "yes");
+  const [paused, setPausedState] = useState(() => pref.get("paused") === "yes");
   const loaded = useRef(false);
 
   // ---------------- scan ----------------
@@ -44,11 +53,19 @@ export function useStudio() {
     try {
       const fresh = await platform.adapterFor(sourceId).read();
       const persisted = loaded.current ? null : await platform.load();
+      const seen = stateRef.current?.items ?? [];
       setWorkspace((ws) => {
         const base = ws ?? persisted?.workspace ?? null;
-        return base ? mergeNewItems(base, fresh.items).workspace : suggestWorkspace(fresh.items);
+        return base ? mergeNewItems(carryRenames(base, seen, fresh.items), fresh.items).workspace : suggestWorkspace(fresh.items);
       });
       const first = !loaded.current;
+      if (first && persisted?.prefs) {
+        pref.set("consent", persisted.prefs.consent ? "yes" : "no"); setConsentState(persisted.prefs.consent);
+        pref.set("paused", persisted.prefs.paused ? "yes" : "no"); setPausedState(persisted.prefs.paused);
+      }
+      if (first && persisted?.recovered) {
+        setError(persisted.recovered === "backup" ? "Your settings file was damaged, so the last good copy was used." : "Your settings file was damaged, so the groups were started over. The damaged file was kept.");
+      }
       loaded.current = true;
       setState(fresh);
       setOpts((o) => {
@@ -58,10 +75,10 @@ export function useStudio() {
       });
       // Start-up (e.g. after a reboot): bring the desktop back in line with the layout if arranging is allowed.
       if (first && persisted?.workspace && pref.get("consent") === "yes" && pref.get("paused") !== "yes") { immediate.current = true; dirty.current = true; setTick((n) => n + 1); }
-      setError(null);
+      setReadError(null);
       return true;
     } catch (e) {
-      setError((e as Error).message);
+      setReadError((e as Error).message);
       return false;
     }
   }, [sourceId]);
@@ -82,8 +99,8 @@ export function useStudio() {
     if (!workspace || !loaded.current) return;
     const { monitorId: _m, ...keep } = opts;
     // Never lose settings silently: if the file can't be written, say so (the change is still on screen).
-    void platform.save({ workspace, baseline: null, opts: keep }).catch((e) => setError(`Your changes could not be saved: ${String(e)}`));
-  }, [workspace, opts]);
+    void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused } }).catch((e) => setError(`Your changes could not be saved: ${String(e)}`));
+  }, [workspace, opts, consent, paused]);
 
   // ---------------- derived layout ----------------
   const monitor = state?.monitors.find((m) => m.id === opts.monitorId) ?? state?.monitors[0];
@@ -103,9 +120,7 @@ export function useStudio() {
   const outOfPlace = plan?.moves.length ?? 0;
 
   // ---------------- permission (asked once) + automatic apply ----------------
-  const [consent, setConsentState] = useState(() => pref.get("consent") === "yes");
   const [askConsent, setAskConsent] = useState(false);
-  const [paused, setPausedState] = useState(() => pref.get("paused") === "yes");
   const dirty = useRef(false);
   const applied = useRef<Config | null>(null); // the configuration currently on the desktop
   const undoStack = useRef<Config[]>([]);
@@ -118,13 +133,45 @@ export function useStudio() {
 
   const allow = () => { pref.set("consent", "yes"); setConsentState(true); setAskConsent(false); };
   const notNow = () => { setAskConsent(false); dirty.current = false; };
-  const setPaused = (p: boolean) => { pref.set("paused", p ? "yes" : "no"); setPausedState(p); };
+  const setPaused = (p: boolean) => {
+    pref.set("paused", p ? "yes" : "no"); setPausedState(p);
+    if (!p) { dirty.current = true; immediate.current = true; setTick((n) => n + 1); } // catch up with what moved meanwhile
+  };
+  const userEdit = useRef(false); // only changes the user made get an Undo step, not automatic repairs
+  const retry = useRef<{ n: number; timer?: ReturnType<typeof setTimeout> }>({ n: 0 });
+  useEffect(() => { const r = retry.current; return () => clearTimeout(r.timer); }, []);
+  /** A failed arrange (Explorer busy at start-up, an icon that would not land) is tried again with growing waits. */
+  const tryLater = (msg: string) => {
+    const r = retry.current;
+    clearTimeout(r.timer);
+    const wait = RETRY_MS[r.n];
+    if (wait === undefined) { r.n = 0; setError(`${msg} Press Arrange to try again.`); return; }
+    r.n++;
+    if (r.n > 2) setError(`${msg} Trying again…`); // the first quick retries stay silent
+    r.timer = setTimeout(() => { dirty.current = true; immediate.current = true; setTick((n) => n + 1); }, wait);
+  };
+  /** Add an Undo step if the user changed something since the last arrange. */
+  const rememberForUndo = (prev: Config | null, now: Config) => {
+    if (prev && userEdit.current && !skipUndoPush.current && JSON.stringify(prev) !== JSON.stringify(now)) {
+      undoStack.current.push(prev);
+      setUndoCount(undoStack.current.length);
+    }
+    userEdit.current = false;
+    skipUndoPush.current = false;
+  };
   /**
    * Call after every user edit that can move icons. Also bumps `tick`: `dirty` is a ref, so on its own it never
    * re-runs the apply effect when the plan did not change (e.g. picking the layout that is already selected on a
    * desktop that was never arranged). Without this the first clicks did nothing until a different layout was chosen.
    */
-  const changed = () => { dirty.current = true; setTick((n) => n + 1); };
+  const changed = () => {
+    dirty.current = true;
+    userEdit.current = true;
+    skipUndoPush.current = false;
+    retry.current.n = 0;
+    clearTimeout(retry.current.timer);
+    setTick((n) => n + 1);
+  };
 
   // The desktop already matches: remember this configuration as "applied" (start point for Undo).
   useEffect(() => {
@@ -163,9 +210,10 @@ export function useStudio() {
       history.current ??= new History(platform.adapterFor(sourceId), platform.snapshots);
       const r = await history.current.apply(p);
       if (r.status === "applied") {
-        if (before && !skipUndoPush.current) { undoStack.current.push(before); setUndoCount(undoStack.current.length); }
-        skipUndoPush.current = false;
+        rememberForUndo(before, cfg);
         applied.current = cfg;
+        retry.current.n = 0;
+        setError(null);
         // No live widgets (failed or off): draw the panels into the wallpaper instead.
         if (!widgetsOn && !weActive && wallpaperApi.available() && appliedState && appliedGrid && appliedLayout) {
           const info = await wallpaperApi.info();
@@ -173,12 +221,15 @@ export function useStudio() {
           if (slot) await wallpaperApi.set(slot.devicePath, await renderForMonitor(appliedState, appliedGrid, appliedLayout, info, style, styleFor)).catch(() => {});
           await refreshWall();
         }
-      } else if (r.status !== "blocked") {
-        setError(r.status === "stale" ? "Your desktop changed while arranging. Trying again…" : "Some icons could not be placed, so the desktop was put back as it was.");
-        if (r.status === "stale") dirty.current = true;
+      } else if (r.status === "blocked") {
+        dirty.current = true; // Auto arrange was switched on meanwhile: waits until it is off (see `blocker`)
+      } else {
+        tryLater(r.status === "stale" ? "Your desktop changed while arranging."
+          : r.status === "rolled-back" ? "Some icons could not be placed, so the desktop was put back as it was."
+          : "Some icons could not be placed.");
       }
     } catch (e) {
-      setError(`Could not arrange the desktop: ${(e as Error).message}`);
+      tryLater(`Could not arrange the desktop: ${(e as Error).message}.`);
     } finally {
       await scan();
       setBusy(false);
@@ -191,11 +242,10 @@ export function useStudio() {
     if (plan.moves.length === 0) {
       // The icons are already in place (e.g. they moved live while dragging on the desktop): just record it.
       dirty.current = false;
+      immediate.current = false;
       if (workspace) {
         const now: Config = { workspace, opts };
-        const prev = applied.current;
-        if (prev && !skipUndoPush.current && JSON.stringify(prev) !== JSON.stringify(now)) { undoStack.current.push(prev); setUndoCount(undoStack.current.length); }
-        skipUndoPush.current = false;
+        rememberForUndo(applied.current, now);
         applied.current = now;
       }
       return;
@@ -216,10 +266,11 @@ export function useStudio() {
     const prev = undoStack.current.pop();
     setUndoCount(undoStack.current.length);
     if (!prev) return;
-    skipUndoPush.current = true;
-    setWorkspace(prev.workspace);
+    // Files that appeared since that step keep a group instead of dropping into "Unsorted".
+    setWorkspace(state ? mergeNewItems(prev.workspace, state.items).workspace : prev.workspace);
     setOpts({ ...prev.opts, monitorId: opts.monitorId });
     changed();
+    skipUndoPush.current = true; // after changed(): undoing is not itself an Undo step
   };
 
   /** Put every icon back where it was before Desktop Studio first arranged the desktop. */
@@ -231,9 +282,12 @@ export function useStudio() {
     setBusy(true);
     try {
       history.current ??= new History(platform.adapterFor(sourceId), platform.snapshots);
-      await history.current.apply(planFromSnapshot(state, first, caps), { ignore: ["no-moves"] });
-      if (wallInfo?.glassActive) await wallpaperApi.restore().catch(() => {});
       setPaused(true); // don't immediately re-arrange
+      const r = await history.current.apply(planFromSnapshot(state, first, caps), { ignore: ["no-moves"] });
+      if (r.status !== "applied") setError(`Your original desktop could not be restored: ${r.log[r.log.length - 1] ?? r.status}`);
+      if (wallInfo?.glassActive) await wallpaperApi.restore().catch(() => {});
+    } catch (e) {
+      setError(`Your original desktop could not be restored: ${(e as Error).message}`);
     } finally {
       await scan();
       setBusy(false);
@@ -430,31 +484,36 @@ export function useStudio() {
   // couple of seconds; when it differs, the state is refreshed and, if arranging is allowed, the layout is put
   // back (new files land in their group). Never while editing on the desktop, and at most 4 repairs a minute so it
   // can't fight something that keeps moving icons.
-  const stateRef = useRef(state);
-  stateRef.current = state;
   const watch = useRef({ busy, editing, consent, paused });
   watch.current = { busy, editing, consent, paused };
   useEffect(() => {
     if (!isLive) return;
     const key = (d: DesktopState) =>
       d.items.map((i) => `${i.id}@${i.position.x},${i.position.y}`).sort().join("|") +
-      `#${d.view.spacing.x},${d.view.spacing.y}#` + d.monitors.map((m) => `${m.bounds.x},${m.bounds.y},${m.bounds.w},${m.bounds.h}`).join(";");
+      `#${d.view.spacing.x},${d.view.spacing.y},${d.view.autoArrange},${d.view.snapToGrid}#` + d.monitors.map((m) => `${m.bounds.x},${m.bounds.y},${m.bounds.w},${m.bounds.h}`).join(";");
     let stopped = false, running = false;
+    let owed = false; // a repair that had to wait for the per-minute limit: done later, never forgotten
     const repairs: number[] = [];
+    const repair = () => {
+      const now = Date.now();
+      while (repairs.length && now - repairs[0] > 60000) repairs.shift();
+      if (repairs.length >= 4) { owed = true; return; }
+      owed = false;
+      repairs.push(now); immediate.current = true; dirty.current = true; setTick((n) => n + 1);
+    };
     const t = setInterval(() => {
       const w = watch.current;
       if (running || w.busy || w.editing || syncing.current || !stateRef.current) return;
       running = true;
       void platform.adapterFor(sourceId).read().then((fresh) => {
         const prev = stateRef.current;
-        if (stopped || !prev || watch.current.busy || watch.current.editing || key(prev) === key(fresh)) return;
-        setWorkspace((ws) => (ws ? mergeNewItems(ws, fresh.items).workspace : ws));
-        setState(fresh);
-        if (w.consent && !w.paused) {
-          const now = Date.now();
-          while (repairs.length && now - repairs[0] > 60000) repairs.shift();
-          if (repairs.length < 4) { repairs.push(now); immediate.current = true; dirty.current = true; setTick((n) => n + 1); }
+        if (stopped || !prev || watch.current.busy || watch.current.editing) return;
+        const same = key(prev) === key(fresh);
+        if (!same) {
+          setWorkspace((ws) => (ws ? mergeNewItems(carryRenames(ws, prev.items, fresh.items), fresh.items).workspace : ws));
+          setState(fresh);
         }
+        if (w.consent && !w.paused && (!same || owed)) repair();
       }).catch(() => { /* Explorer restarting: try again next tick */ }).finally(() => { running = false; });
     }, 2500);
     return () => { stopped = true; clearInterval(t); };
@@ -468,15 +527,20 @@ export function useStudio() {
   };
 
   // ---------------- one status for the header ----------------
-  const status: Status = !state ? (error ? "error" : "loading")
+  /** Why nothing can be arranged right now, in words the user can act on. */
+  const blocker = isLive && state?.view.autoArrange && outOfPlace > 0
+    ? "Windows is arranging the icons itself. Right-click the desktop, open View and turn off “Auto arrange icons”. Desktop Studio continues by itself."
+    : null;
+  const status: Status = !state ? (readError ? "error" : "loading")
     : !isLive ? "preview"
     : busy ? "applying"
     : paused ? "paused"
-    : outOfPlace > tolerance ? "needs-arrange"
+    : outOfPlace > tolerance || (outOfPlace > 0 && !!error) ? "needs-arrange"
     : "live";
 
   return {
-    isLive, state, workspace, opts, monitor, grid, layout, plan, targetPositions, outOfPlace, status, busy, error, setError,
+    isLive, state, workspace, opts, monitor, grid, layout, plan, targetPositions, outOfPlace, status, busy, blocker, error: error ?? readError,
+    setError: (m: string | null) => { setError(m); if (m === null) setReadError(null); },
     consent, askConsent, allow, notNow, paused, setPaused, arrange, undo, canUndo: undoCount > 0, restoreOriginal,
     renameGroup, recolorGroup, addGroup, removeGroup, moveGroup, assignItem, resetGroups,
     setArrange, pinGroup, resizeGroup, tidyUp,

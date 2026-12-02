@@ -147,7 +147,8 @@ export function EditView() {
   useEffect(() => {
     document.documentElement.classList.add("desktop-view", "edit-view");
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") void desktopLayer.closeEdit(); };
-    const onFocus = () => setDrag(null); // the window is reused: start clean every time it is shown
+    let openedAt = Date.now();
+    const onFocus = () => { if (Date.now() - openedAt > 5000) openedAt = Date.now(); setDrag(null); }; // the window is reused: start clean every time it is shown
     // Switching to another window ends edit mode, so the group outlines never linger over (or under) other apps.
     // Short delay + re-check: moving real icons can blip focus, and a drag in progress must never be cut off.
     let blurTimer: ReturnType<typeof setTimeout> | undefined;
@@ -155,7 +156,7 @@ export function EditView() {
       clearTimeout(blurTimer);
       blurTimer = setTimeout(() => {
         if (!document.hasFocus() && !dragRef.current) void desktopLayer.closeEdit(false);
-      }, 400);
+      }, Math.max(400, 1500 - (Date.now() - openedAt))); // minimising the other windows can steal focus right after opening
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("focus", onFocus);

@@ -86,6 +86,28 @@ export function suggestWorkspace(items: DesktopItem[]): Workspace {
   return { groups, assignments };
 }
 
+/**
+ * A rename changes an item's path (its identity) but not its place on the desktop. Carry the group and manual order
+ * over when an item vanished and one with the same extension and kind appeared on exactly the same spot.
+ */
+export function carryRenames(ws: Workspace, before: DesktopItem[], after: DesktopItem[]): Workspace {
+  const now = new Set(after.map((i) => i.id)), old = new Set(before.map((i) => i.id));
+  const gone = before.filter((i) => !now.has(i.id) && i.id in ws.assignments);
+  const fresh = after.filter((i) => !old.has(i.id) && !(i.id in ws.assignments));
+  if (!gone.length || !fresh.length) return ws;
+  const assignments = { ...ws.assignments };
+  const renamed = new Map<string, string>();
+  for (const g of gone) {
+    const a = fresh.find((f) => f.ext === g.ext && f.kind === g.kind && f.position.x === g.position.x && f.position.y === g.position.y);
+    if (!a) continue;
+    assignments[a.id] = assignments[g.id];
+    delete assignments[g.id];
+    renamed.set(g.id, a.id);
+  }
+  if (!renamed.size) return ws;
+  return { ...ws, assignments, groups: ws.groups.map((g) => ({ ...g, itemOrder: g.itemOrder.map((id) => renamed.get(id) ?? id) })) };
+}
+
 /** Assign items the workspace has never seen (new desktop items) to their suggested group, creating it if needed. */
 export function mergeNewItems(ws: Workspace, items: DesktopItem[]): { workspace: Workspace; added: string[] } {
   const added = items.filter((i) => !(i.id in ws.assignments));

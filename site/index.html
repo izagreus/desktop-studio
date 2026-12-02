@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desktop Studio</title>
+<meta name="description" content="تطبيق مجاني لـ Windows يرتب أيقونات سطح المكتب بمجموعات زجاجية، بدون ما ينقل أو يمسح أي ملف.">
+<meta property="og:title" content="Desktop Studio">
+<meta property="og:description" content="Your Windows desktop icons, sorted into glass groups. Free.">
+<link rel="icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root { --bg: #0c0e13; --line: #232833; --text: #eef1f6; --dim: #a3abba; --blue: #3d8bff; color-scheme: dark; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.75 "IBM Plex Sans Arabic", "Segoe UI", system-ui, sans-serif; }
+a { color: var(--blue); }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; border-radius: 6px; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+header { display: flex; align-items: center; gap: 12px; padding: 20px 0; }
+header img { width: 32px; height: 32px; }
+header b { font-size: 17px; }
+header nav { margin-inline-start: auto; display: flex; align-items: center; gap: 20px; }
+header nav a { color: var(--dim); text-decoration: none; font-size: 15px; }
+header nav a:hover { color: var(--text); }
+.lang { border: 1px solid var(--line); background: none; color: var(--text); border-radius: 8px; padding: 6px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+h1 { font-size: clamp(34px, 6vw, 62px); line-height: 1.2; margin: 40px 0 16px; font-weight: 700; text-wrap: balance; max-width: 16em; }
+.lead { color: var(--dim); font-size: 19px; max-width: 36em; margin: 0 0 28px; }
+.cta { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.dl { display: inline-block; background: var(--blue); color: #06122a; font-weight: 700; text-decoration: none; padding: 13px 26px; border-radius: 10px; }
+.dl:hover { background: #62a2ff; }
+.meta { color: var(--dim); font-size: 14px; }
+
+/* the desktop demo */
+.desk { position: relative; direction: ltr; margin: 44px 0 10px; aspect-ratio: 16 / 8.4; border-radius: 14px; overflow: hidden; border: 1px solid var(--line);
+  background: radial-gradient(90% 120% at 85% 0%, #2b5fb8 0%, transparent 60%), radial-gradient(80% 100% at 0% 100%, #155a6b 0%, transparent 60%), #101a33; }
+.grp { position: absolute; border-radius: 1.2cqw; background: rgba(255,255,255,.13); border: 1px solid rgba(255,255,255,.25); opacity: 0; transition: opacity .5s .35s; }
+.grp span { position: absolute; top: .55cqw; left: 1.1cqw; font-size: max(9px, 1.25cqw); font-weight: 500; line-height: 1.4; }
+.desk { container-type: inline-size; }
+.ic { position: absolute; width: 5.2%; text-align: center; transition: left .75s cubic-bezier(.3,.9,.3,1), top .75s cubic-bezier(.3,.9,.3,1); }
+.ic i { display: block; width: 3.5cqw; height: 3.5cqw; margin: 0 auto .35cqw; border-radius: .8cqw; }
+.ic small { display: block; font-size: 1cqw; line-height: 1.2; text-shadow: 0 1px 3px #000; }
+.tidy .grp { opacity: 1; }
+.demo-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.demo-bar button { border: 1px solid var(--line); background: #161a23; color: var(--text); border-radius: 8px; padding: 8px 18px; font: inherit; font-size: 15px; cursor: pointer; }
+.demo-bar button:hover { border-color: var(--blue); }
+
+section { padding: 72px 0 0; }
+h2 { font-size: clamp(25px, 3.4vw, 36px); line-height: 1.3; margin: 0 0 24px; text-wrap: balance; }
+.feat { display: grid; grid-template-columns: repeat(2, 1fr); column-gap: 56px; }
+.feat div { padding: 20px 0; border-top: 1px solid var(--line); }
+.feat h3 { margin: 0 0 4px; font-size: 18px; }
+.feat p { margin: 0; color: var(--dim); font-size: 16px; }
+.shot { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line); }
+ul.plain { margin: 0; padding-inline-start: 1.2em; max-width: 44em; }
+ul.plain li { margin-bottom: 8px; }
+details { border-top: 1px solid var(--line); padding: 16px 0; max-width: 48em; }
+details:last-of-type { border-bottom: 1px solid var(--line); }
+summary { cursor: pointer; font-weight: 500; }
+details p { color: var(--dim); margin: 10px 0 0; }
+footer { margin-top: 80px; padding: 26px 0 40px; border-top: 1px solid var(--line); color: var(--dim); font-size: 14px; }
+html[lang=ar] .en, html[lang=en] .ar { display: none !important; }
+@media (max-width: 720px) {
+  .feat { grid-template-columns: 1fr; }
+  header nav a { display: none; }
+  .desk { aspect-ratio: 16 / 10; }
+  .ic small { display: none; }
+  section { padding-top: 56px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="icon.png" alt="">
+    <b>Desktop Studio</b>
+    <nav>
+      <a href="#features"><span class="ar">الإمكانيات</span><span class="en">Features</span></a>
+      <a href="#faq"><span class="ar">أسئلة</span><span class="en">Questions</span></a>
+      <button class="lang" id="lang" type="button">English</button>
+    </nav>
+  </header>
+
+  <main>
+    <h1><span class="ar">سطح مكتبك مرتب، ويبقى مرتب</span><span class="en">A tidy desktop that stays tidy</span></h1>
+    <p class="lead">
+      <span class="ar">Desktop Studio يجمع أيقونات Windows الحقيقية بمجموعات زجاجية تصممها على ذوقك. ملفاتك تبقى بمكانها، بس مواقع الأيقونات تتغير.</span>
+      <span class="en">Desktop Studio sorts your real Windows icons into glass groups you style yourself. Your files stay where they are. Only icon positions change.</span>
+    </p>
+    <div class="cta">
+      <a class="dl" data-dl href="https://github.com/izagreus/desktop-studio/releases/latest"><span class="ar">حمّل التطبيق مجاناً</span><span class="en">Download for free</span></a>
+      <span class="meta"><span data-ver></span> <span class="ar">لـ Windows 10 و 11، 64 بت</span><span class="en">For Windows 10 and 11 (64-bit)</span></span>
+    </div>
+
+    <div class="desk" id="desk" role="img" aria-label="Desktop Studio demo"></div>
+    <div class="demo-bar">
+      <button id="toggle" type="button"></button>
+      <span class="meta"><span class="ar">عرض توضيحي، مو لقطة من التطبيق</span><span class="en">An illustration, not a capture of the app</span></span>
+    </div>
+
+    <section id="features">
+      <h2><span class="ar">شنو يسوي</span><span class="en">What it does</span></h2>
+      <div class="feat">
+        <div><h3><span class="ar">يفرز الأيقونات وحده</span><span class="en">Sorts icons for you</span></h3><p><span class="ar">ألعاب، شغل، مستندات وغيرها. وتكدر تنقل أي أيقونة لأي مجموعة.</span><span class="en">Games, work, documents and more. Drag any icon to another group.</span></p></div>
+        <div><h3><span class="ar">يحافظ على الترتيب</span><span class="en">Keeps it that way</span></h3><p><span class="ar">ملف جديد يروح لمجموعته، والأيقونة اللي تتحرك ترجع لمكانها، حتى بعد restart.</span><span class="en">New files join their group and stray icons go back, also after a restart.</span></p></div>
+        <div><h3><span class="ar">تعديل على سطح المكتب نفسه</span><span class="en">Edit right on the desktop</span></h3><p><span class="ar">اضغط Ctrl+Alt+E، واسحب المجموعات وغيّر حجمها بالماوس.</span><span class="en">Press Ctrl+Alt+E, then drag and resize groups with the mouse.</span></p></div>
+        <div><h3><span class="ar">شكل على ذوقك</span><span class="en">Your look</span></h3><p><span class="ar">لون وشفافية وصورة وشكل الزوايا، لكل مجموعة وحدها أو للكل سوية.</span><span class="en">Color, transparency, image and corners, per group or for all of them.</span></p></div>
+        <div><h3><span class="ar">يشتغل ويه Wallpaper Engine</span><span class="en">Works with Wallpaper Engine</span></h3><p><span class="ar">المجموعات تظهر كزجاج شفاف فوق الخلفية المتحركة.</span><span class="en">Groups appear as clear glass over your live wallpaper.</span></p></div>
+        <div><h3><span class="ar">تحديثات بضغطة</span><span class="en">One-click updates</span></h3><p><span class="ar">من نسخة 0.1.4 وفوق، التطبيق يلقى النسخة الجديدة وينزلها، وإنت تضغط Update now.</span><span class="en">From version 0.1.4 on, the app finds and downloads new versions. You press Update now.</span></p></div>
+      </div>
+    </section>
+
+    <section>
+      <h2><span class="ar">التطبيق من الداخل</span><span class="en">Inside the app</span></h2>
+      <img class="shot" src="app.png" width="2480" height="1560" loading="lazy" alt="Desktop Studio main window with sample icons">
+      <p class="meta"><span class="ar">لقطة من التطبيق بأيقونات تجريبية</span><span class="en">The app, shown with sample icons</span></p>
+    </section>
+
+    <section>
+      <h2><span class="ar">شنو ما يسوي بملفاتك</span><span class="en">What it never does to your files</span></h2>
+      <ul class="plain">
+        <li><span class="ar">ما ينقل ولا يمسح ولا يغيّر اسم أي ملف على سطح المكتب.</span><span class="en">It never moves, deletes or renames a file on your desktop.</span></li>
+        <li><span class="ar">يطلب موافقتك مرة وحدة قبل ما يحرك أي أيقونة.</span><span class="en">It asks once before moving any icon.</span></li>
+        <li><span class="ar">يحفظ نقطة استرجاع قبل كل ترتيب، وتكدر ترجع لسطح مكتبك الأصلي.</span><span class="en">It saves a restore point before each arrangement, and can bring back your original desktop.</span></li>
+        <li><span class="ar">ما بيه حسابات ولا إعلانات ولا تتبع. يتصل بالإنترنت بس حتى يشوف التحديثات من GitHub.</span><span class="en">No accounts, ads or tracking. It goes online only to look for updates on GitHub.</span></li>
+      </ul>
+    </section>
+
+    <section id="faq">
+      <h2><span class="ar">أسئلة</span><span class="en">Questions</span></h2>
+      <details open>
+        <summary><span class="ar">ليش Windows يطلع تحذير وقت التنصيب؟</span><span class="en">Why does Windows show a warning when I install it?</span></summary>
+        <p><span class="ar">لأن التطبيق جديد وبعده بدون شهادة توقيع، فـ SmartScreen ما يعرف الناشر. التحذير ما يعني إنه لقى فيروس. حمّله بس من هنا أو من صفحة GitHub، وإذا قررت تكمل اضغط More info وبعدها Run anyway. إذا ما مرتاح، انتظر النسخة الموقّعة.</span>
+        <span class="en">The app is new and not code-signed yet, so SmartScreen does not know the publisher. The warning does not mean a virus was found. Only download it here or from GitHub. If you decide to continue, choose More info, then Run anyway. If you are not comfortable with that, wait for a signed version.</span></p>
+      </details>
+      <details>
+        <summary><span class="ar">شلون أتأكد إن الملف أصلي؟</span><span class="en">How do I check the file is genuine?</span></summary>
+        <p><span class="ar">صفحة GitHub تعرض SHA-256 لكل ملف، والكود كله مفتوح للقراءة.</span><span class="en">GitHub lists the SHA-256 of each file, and all the code is there to read.</span> <a href="https://github.com/izagreus/desktop-studio">github.com/izagreus/desktop-studio</a></p>
+      </details>
+      <details>
+        <summary><span class="ar">عندي نسخة قديمة، شلون أحدثها؟</span><span class="en">I have an older version. How do I update?</span></summary>
+        <p><span class="ar">النسخ قبل 0.1.4 ما بيها تحديث تلقائي. حمّل النسخة الجديدة ونصبها فوق القديمة، ومجموعاتك تبقى.</span><span class="en">Versions before 0.1.4 cannot update themselves. Install the new one over it. Your groups are kept.</span></p>
+      </details>
+      <details>
+        <summary><span class="ar">شلون أوقفه أو أشيله؟</span><span class="en">How do I stop or remove it?</span></summary>
+        <p><span class="ar">من Settings داخل التطبيق اختار Restore my original desktop حتى ترجع الأيقونات، وبعدها احذفه من Installed apps بإعدادات Windows.</span><span class="en">In the app’s Settings choose Restore my original desktop, then uninstall it from Installed apps in Windows Settings.</span></p>
+      </details>
+      <details>
+        <summary><span class="ar">أكو شي لازم أعرفه قبل؟</span><span class="en">Anything I should know first?</span></summary>
+        <p><span class="ar">لازم تكون Auto arrange icons مطفية بسطح المكتب. والألواح الحية خلف الأيقونات ميزة تجريبية، وإذا ما اشتغلت على نسخة Windows مالتك تنرسم المجموعات على الخلفية.</span><span class="en">Auto arrange icons must be off on your desktop. The live panels behind the icons are experimental. If your Windows version does not support them, groups are drawn into the wallpaper.</span></p>
+      </details>
+    </section>
+  </main>
+
+  <footer>Desktop Studio · <a href="https://github.com/izagreus/desktop-studio/releases">GitHub</a></footer>
+</div>
+<script>
+const groups = [
+  { name: "Games", x: 3, y: 7, c: ["#e5534b", "#ef7b45", "#c94a6a", "#8b5cf6", "#e2b93d", "#3d8bff"], n: ["Racing", "Chess", "Arena", "Puzzle", "Quest", "Golf"] },
+  { name: "Work", x: 27, y: 7, c: ["#3d8bff", "#2b6fd6", "#56b6c2", "#8a8f98", "#2bb673", "#c678dd"], n: ["Editor", "Mail", "Terminal", "Notes", "Sheets", "Slides"] },
+  { name: "Media", x: 3, y: 53, c: ["#c678dd", "#e5534b", "#d19a66", "#2bb673", "#3d8bff", "#e2b93d"], n: ["Video", "Music", "Photos", "Studio", "Camera", "Radio"] },
+  { name: "Documents", x: 27, y: 53, c: ["#56b6c2", "#dfe5ee", "#dfe5ee", "#e2b93d", "#dfe5ee", "#56b6c2"], n: ["Plan", "Report", "List", "Folder", "Letter", "Budget"] },
+];
+const desk = document.getElementById("desk"), icons = [];
+groups.forEach((g, gi) => {
+  const p = document.createElement("div");
+  p.className = "grp"; p.style.cssText = `left:${g.x}%;top:${g.y}%;width:21%;height:41%`;
+  const t = document.createElement("span"); t.textContent = g.name; p.append(t); desk.append(p);
+  g.c.forEach((c, i) => {
+    const e = document.createElement("div"); e.className = "ic";
+    const b = document.createElement("i"); b.style.background = `linear-gradient(150deg, ${c}, color-mix(in srgb, ${c} 55%, #000))`;
+    const s = document.createElement("small"); s.textContent = g.n[i]; e.append(b, s); desk.append(e);
+    const k = gi * 6 + i, r = (n) => { const v = Math.sin(k * 78.2 + n * 37.7) * 43758.5; return v - Math.floor(v); };
+    icons.push({ e, tidy: [g.x + 1.4 + (i % 3) * 6.4, g.y + 9 + Math.floor(i / 3) * 15.5], messy: [2 + (k % 8) * 12 + r(1) * 5, 4 + Math.floor(k / 8) * 31 + r(2) * 12] });
+  });
+});
+const btn = document.getElementById("toggle"), root = document.documentElement;
+let tidy = false;
+const label = () => { btn.textContent = root.lang === "ar" ? (tidy ? "رجّعها مثل قبل" : "رتّبها") : (tidy ? "Put it back" : "Tidy it up"); };
+const draw = () => { desk.classList.toggle("tidy", tidy); for (const i of icons) { const p = tidy ? i.tidy : i.messy; i.e.style.left = p[0] + "%"; i.e.style.top = p[1] + "%"; } label(); };
+btn.onclick = () => { tidy = !tidy; draw(); };
+draw(); setTimeout(() => { if (!tidy) { tidy = true; draw(); } }, 1200);
+
+const setLang = (l) => { root.lang = l; root.dir = l === "ar" ? "rtl" : "ltr"; document.getElementById("lang").textContent = l === "ar" ? "English" : "العربية"; label(); };
+document.getElementById("lang").onclick = () => { const l = root.lang === "ar" ? "en" : "ar"; try { localStorage.setItem("lang", l); } catch {} setLang(l); };
+let saved = null; try { saved = localStorage.getItem("lang"); } catch {}
+setLang(saved || (navigator.language.startsWith("ar") ? "ar" : "en"));
+
+// Point the button straight at the newest installer; without this it opens the releases page.
+fetch("https://api.github.com/repos/izagreus/desktop-studio/releases/latest").then((r) => (r.ok ? r.json() : null)).then((r) => {
+  const a = r && r.assets.find((x) => x.name.endsWith("-setup.exe"));
+  if (!a) return;
+  document.querySelector("[data-dl]").href = a.browser_download_url;
+  document.querySelector("[data-ver]").textContent = `${r.tag_name} · ${(a.size / 1048576).toFixed(1)} MB ·`;
+}).catch(() => {});
+</script>
+</body>
+</html>

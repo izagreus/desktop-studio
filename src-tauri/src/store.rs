@@ -5,6 +5,7 @@
 
 use serde_json::Value;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub fn now_iso() -> String {
@@ -31,6 +32,9 @@ pub fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 80 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
+/// Automatic restore points kept besides the very first one (the desktop before Desktop Studio).
+const KEEP_AUTO_SNAPSHOTS: usize = 50;
+
 pub struct Store {
     root: PathBuf,
 }
@@ -49,7 +53,10 @@ impl Store {
     fn write_atomic(path: &Path, value: &Value) -> Result<(), String> {
         let tmp = path.with_extension("json.tmp");
         let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-        fs::write(&tmp, text).map_err(|e| format!("write {}: {e}", tmp.display()))?;
+        // Flush to disk before the rename, so a power cut can't leave an empty file under the final name.
+        let mut f = fs::File::create(&tmp).map_err(|e| format!("write {}: {e}", tmp.display()))?;
+        f.write_all(text.as_bytes()).and_then(|_| f.sync_all()).map_err(|e| format!("write {}: {e}", tmp.display()))?;
+        drop(f);
         fs::rename(&tmp, path).map_err(|e| format!("rename {}: {e}", path.display()))
     }
 
@@ -74,7 +81,21 @@ impl Store {
         if !valid_id(&id) {
             return Err(format!("invalid snapshot id {id:?}"));
         }
-        Self::write_atomic(&self.snapshots_dir()?.join(format!("{id}.json")), &snapshot)
+        Self::write_atomic(&self.snapshots_dir()?.join(format!("{id}.json")), &snapshot)?;
+        self.prune_snapshots();
+        Ok(())
+    }
+
+    /// Keep the oldest automatic restore point ("Restore my original desktop") and the newest ones; manual ones stay.
+    /// Best effort: only our own record files are removed.
+    fn prune_snapshots(&self) {
+        let Ok(all) = self.list_snapshots() else { return }; // newest first
+        let auto: Vec<&str> = all.iter().filter(|s| s["kind"] == "before-apply").filter_map(|s| s["id"].as_str()).collect();
+        if auto.len() > KEEP_AUTO_SNAPSHOTS + 1 {
+            for id in &auto[KEEP_AUTO_SNAPSHOTS..auto.len() - 1] {
+                let _ = self.delete_snapshot(id);
+            }
+        }
     }
 
     /// Deletes our own snapshot record file — never anything on the desktop.
@@ -89,18 +110,40 @@ impl Store {
         Ok(())
     }
 
+    /// A damaged file is set aside (never deleted) and the last good copy is used; without one the app starts over.
+    /// The result then carries `recovered` so the UI can say so. A file that can't be READ stays an error (retried).
     pub fn load_workspace(&self) -> Result<Option<Value>, String> {
         let p = self.root.join("workspace.json");
         if !p.exists() {
             return Ok(None);
         }
-        let t = fs::read_to_string(&p).map_err(|e| e.to_string())?;
-        serde_json::from_str(&t).map(Some).map_err(|e| e.to_string())
+        let bytes = fs::read(&p).map_err(|e| e.to_string())?;
+        if let Some(v) = Self::parse_object(&bytes) {
+            return Ok(Some(v));
+        }
+        let stamp = now_iso().replace(':', "-");
+        fs::rename(&p, self.root.join(format!("workspace.damaged-{stamp}.json"))).map_err(|e| e.to_string())?;
+        let backup = fs::read(self.root.join("workspace.bak.json")).ok().and_then(|b| Self::parse_object(&b));
+        let (mut v, how) = match backup {
+            Some(v) => (v, "backup"),
+            None => (serde_json::json!({}), "reset"),
+        };
+        v["recovered"] = how.into();
+        Ok(Some(v))
+    }
+
+    fn parse_object(bytes: &[u8]) -> Option<Value> {
+        serde_json::from_slice::<Value>(bytes).ok().filter(Value::is_object)
     }
 
     pub fn save_workspace(&self, ws: Value) -> Result<(), String> {
         fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
-        Self::write_atomic(&self.root.join("workspace.json"), &ws)
+        let p = self.root.join("workspace.json");
+        // The version being replaced becomes the backup, but only if it is intact.
+        if fs::read(&p).ok().and_then(|b| Self::parse_object(&b)).is_some() {
+            let _ = fs::copy(&p, self.root.join("workspace.bak.json"));
+        }
+        Self::write_atomic(&p, &ws)
     }
 }
 
@@ -143,6 +186,33 @@ mod tests {
         assert!(s.load_workspace().unwrap().is_none());
         s.save_workspace(json!({"groups": [], "assignments": {}})).unwrap();
         assert_eq!(s.load_workspace().unwrap().unwrap()["groups"], json!([]));
+    }
+
+    #[test]
+    fn damaged_workspace_uses_backup_then_starts_over() {
+        let s = temp_store("damaged");
+        s.save_workspace(json!({"workspace": 1})).unwrap();
+        s.save_workspace(json!({"workspace": 2})).unwrap();
+        fs::write(s.root.join("workspace.json"), [0u8; 64]).unwrap(); // what a power cut can leave behind
+        let v = s.load_workspace().unwrap().unwrap();
+        assert_eq!((v["workspace"].as_i64(), v["recovered"].as_str()), (Some(1), Some("backup")));
+        fs::write(s.root.join("workspace.json"), "{ broken").unwrap();
+        fs::write(s.root.join("workspace.bak.json"), "also broken").unwrap();
+        assert_eq!(s.load_workspace().unwrap().unwrap()["recovered"], "reset");
+        let kept = fs::read_dir(&s.root).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().contains("damaged")).count();
+        assert!(kept >= 1);
+    }
+
+    #[test]
+    fn automatic_restore_points_are_limited_but_the_first_and_manual_ones_stay() {
+        let s = temp_store("prune");
+        s.save_snapshot(json!({"id": "manual", "kind": "manual", "createdAt": "2026-01-01T00:00:00Z"})).unwrap();
+        for i in 0..80 {
+            s.save_snapshot(json!({"id": format!("a{i:02}"), "kind": "before-apply", "createdAt": format!("2026-02-01T00:{:02}:{:02}Z", i / 60, i % 60)})).unwrap();
+        }
+        let ids: Vec<String> = s.list_snapshots().unwrap().iter().map(|v| v["id"].as_str().unwrap().to_string()).collect();
+        assert_eq!(ids.len(), KEEP_AUTO_SNAPSHOTS + 2);
+        assert!(ids.contains(&"a00".into()) && ids.contains(&"a79".into()) && ids.contains(&"manual".into()) && !ids.contains(&"a05".into()));
     }
 
     #[test]

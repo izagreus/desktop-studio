@@ -5,7 +5,15 @@ import type { DesktopState, LayoutOptions, Snapshot, Workspace } from "../core/t
 import { FIXTURES } from "../fixtures";
 
 /** opts: layout choice. Kept in the file too: WebView localStorage can lose recent writes when the app is closed hard. */
-export interface Persisted { workspace: Workspace | null; baseline: Snapshot | null; opts?: Partial<LayoutOptions> | null }
+export interface Persisted {
+  workspace: Workspace | null;
+  baseline: Snapshot | null;
+  opts?: Partial<LayoutOptions> | null;
+  /** Permission to arrange and the pause switch, kept in the file for the same reason as opts. */
+  prefs?: { consent: boolean; paused: boolean } | null;
+  /** Set by the Rust store when workspace.json was damaged: restored from the backup copy, or started over. */
+  recovered?: "backup" | "reset";
+}
 
 export interface Source { id: string; label: string; live: boolean }
 
@@ -40,6 +48,13 @@ export const autostartApi = {
   available: () => isTauri(),
   get: () => invoke<boolean>("autostart_get"),
   set: (enabled: boolean) => invoke<boolean>("autostart_set", { enabled }),
+};
+
+/** Updates from GitHub releases (Tauri only). Downloaded in the background, installed only when the user asks. */
+export const updateApi = {
+  available: () => isTauri(),
+  download: () => invoke<{ current: string; ready: string | null }>("update_download"),
+  install: () => invoke<void>("update_install"),
 };
 
 /** Glass panels on the real desktop = a generated wallpaper (Tauri only). Originals are backed up first. */
@@ -117,7 +132,7 @@ function makePlatform(): Platform {
       snapshots: new TauriSnapshotStore(),
       load: async () => {
         const v = await invoke<Persisted | null>("load_workspace");
-        return { workspace: v?.workspace ?? null, baseline: v?.baseline ?? null, opts: v?.opts ?? null };
+        return { workspace: v?.workspace ?? null, baseline: v?.baseline ?? null, opts: v?.opts ?? null, prefs: v?.prefs ?? null, recovered: v?.recovered };
       },
       save: (p) => invoke<void>("save_workspace", { workspace: p }),
     };

@@ -1,6 +1,7 @@
 mod explorer;
 mod wallpaper;
 mod desktop_layer;
+mod updates;
 pub mod store;
 
 use serde_json::Value;
@@ -216,6 +217,8 @@ pub fn run() {
                     }
                 }
             }
+            app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+            app.manage(updates::Ready::default());
             build_tray(app)?;
             app.manage(AppState { store: Mutex::new(store::Store::new(dir)) });
             app.manage(desktop_layer::LayerState::default());
@@ -266,7 +269,9 @@ pub fn run() {
             desktop_layer::edit_close,
             desktop_layer::desktop_tree,
             autostart_get,
-            autostart_set
+            autostart_set,
+            updates::update_download,
+            updates::update_install
         ])
         .run(tauri::generate_context!())
         .expect("error while running Desktop Studio");
