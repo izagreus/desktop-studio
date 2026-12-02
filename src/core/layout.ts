@@ -1,5 +1,6 @@
 import type { Cell, DesktopItem, Group, GroupFrame, LayoutOptions, LayoutResult, Rect, Workspace } from "./types";
 import type { MonitorGrid } from "./grid";
+import { widgetFrames } from "./widgets";
 
 export const UNSORTED: Group = { id: "__unsorted", name: "Unsorted", color: "#7d8590", order: 9999, itemOrder: [] };
 
@@ -230,7 +231,7 @@ function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: Lay
     return { group, items, w: bw, h: Math.ceil(items.length / bw), colMajor: false };
   });
   // Footprint = name row + icon rows (+ the spacing rows below, which only matter for clashes).
-  const taken: Footprint[] = [];
+  const taken: Footprint[] = (ctx.res.widgets ?? []).map((f) => ({ ...f.cells }));
   const fits = (x: number, y: number, b: PBlock) => x >= lo && y >= 0 && x + b.w <= hi && y + b.h + 1 <= g.rows;
   const free = (x: number, y: number, b: PBlock) =>
     fits(x, y, b) && !taken.some((t) => clash(t, { x, y, w: b.w, h: b.h + 1 + vgap }, gap));
@@ -271,6 +272,7 @@ export function computeLayout(items: DesktopItem[], ws: Workspace, grid: Monitor
   }
   const groups = orderedGroups(items, ws, opts);
   const ctx: Ctx = { res, frameOf: new Map() };
+  if (opts.kind === "panels") res.widgets = widgetFrames(ws, grid, opts);
   if (opts.kind === "panels") panels(groups, grid, opts, ctx);
   else if (opts.kind === "columns") columns(groups, grid, opts, ctx);
   else if (opts.kind === "zones") zones(groups, grid, opts, ctx);

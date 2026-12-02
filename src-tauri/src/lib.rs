@@ -1,6 +1,8 @@
 mod explorer;
 mod wallpaper;
 mod desktop_layer;
+mod island;
+mod store_package;
 mod updates;
 pub mod store;
 
@@ -51,6 +53,9 @@ fn save_workspace(state: tauri::State<AppState>, workspace: Value) -> Result<(),
 }
 
 fn data_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    if let Some(d) = store_package::data_dir() {
+        return Ok(d);
+    }
     app.path().app_data_dir().map_err(|e| e.to_string())
 }
 
@@ -124,7 +129,14 @@ mod startup_switch {
 /// "Start with Windows" (per-user Run entry via the official autostart plugin; launched with --autostart).
 /// Off if either the Run entry is missing or Windows' Startup-apps switch is off.
 #[tauri::command]
-fn autostart_get(app: tauri::AppHandle) -> Result<bool, String> {
+async fn autostart_get(app: tauri::AppHandle) -> Result<bool, String> {
+    if store_package::active() {
+        return tauri::async_runtime::spawn_blocking(store_package::startup_get).await.map_err(|e| e.to_string())?;
+    }
+    run_entry_on(&app)
+}
+
+fn run_entry_on(app: &tauri::AppHandle) -> Result<bool, String> {
     use tauri_plugin_autostart::ManagerExt;
     let on = app.autolaunch().is_enabled().map_err(|e| e.to_string())?;
     #[cfg(windows)]
@@ -133,7 +145,10 @@ fn autostart_get(app: tauri::AppHandle) -> Result<bool, String> {
 }
 
 #[tauri::command]
-fn autostart_set(app: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
+async fn autostart_set(app: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
+    if store_package::active() {
+        return tauri::async_runtime::spawn_blocking(move || store_package::startup_set(enabled)).await.map_err(|e| e.to_string())?;
+    }
     use tauri_plugin_autostart::ManagerExt;
     let l = app.autolaunch();
     if enabled { l.enable() } else { l.disable() }.map_err(|e| e.to_string())?;
@@ -141,7 +156,7 @@ fn autostart_set(app: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
     if enabled {
         startup_switch::allow();
     }
-    autostart_get(app)
+    run_entry_on(&app)
 }
 
 /// Tray icon: the app keeps running there so the desktop widgets stay alive when the window is closed.
@@ -193,17 +208,21 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            let dir = app.path().app_data_dir()?;
+            let dir = data_dir(app.handle())?;
             std::fs::create_dir_all(&dir).ok();
+            if store_package::active() {
+                store_package::import_from(&app.path().app_data_dir()?, &dir);
+            }
             // Started by Windows at sign-in: stay in the tray, only the desktop widgets come up.
-            if std::env::args().any(|a| a == "--autostart") {
+            if std::env::args().any(|a| a == "--autostart") || store_package::started_at_sign_in() {
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.hide();
                 }
             }
             // First run: turn "Start with Windows" on (requested by the user); afterwards the in-app toggle decides.
+            // The Store version starts with it off and the app's notice offers to turn it on.
             let flag = dir.join("autostart-initialized");
-            {
+            if !store_package::active() {
                 use tauri_plugin_autostart::ManagerExt;
                 if !flag.exists() {
                     let _ = app.autolaunch().enable();
@@ -222,6 +241,7 @@ pub fn run() {
             build_tray(app)?;
             app.manage(AppState { store: Mutex::new(store::Store::new(dir)) });
             app.manage(desktop_layer::LayerState::default());
+            app.manage(island::IslandState::default());
             desktop_layer::start_watcher(app.handle().clone());
             // Build the edit overlay in the background so Ctrl+Alt+E opens instantly.
             {
@@ -268,8 +288,15 @@ pub fn run() {
             desktop_layer::edit_open,
             desktop_layer::edit_close,
             desktop_layer::desktop_tree,
+            island::fullscreen_app,
+            island::island_set,
+            island::island_info,
+            island::island_size,
+            island::media_now,
+            island::media_press,
             autostart_get,
             autostart_set,
+            updates::update_supported,
             updates::update_download,
             updates::update_install
         ])

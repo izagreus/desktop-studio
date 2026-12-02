@@ -17,8 +17,17 @@ pub struct UpdateStatus {
     ready: Option<String>,
 }
 
+/// The Microsoft Store updates its own packages.
+#[tauri::command]
+pub fn update_supported() -> bool {
+    !crate::store_package::active()
+}
+
 #[tauri::command]
 pub async fn update_download(app: tauri::AppHandle, state: tauri::State<'_, Ready>) -> Result<UpdateStatus, String> {
+    if !update_supported() {
+        return Err("the Microsoft Store updates this version".into());
+    }
     let current = app.package_info().version.to_string();
     let Some(update) = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())? else {
         return Ok(UpdateStatus { current, ready: None });

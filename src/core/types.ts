@@ -69,6 +69,8 @@ export interface Workspace {
   groups: Group[];
   /** Panel look (see style.ts); missing fields fall back to defaults. */
   style?: Partial<import("./style").PanelStyle>;
+  /** Clock, calendar, weather (see widgets.ts). */
+  widgets?: import("./widgets").Widget[];
   /** itemId -> groupId */
   assignments: Record<string, string>;
 }
@@ -107,6 +109,8 @@ export interface LayoutResult {
   frames: GroupFrame[];
   overflow: string[];
   warnings: string[];
+  /** Widgets and the cells they reserve (panels layout). */
+  widgets?: import("./widgets").WidgetFrame[];
 }
 
 export interface Snapshot {

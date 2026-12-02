@@ -25,27 +25,37 @@ export interface GlassScene {
   panels: GlassPanel[];
 }
 
+/** Pixel box around a block of icon cells (monitor-local). */
+export function cellsRect(state: DesktopState, grid: MonitorGrid, cells: Rect): Rect {
+  const m = grid.monitor, s = m.dpi / 96, pad = Math.round(7 * s);
+  const iconPx = Math.round((state.view.iconSize || 32) * s);
+  const p = cellToPoint(grid, { col: cells.x, row: cells.y });
+  const x = p.x + state.view.origin.x - m.bounds.x + iconPx / 2 - grid.spacing.x / 2;
+  const y = p.y + state.view.origin.y - m.bounds.y - Math.round(4 * s);
+  const left = Math.max(Math.round(4 * s), Math.round(x - pad));
+  // Keep the whole panel on screen: first-row panels would otherwise start a few px above the top edge.
+  const top = Math.max(Math.round(3 * s), Math.round(y - pad));
+  const bottom = Math.round(y - pad + cells.h * grid.spacing.y - 6 * s + pad * 2);
+  return { x: left, y: top, w: Math.round(x + cells.w * grid.spacing.x + pad) - left, h: bottom - top };
+}
+
+/** A widget stays inside its cells, with a gap all round, because widgets may sit right next to each other. */
+export function widgetRect(state: DesktopState, grid: MonitorGrid, cells: Rect): Rect {
+  const s = grid.monitor.dpi / 96, inset = Math.round(12 * s), r = cellsRect(state, grid, cells);
+  return { x: r.x + inset, y: r.y + Math.round(9 * s), w: r.w - inset * 2, h: r.h - Math.round(18 * s) };
+}
+
 export function glassScene(state: DesktopState, grid: MonitorGrid, layout: LayoutResult): GlassScene {
   const m = grid.monitor;
   const s = m.dpi / 96;
-  const pad = Math.round(7 * s);
   const tagH = Math.round(30 * s);
   const tagGap = Math.round(8 * s);
   const occupied = new Set(Object.values(layout.placements).map((c) => `${c.col},${c.row}`));
   // Explorer's item position is the top-left of the ICON IMAGE (measured on a real 150 % desktop), and the
   // label is centred under it, up to one cell wide. So each item's visual box is centred on the icon:
   // [x + icon/2 - spacing/2, x + icon/2 + spacing/2]. Vertically it starts a hair above the icon.
-  const iconPx = Math.round((state.view.iconSize || 32) * s);
-  const sx = grid.spacing.x, sy = grid.spacing.y;
   const panels = layout.frames.map((f) => {
-    const p = cellToPoint(grid, { col: f.cells.x, row: f.cells.y });
-    const x = p.x + state.view.origin.x - m.bounds.x + iconPx / 2 - sx / 2;
-    const y = p.y + state.view.origin.y - m.bounds.y - Math.round(4 * s);
-    const left = Math.max(Math.round(4 * s), Math.round(x - pad));
-    // Keep the whole panel on screen: first-row panels would otherwise start a few px above the top edge.
-    const top = Math.max(Math.round(3 * s), Math.round(y - pad));
-    const bottom = Math.round(y - pad + f.cells.h * sy - 6 * s + pad * 2);
-    const rect = { x: left, y: top, w: Math.round(x + f.cells.w * sx + pad) - left, h: bottom - top };
+    const rect = cellsRect(state, grid, f.cells);
     let rowAboveFree = f.cells.y > 0;
     for (let c = f.cells.x; c < f.cells.x + f.cells.w && rowAboveFree; c++) if (occupied.has(`${c},${f.cells.y - 1}`)) rowAboveFree = false;
     const textW = Math.round((f.name.length * 8.6 + 34) * s); // approximate; renderer measures real text

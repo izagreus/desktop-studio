@@ -2,12 +2,13 @@ import { useState } from "react";
 import { UNSORTED } from "../core/layout";
 import type { DesktopItem, Group } from "../core/types";
 import { SWATCHES, type Studio } from "./useStudio";
+import { WidgetsPanel } from "./WidgetsPanel";
 
 /**
  * Groups list: one quiet row per group (colour, name, count). Click a row to see its icons; drag icons between
  * groups, drag a row to reorder. Double-click a name to rename. Everything applies to the desktop on its own.
  */
-export function GroupsPanel({ s }: { s: Studio }) {
+export function GroupsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [palette, setPalette] = useState<string | null>(null);
@@ -99,6 +100,7 @@ export function GroupsPanel({ s }: { s: Studio }) {
         {unsorted.length > 0 && row(UNSORTED, unsorted, true)}
       </ul>
       <p className="groups-tip">Click a group to see its icons and drag them between groups.</p>
+      <WidgetsPanel s={s} onStyle={onStyle} />
     </aside>
   );
 }

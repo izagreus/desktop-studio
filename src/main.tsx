@@ -2,11 +2,12 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { App } from "./ui/App";
 import { EditView, LayerView } from "./ui/DesktopViews";
+import { IslandView } from "./ui/IslandView";
 import "./ui/styles.css";
 
-// One bundle, three windows: the studio, the desktop widget layer (?view=layer), the edit overlay (?view=edit).
+// One bundle, four windows: the studio, the desktop widget layer (?view=layer), the edit overlay (?view=edit), the island (?view=island).
 const view = new URLSearchParams(location.search).get("view");
-const Root = view === "layer" ? LayerView : view === "edit" ? EditView : App;
+const Root = view === "layer" ? LayerView : view === "edit" ? EditView : view === "island" ? IslandView : App;
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

@@ -1,5 +1,5 @@
-import { useState } from "react";
 import { CORNER_PRESETS, overriddenKeys, type PanelFill, type PanelStyle } from "../core/style";
+import { widgetKey } from "../platform/desktopLayer";
 import type { Studio } from "./useStudio";
 
 function Slider(p: { label: string; value: number; min: number; max: number; step: number; custom?: boolean; fmt?: (v: number) => string; onChange: (v: number) => void; onReset?: () => void }) {
@@ -18,10 +18,10 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
  * Style tab. Scope "All groups" edits the shared look; picking a group edits only that group, and every field
  * it doesn't change keeps following "All groups" (changed fields are marked and can be reset one by one).
  */
-export function StylePanel({ s }: { s: Studio }) {
-  const [scope, setScope] = useState<string>("all");
+export function StylePanel({ s, scope, setScope }: { s: Studio; scope: string; setScope: (id: string) => void }) {
   const groups = [...(s.workspace?.groups ?? [])].sort((a, b) => a.order - b.order);
-  const group = groups.find((g) => g.id === scope);
+  const parts = [...groups, ...s.widgets.filter((w) => !w.plain).map((w) => ({ id: widgetKey(w.id), name: w.kind[0].toUpperCase() + w.kind.slice(1), color: w.color, style: w.style }))];
+  const group = parts.find((g) => g.id === scope);
   const st: PanelStyle = group ? s.styleFor(group.id) : s.style;
   const custom = new Set(overriddenKeys(group?.style));
   const set = (patch: Partial<PanelStyle>) => (group ? s.setGroupStyle(group.id, patch) : s.setStyle(patch));
@@ -33,7 +33,7 @@ export function StylePanel({ s }: { s: Studio }) {
       <div className="field">Editing
         <div className="scope">
           <button className={`scope-chip ${scope === "all" ? "on" : ""}`} onClick={() => setScope("all")}>All groups</button>
-          {groups.map((g) => (
+          {parts.map((g) => (
             <button key={g.id} className={`scope-chip ${scope === g.id ? "on" : ""}`} onClick={() => setScope(g.id)}
               style={{ ["--c" as string]: g.color }} title={g.style && Object.keys(g.style).length ? "Has its own style" : "Follows All groups"}>
               <i className="scope-dot" />{g.name}{g.style && Object.keys(g.style).length ? <b className="scope-mark">•</b> : null}
@@ -61,7 +61,7 @@ export function StylePanel({ s }: { s: Studio }) {
       <div className="field">Color
         {group ? (
           <div className="row">
-            <input type="color" value={group.color} onChange={(e) => s.recolorGroup(group.id, e.target.value)} aria-label={`${group.name} color`} />
+            <input type="color" value={group.color} onChange={(e) => group.id.startsWith("w:") ? s.setWidget(group.id.slice(2), { color: e.target.value }) : s.recolorGroup(group.id, e.target.value)} aria-label={`${group.name} color`} />
             <span className="hint">Any color for “{group.name}”.</span>
           </div>
         ) : (

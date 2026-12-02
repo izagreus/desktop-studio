@@ -6,8 +6,9 @@ export type UpdateState = { phase: "idle" | "checking" | "latest" | "ready" | "i
 /** Looks for a new version shortly after start and every 6 hours. Offline is normal, so background checks stay silent. */
 export function useUpdate() {
   const [u, setU] = useState<UpdateState>({ phase: "idle" });
+  const [available, setAvailable] = useState(false);
+  useEffect(() => { void updateApi.supported().then(setAvailable).catch(() => {}); }, []);
   const check = useCallback(async (asked: boolean) => {
-    if (!updateApi.available()) return;
     if (asked) setU((p) => (p.phase === "ready" ? p : { phase: "checking" }));
     try {
       const r = await updateApi.download();
@@ -17,15 +18,16 @@ export function useUpdate() {
     }
   }, []);
   useEffect(() => {
+    if (!available) return;
     const first = setTimeout(() => void check(false), 20000);
     const t = setInterval(() => void check(false), 6 * 3600 * 1000);
     return () => { clearTimeout(first); clearInterval(t); };
-  }, [check]);
+  }, [available, check]);
   const install = async () => {
     const version = u.version;
     setU({ phase: "installing", version });
     try { await updateApi.install(); } catch (e) { setU({ phase: "failed", note: String(e) }); }
   };
-  return { ...u, available: updateApi.available(), check: () => void check(true), install: () => void install() };
+  return { ...u, available, check: () => void check(true), install: () => void install() };
 }
 export type Updates = ReturnType<typeof useUpdate>;

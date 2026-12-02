@@ -10,7 +10,7 @@ export interface Persisted {
   baseline: Snapshot | null;
   opts?: Partial<LayoutOptions> | null;
   /** Permission to arrange and the pause switch, kept in the file for the same reason as opts. */
-  prefs?: { consent: boolean; paused: boolean } | null;
+  prefs?: { consent: boolean; paused: boolean; island?: "off" | "notch" | "island"; islandLook?: { color: string; text: string; opacity: number } } | null;
   /** Set by the Rust store when workspace.json was damaged: restored from the backup copy, or started over. */
   recovered?: "backup" | "reset";
 }
@@ -52,7 +52,8 @@ export const autostartApi = {
 
 /** Updates from GitHub releases (Tauri only). Downloaded in the background, installed only when the user asks. */
 export const updateApi = {
-  available: () => isTauri(),
+  /** False in the browser and in the Microsoft Store version (the Store updates that one). */
+  supported: async () => isTauri() && (await invoke<boolean>("update_supported")),
   download: () => invoke<{ current: string; ready: string | null }>("update_download"),
   install: () => invoke<void>("update_install"),
 };

@@ -1,7 +1,8 @@
 // Windows that live on the desktop itself: the widget layer (behind the icons) and the edit overlay.
 import { useEffect, useRef, useState } from "react";
 import { panelColor, panelCss } from "../core/style";
-import { desktopLayer, type LayerScene } from "../platform/desktopLayer";
+import { desktopLayer, widgetKey, type LayerScene } from "../platform/desktopLayer";
+import { WidgetFace } from "./WidgetFace";
 
 function useScene() {
   const [scene, setScene] = useState<LayerScene | null>(null);
@@ -75,7 +76,19 @@ function useLiveDrags(scene: LayerScene | null) {
   return live;
 }
 
+/** Clocks with seconds rest while a game or video fills the screen. */
+function useFullscreen(active: boolean) {
+  const full = useRef(false);
+  useEffect(() => {
+    if (!active) { full.current = false; return; }
+    const t = setInterval(() => void desktopLayer.fullscreen().then((v) => (full.current = v)).catch(() => {}), 5000);
+    return () => clearInterval(t);
+  }, [active]);
+  return full;
+}
+
 function Panels({ scene, k, edit, live = {} }: { scene: LayerScene; k: number; edit?: boolean; live?: Live }) {
+  const full = useFullscreen(!!scene.widgets?.some((w) => w.widget.seconds));
   const st = scene.style;
   // Offset/size change of a group that is being dragged on the desktop (cells -> CSS px).
   const shift = (id: string) => {
@@ -93,6 +106,16 @@ function Panels({ scene, k, edit, live = {} }: { scene: LayerScene; k: number; e
           <div key={p.groupId} className="dl-panel" data-group={p.groupId}
             style={{ left: p.rect.x * k, top: p.rect.y * k, width: w, height: h, transform: `translate(${m.dx}px, ${m.dy}px)`,
               ...(edit ? {} : panelCss(p.style ?? st, p.color, look, { w, h }, { noBackdrop: scene.transparent })) }} />
+        );
+      })}
+      {scene.widgets?.map(({ widget, rect, style, weather }) => {
+        const m = shift(widgetKey(widget.id));
+        const w = rect.w * k + m.dw, h = rect.h * k + m.dh;
+        return (
+          <div key={widget.id} className="dl-widget" style={{ left: rect.x * k, top: rect.y * k, width: w, height: h, transform: `translate(${m.dx}px, ${m.dy}px)`,
+            ...(widget.plain ? {} : panelCss(style, widget.color, look, { w, h }, { noBackdrop: scene.transparent })) }}>
+            <WidgetFace w={widget} weather={weather} paused={() => full.current} />
+          </div>
         );
       })}
       {st.labels && !edit && scene.panels.filter((p) => p.label).map((p) => (
@@ -195,27 +218,40 @@ export function EditView() {
     if (!f) return null;
     if (d.mode === "move") {
       const x = Math.min(Math.max(lo, f.x + Math.round(d.dx / sx)), hi - f.w);
-      const y = Math.min(Math.max(1, f.y + Math.round(d.dy / sy)), rows - f.h);
+      const y = Math.min(Math.max(f.sizes ? 0 : 1, f.y + Math.round(d.dy / sy)), rows - f.h);
       return { x, y, w: f.w, h: f.h };
+    }
+    if (f.sizes) { // a widget: the size closest to where the edge was dragged
+      const want = f.w + d.dx / sx;
+      const best = Object.values(f.sizes).reduce((a, b) => (Math.abs(b.w - want) < Math.abs(a.w - want) ? b : a));
+      return { x: f.x, y: f.y, ...best };
     }
     const n = scene.members?.[d.id]?.length ?? f.w * f.h;
     const w = Math.max(1, Math.min(n, hi - f.x, f.w + Math.round(d.dx / sx)));
     return { x: f.x, y: f.y, w, h: Math.ceil(n / w) };
   };
   /** Would this spot overlap another group (name row included, plus the side gap)? */
-  const clashes = (id: string, t: Cells) =>
-    scene.frames.some((o) => o.groupId !== id && t.x < o.x + o.w + gap && o.x < t.x + t.w + gap && t.y - 1 < o.y + o.h && o.y - 1 < t.y + t.h);
+  const clashes = (id: string, t: Cells) => {
+    const mine = frames.get(id)?.sizes;
+    if (t.x < lo || t.x + t.w > hi || t.y + t.h > rows) return true;
+    return scene.frames.some((o) => {
+      const side = mine && o.sizes ? 0 : gap; // widgets may touch each other
+      return o.groupId !== id && t.x < o.x + o.w + side && o.x < t.x + t.w + side
+        && t.y - (mine ? 0 : 1) < o.y + o.h && o.y - (o.sizes ? 0 : 1) < t.y + t.h; // groups have a name row above them
+    });
+  };
 
   const point = (col: number, row: number) => ({ x: g!.ox + (g!.colStart + col) * sp.x, y: g!.oy + (g!.rowStart + row) * sp.y });
   /** Move the group's real icons to the target cells; one request at a time, newest wins. */
   const moveIcons = (id: string, t: Cells) => {
-    const ids = scene.members?.[id];
-    if (!ids || !g) return;
+    const ids = scene.members?.[id] ?? [];
+    if (!g) return;
     const key = `${id}:${t.x},${t.y},${t.w}`;
     if (key === queue.current.lastKey) return;
     queue.current.lastKey = key;
     const moves = ids.map((iid, i) => ({ id: iid, to: point(t.x + (i % t.w), t.y + Math.floor(i / t.w)) }));
     void desktopLayer.sendDrag({ groupId: id, ...t }); // the glass panel behind the icons moves in the same step
+    if (!ids.length) return;
     const job = () => desktopLayer.moveIcons(moves).catch(() => 0);
     const pump = (j: () => Promise<unknown>) => {
       const q = queue.current;
@@ -249,6 +285,13 @@ export function EditView() {
     const f = frames.get(d.id);
     const t = targetOf(d);
     if (!f || !t) return;
+    if (f.sizes) {
+      const size = (Object.keys(f.sizes) as (keyof typeof f.sizes)[]).find((s) => f.sizes![s].w === t.w && f.sizes![s].h === t.h);
+      if ((t.x === f.x && t.y === f.y && t.w === f.w && t.h === f.h) || clashes(d.id, t)) { void desktopLayer.sendDrag({ groupId: d.id, reset: true }); return; }
+      setHold((h) => ({ ...h, [d.id]: { cells: t, until: Date.now() + 5000 } }));
+      void desktopLayer.sendEdit(d.mode === "move" ? { groupId: d.id, pin: { col: t.x, row: t.y } } : { groupId: d.id, size });
+      return;
+    }
     const unchanged = t.x === f.x && t.y === f.y && t.w === f.w;
     if (unchanged || clashes(d.id, t)) { // put the icons (and the glass panel) back where they were
       moveIcons(d.id, f);
@@ -263,10 +306,10 @@ export function EditView() {
     <div className={`edit-root ${drag ? "dragging" : ""}`} onPointerMove={move} onPointerUp={finish} onPointerCancel={() => setDrag(null)}>
       <div className="edit-banner">
         <span className="edit-dot" /> <b>Editing desktop</b>
-        <span className="edit-hint">Drag a group to move it · drag its right edge to resize</span>
+        <span className="edit-hint">Drag a group or widget to move it · drag its right edge to resize</span>
         <button className="edit-done" onClick={() => void desktopLayer.closeEdit()}>Done <kbd>Esc</kbd></button>
       </div>
-      {scene.panels.map((p) => {
+      {[...scene.panels, ...(scene.widgets ?? []).map((w) => ({ groupId: widgetKey(w.widget.id), name: "", color: w.widget.color, rect: w.rect, label: null, labelAbove: false, style: w.style }))].map((p) => {
         const f = frames.get(p.groupId);
         if (!f) return null;
         const c = panelColor(p.style ?? scene.style, p.color);
@@ -292,11 +335,11 @@ export function EditView() {
               style={{ left, top, width: bw, height: bh, transform: `translate(${offX}px, ${offY}px)` }}>
               <div className="edit-size" onPointerDown={start(p.groupId, "size")} title="Drag to resize" />
             </div>
-            <div className="edit-tag" onPointerDown={start(p.groupId, "move")}
+            {!f.sizes && <div className="edit-tag" onPointerDown={start(p.groupId, "move")}
               style={{ left: (p.label ?? p.rect).x * k, top: tagTop, height: tagH, fontSize: tagH * 0.5,
                 transform: `translate(${offX}px, ${offY}px)` }}>
               {p.name}
-            </div>
+            </div>}
           </div>
         );
       })}

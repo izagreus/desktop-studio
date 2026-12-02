@@ -2,6 +2,7 @@
 import type { GlassPanel } from "../core/glass";
 import type { PanelStyle } from "../core/style";
 import type { Rect } from "../core/types";
+import type { Weather, Widget, WidgetSize } from "../core/widgets";
 
 export interface LayerScene {
   /** Monitor bounds in virtual-screen physical px. */
@@ -9,7 +10,9 @@ export interface LayerScene {
   style: PanelStyle;
   panels: GlassPanel[];
   /** Icon-cell rect of each panel (monitor-local cells) and the grid size, for the edit overlay. */
-  frames: { groupId: string; name: string; x: number; y: number; w: number; h: number }[];
+  /** Widgets are in here too, with groupId "w:<id>" and the sizes they can take. */
+  frames: { groupId: string; name: string; x: number; y: number; w: number; h: number; sizes?: Record<WidgetSize, { w: number; h: number }> }[];
+  widgets?: { widget: Widget; rect: Rect; style: PanelStyle; weather?: Weather }[];
   spacing: { x: number; y: number };
   /** DPI scale of the monitor (1 = 100 %). */
   scale?: number;
@@ -27,7 +30,9 @@ export interface LayerScene {
 
 export type LayerDrag = { groupId: string; x: number; y: number; w: number; h: number } | { groupId: string; reset: true };
 
-export type EditChange = { groupId: string; pin?: { col: number; row: number }; width?: number };
+export type EditChange = { groupId: string; pin?: { col: number; row: number }; width?: number; size?: WidgetSize };
+
+export const widgetKey = (id: string) => `w:${id}`;
 
 const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 async function core() { return import("@tauri-apps/api/core"); }
@@ -53,6 +58,8 @@ export const desktopLayer = {
   /** Edit overlay -> main window. */
   sendEdit: async (c: EditChange) => (await ev()).emitTo("main", "edit-change", c),
   onEdit: async (cb: (c: EditChange) => void) => (await ev()).listen<EditChange>("edit-change", (e) => cb(e.payload)),
+  /** A game, video or presentation fills the screen. */
+  fullscreen: async () => (await core()).invoke<boolean>("fullscreen_app"),
   onEditToggle: async (cb: () => void) => (await ev()).listen("edit-toggle", () => cb()),
   onEditState: async (cb: (open: boolean) => void) => (await ev()).listen<boolean>("edit-state", (e) => cb(e.payload)),
   /** Watcher re-embedded the layer after an Explorer restart / gave up after repeated failures. */

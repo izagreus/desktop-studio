@@ -17,7 +17,7 @@ const h = vi.hoisted(() => {
     getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, String(v)),
     removeItem: (k: string) => void m.delete(k), clear: () => m.clear(),
   } });
-  return { adapter: null as any, store: null as any, load: null as any, saved: [] as any[], layer: false, scenes: [] as any[] };
+  return { adapter: null as any, store: null as any, load: null as any, saved: [] as any[], layer: false, scenes: [] as any[], edit: null as any, island: [] as any[] };
 });
 vi.mock("../platform/api", () => ({
   platform: {
@@ -31,8 +31,9 @@ vi.mock("../platform/api", () => ({
 }));
 vi.mock("../platform/desktopLayer", () => {
   const off = async () => () => {};
-  return { desktopLayer: { available: () => h.layer, show: async () => {}, hide: async () => {}, update: async (s: any) => { h.scenes.push(s); }, closeEdit: async () => {}, openEdit: async () => {}, onEdit: off, onEditToggle: off, onEditState: off, onRestored: off, onFailed: off } };
+  return { widgetKey: (id: string) => `w:${id}`, desktopLayer: { available: () => h.layer, show: async () => {}, hide: async () => {}, update: async (s: any) => { h.scenes.push(s); }, closeEdit: async () => {}, openEdit: async () => {}, onEdit: async (cb: any) => { h.edit = cb; return () => {}; }, onEditToggle: off, onEditState: off, onRestored: off, onFailed: off } };
 });
+vi.mock("../platform/island", () => ({ ISLAND_LOOK: { color: "#0b0c0f", text: "#ffffff", opacity: 1 }, island: { set: async (i: any) => { h.island.push(i); } } }));
 import { useStudio } from "./useStudio";
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -45,7 +46,7 @@ const addFile = (name: string, x: number, y: number) => raw().items.push({ ...ra
 const oop = () => cur.outOfPlace;
 
 beforeEach(() => {
-  vi.useFakeTimers(); errors = []; h.saved = []; h.scenes = []; h.layer = false;
+  vi.useFakeTimers(); errors = []; h.saved = []; h.scenes = []; h.island = []; h.layer = false;
   localStorage.clear(); localStorage.setItem("desktop-studio.consent", "yes");
   const s = stateFromScan(structuredClone(singleMonitor4k), "explorer");
   h.adapter = new MockDesktopAdapter(s); h.store = new MemorySnapshotStore();
@@ -126,7 +127,7 @@ describe("settings", () => {
   });
   it("permission and pause come back from the settings file", async () => {
     await mount(); await run(4000);
-    expect(h.saved.at(-1).prefs).toEqual({ consent: true, paused: false });
+    expect(h.saved.at(-1).prefs).toMatchObject({ consent: true, paused: false });
     const file = h.saved.at(-1);
     await act(async () => root.unmount());
     localStorage.clear(); h.load = async () => file;
@@ -143,5 +144,59 @@ describe("settings", () => {
     localStorage.clear(); const before = JSON.stringify(raw().items.map((i) => i.position));
     await mount(); await run(20000);
     expect(JSON.stringify(raw().items.map((i) => i.position))).toBe(before);
+  });
+});
+
+describe("widgets", () => {
+  const pos = () => JSON.stringify(raw().items.map((i) => i.position));
+  it("adds, moves, resizes, removes and undoes without moving one icon", async () => {
+    h.layer = true; await mount(); await run(4000);
+    const before = pos();
+    let id = ""; await act(async () => { id = cur.addWidget("clock")!; }); await run(4000);
+    expect(id).toBeTruthy(); expect(h.scenes[h.scenes.length - 1].widgets).toHaveLength(1);
+    const f = cur.layout!.widgets![0];
+    await act(async () => { h.edit({ groupId: "w:" + id, pin: { col: f.cells.x, row: f.cells.y + 3 } }); }); await run(4000);
+    expect(cur.layout!.widgets![0].cells.y).toBe(f.cells.y + 3);
+    await act(async () => { expect(cur.placeWidget(id, { size: "l" })).toBe(true); }); await run(4000);
+    expect(cur.layout!.widgets![0].cells.w).toBe(4);
+    await act(async () => cur.undo()); await run(4000);
+    expect(cur.layout!.widgets![0].cells.w).toBe(3);
+    await act(async () => cur.removeWidget(id)); await run(4000);
+    expect(cur.widgets).toHaveLength(0); expect(pos()).toBe(before); expect(oop()).toBe(0);
+  });
+  it("refuses a spot on a group", async () => {
+    await mount(); await run(4000);
+    let id = ""; await act(async () => { id = cur.addWidget("calendar")!; });
+    const g = cur.layout!.frames[0].cells, was = cur.widgets[0].cell;
+    await act(async () => { expect(cur.placeWidget(id, { cell: { col: g.x, row: g.y } })).toBe(false); });
+    expect(cur.widgets[0].cell).toEqual(was);
+  });
+  it("keeps widgets when groups are re-sorted, and saves them", async () => {
+    await mount(); await run(4000);
+    await act(async () => { cur.addWidget("clock"); }); await act(async () => cur.resetGroups()); await run(4000);
+    expect(cur.widgets).toHaveLength(1); expect(h.saved[h.saved.length - 1].workspace.widgets).toHaveLength(1);
+  });
+  it("a widget keeps its own color and style without touching groups or filling Undo", async () => {
+    h.layer = true; await mount(); await run(4000);
+    let id = ""; await act(async () => { id = cur.addWidget("clock")!; }); await run(1000);
+    const groups = JSON.stringify(cur.workspace!.groups);
+    await act(async () => { cur.setStyle({ perGroupColor: false, opacity: 0.5 }); });
+    for (const color of ["#110000", "#220000", "#330000"]) await act(async () => cur.setWidget(id, { color }));
+    await act(async () => cur.setGroupStyle("w:" + id, { opacity: 0.2 })); await run(1000);
+    const w = h.scenes[h.scenes.length - 1].widgets[0];
+    expect(w.widget.color).toBe("#330000"); expect(w.style).toMatchObject({ opacity: 0.2, perGroupColor: true });
+    expect(JSON.stringify(cur.workspace!.groups)).toBe(groups);
+    await act(async () => cur.resetGroupStyle("w:" + id)); expect(cur.styleFor("w:" + id).opacity).toBe(0.5);
+    await act(async () => cur.undo()); await run(1000); expect(cur.widgets).toHaveLength(0);
+  });
+  it("the island is off until chosen, and the choice is saved and restored", async () => {
+    h.layer = true; await mount(); await run(1000);
+    expect(h.island.every((i: any) => i === null)).toBe(true);
+    await act(async () => cur.setIslandMode("notch")); await run(1000);
+    expect(h.island[h.island.length - 1]).toMatchObject({ mode: "notch" });
+    const saved = h.saved[h.saved.length - 1]; expect(saved.prefs.island).toBe("notch");
+    await act(async () => root.unmount()); h.island = []; h.load = async () => saved;
+    await mount(); await run(1000);
+    expect(h.island[h.island.length - 1]).toMatchObject({ mode: "notch" });
   });
 });

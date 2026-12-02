@@ -1,0 +1,40 @@
+# Microsoft Store submission
+
+## Steps
+1. Register an **Individual** developer account (free): <https://storedeveloper.microsoft.com>. The country can't be changed later.
+2. Partner Center > Apps and games > New product > **MSIX or PWA app**. Reserve the name `Desktop Studio` (or another if it is taken).
+3. Product management > Product identity: copy *Package/Identity/Name*, *Publisher* and *PublisherDisplayName* into `store/identity.json` (and the reserved name into `displayName`).
+4. `npx tauri build`, then `powershell -ExecutionPolicy Bypass -File store\build-msix.ps1`.
+5. Upload `src-tauri\target\msix\DesktopStudio_*_x64.msix`, fill in the texts below, submit.
+
+The package version is the app version with 1 added in front (0.1.5 → 1.1.5.0), because the Store refuses versions starting with 0.
+
+## Texts
+**Category:** Utilities & tools · **Price:** Free · **Privacy policy:** https://izagreus.github.io/desktop-studio/privacy.html · **Website:** https://izagreus.github.io/desktop-studio/
+
+**Short description:** Sorts your Windows desktop icons into glass groups and keeps them tidy.
+
+**Description:**
+Desktop Studio sorts the icons on your Windows desktop into glass groups that you style yourself. Your files stay where they are. Only icon positions change.
+
+- Sorts icons into groups such as games, work and documents. Drag any icon to another group.
+- Keeps it that way: new files join their group and stray icons go back.
+- Edit right on the desktop with Ctrl+Alt+E: drag and resize groups with the mouse.
+- Choose color, transparency, image and corners, per group or for all.
+- Add a clock (five faces), a calendar with the Hijri date, or your city's weather (data by Open-Meteo.com).
+- Optional notch or floating island with time, weather and media buttons. Hidden during full-screen games.
+- Works with Wallpaper Engine.
+- Asks once before moving any icon, saves a restore point before each arrangement and can bring back your original desktop.
+
+"Auto arrange icons" must be off on your desktop. The live panels behind the icons are experimental. If your Windows version does not support them, groups are drawn into the wallpaper.
+
+**Screenshots:** `site/app.png` (2480 × 1560). Add one or two of a real desktop without personal files.
+
+## Why runFullTrust (Submission options)
+Desktop Studio is a Win32 desktop app. It reads and sets the positions of the user's desktop icons through the Windows Shell interfaces IShellWindows and IFolderView2, and shows decorative panels behind the icons. These APIs are not available in an app container. It does not need administrator rights and does not move, rename, delete or change files on the desktop. Icons are moved only after the user allows it once in the app.
+
+The globalMediaControl capability lets the optional island show the playing song and its previous, play and next buttons.
+
+## Notes for the tester
+1. Open the app and pick a layout at the bottom. 2. Press Allow: the icons move into groups. 3. Ctrl+Alt+E edits groups on the desktop, Esc leaves. 4. Settings > Restore my original desktop puts the icons back. Closing the window keeps the app in the tray. Quit from the tray menu. Add widget (left panel) adds a clock, calendar or weather; Settings > Top of the screen turns on the notch or island.
+The live panels use an undocumented desktop window (WorkerW), as live wallpaper apps do. If it is not available, the app uses the documented IDesktopWallpaper API instead.

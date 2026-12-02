@@ -1,11 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "App windows: main studio, desktop widget layer, edit overlay. Core IPC/events only; app commands are registered in lib.rs.",
+  "description": "App windows: main studio, desktop widget layer, edit overlay, notch / island. Core IPC/events only; app commands are registered in lib.rs.",
   "windows": [
     "main",
     "layer-*",
-    "edit"
+    "edit",
+    "island"
   ],
   "permissions": [
     "core:default"

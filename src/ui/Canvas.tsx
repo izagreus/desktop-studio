@@ -3,7 +3,9 @@ import { cellToPoint } from "../core/grid";
 import { panelColor, panelCss } from "../core/style";
 import { UNSORTED } from "../core/layout";
 import type { DesktopItem } from "../core/types";
+import { weatherKey } from "../core/widgets";
 import type { Studio } from "./useStudio";
+import { WidgetFace } from "./WidgetFace";
 
 const KIND_GLYPH: Record<DesktopItem["kind"], string> = {
   system: "◆", shortcut: "↗", internetShortcut: "◎", application: "▣", folder: "▭", file: "≡",
@@ -123,6 +125,33 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
                 onPointerCancel={() => { resizeRef.current = null; }}
               />
             )}
+          </div>
+        );
+      })}
+
+      {s.grid && s.layout?.widgets?.map(({ widget, cells }) => {
+        const p = cellToPoint(s.grid!, { col: cells.x, row: cells.y });
+        const id = "w:" + widget.id, mine = drag?.id === id, off = mine ? snapOff : { x: 0, y: 0 };
+        const box = { w: cells.w * tileW * 0.97, h: cells.h * tileH * 0.97 };
+        return (
+          <div key={id} className={`pv-widget ${mine ? "dragging" : ""}`} title="Drag to move" onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              e.preventDefault();
+              try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+              setDrag({ id, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0 });
+            }}
+            onPointerMove={(e) => { if (mine) setDrag({ ...drag!, dx: e.clientX - drag!.x0, dy: e.clientY - drag!.y0 }); }}
+            onPointerUp={() => {
+              if (!mine) return;
+              const dc = Math.round(drag!.dx / tileW), dr = Math.round(drag!.dy / tileH);
+              setDrag(null);
+              if (dc || dr) s.placeWidget(widget.id, { cell: { col: cells.x + dc, row: cells.y + dr } });
+            }}
+            onPointerCancel={() => setDrag(null)}
+            style={{ ...(widget.plain ? {} : panelCss(s.styleFor(id), widget.color, Math.max(0.2, scale * (s.monitor?.dpi ?? 96) / 96), box)),
+              left: vx(p.x + o.x) + (cells.w * tileW - box.w) / 2 + off.x, top: vy(p.y + o.y) + (cells.h * tileH - box.h) / 2 + off.y, width: box.w, height: box.h }}>
+            <WidgetFace w={widget} weather={widget.place && s.weather[weatherKey(widget.place)]} />
           </div>
         );
       })}

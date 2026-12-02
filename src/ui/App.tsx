@@ -87,6 +87,21 @@ function Settings({ s, up, onClose }: { s: Studio; up: Updates; onClose: () => v
       {s.isLive && <Toggle on={!s.paused} onChange={(v) => s.setPaused(!v)} label="Apply changes automatically" hint="Off = changes wait until you resume" />}
       {s.isLive && <Toggle on={s.widgetsOn} onChange={(v) => void s.setWidgetsOn(v)} label="Live panels behind icons"
         hint={s.weActive ? "Working with Wallpaper Engine (clear glass over your live wallpaper)" : "Off = panels are drawn into the wallpaper"} />}
+      {s.isLive && (
+        <div className="isl-set">
+          <span className="toggle-text"><b>Top of the screen</b><small>Time, weather and music</small></span>
+          <div className="seg small" role="group" aria-label="Top of the screen">
+            {(["off", "notch", "island"] as const).map((m) => <button key={m} className={s.islandMode === m ? "on" : ""} aria-pressed={s.islandMode === m} onClick={() => s.setIslandMode(m)}>{m[0].toUpperCase() + m.slice(1)}</button>)}
+          </div>
+        </div>
+      )}
+      {s.isLive && s.islandMode !== "off" && (
+        <div className="isl-look">
+          <label><input type="color" value={s.islandLook.color} onChange={(e) => s.setIslandLook({ ...s.islandLook, color: e.target.value })} />Color</label>
+          <label><input type="color" value={s.islandLook.text} onChange={(e) => s.setIslandLook({ ...s.islandLook, text: e.target.value })} />Text</label>
+          <label>Opacity<input type="range" min={0.1} max={1} step={0.01} value={s.islandLook.opacity} onChange={(e) => s.setIslandLook({ ...s.islandLook, opacity: +e.target.value })} /></label>
+        </div>
+      )}
       {s.widgetError && <p className="note">{s.widgetError}</p>}
       <div className="sep" />
       {up.available && <button className="menu-btn" disabled={up.phase === "checking" || up.phase === "installing"} onClick={up.check}>Check for updates<small>{UPDATE_TEXT[up.phase]}{up.phase === "latest" && up.version ? ` (${up.version})` : ""}</small></button>}
@@ -130,6 +145,7 @@ export function App() {
   const s = useStudio();
   const up = useUpdate();
   const [drawer, setDrawer] = useState(false);
+  const [scope, setScope] = useState("all"); // what Customize edits: all groups, one group or one widget
   const [settings, setSettings] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [startupHidden, setStartupHidden] = useState(false);
@@ -178,7 +194,7 @@ export function App() {
       )}
 
       <main className="main">
-        <GroupsPanel s={s} />
+        <GroupsPanel s={s} onStyle={(id) => { setScope(id); setDrawer(true); }} />
         <section className="stage">
           <Canvas s={s} selected={selected} onSelect={setSelected} />
           <footer className="bar">
@@ -217,7 +233,7 @@ export function App() {
               <h2>Customize</h2>
               <button className="icon-btn" aria-label="Close" onClick={() => setDrawer(false)}>✕</button>
             </div>
-            <StylePanel s={s} />
+            <StylePanel s={s} scope={scope} setScope={setScope} />
           </aside>
         )}
       </main>
