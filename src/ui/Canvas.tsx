@@ -117,7 +117,7 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
             onPointerCancel={() => setDrag(null)}
             style={{ ...(s.features.groups ? panelCss(s.styleFor(f.groupId), f.color, Math.max(0.2, scale * (s.monitor?.dpi ?? 96) / 96), { w: box.width, h: box.height }) : {}), ...box, ["--c" as string]: panelColor(s.styleFor(f.groupId), f.color),
               ["--tag" as string]: `${Math.round(Math.min(tileH * 0.42, 22))}px` }}>
-            <span className="frame-label">{f.name}</span>
+            {(!panelsMode || s.style.labels) && <span className="frame-label">{f.name}</span>}
             {panelsMode && (
               <span className="resize-handle" title={t("Drag to resize: wider spreads icons into rows, narrower stacks them in a column")}
                 onPointerDown={(e) => {

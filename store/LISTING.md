@@ -10,7 +10,7 @@
 The package version is the app version with 1 added in front (0.1.5 → 1.1.5.0), because the Store refuses versions starting with 0.
 
 ## Texts
-**Category:** Utilities & tools · **Price:** Free · **Privacy policy:** https://izagreus.github.io/desktop-studio/privacy.html · **Website:** https://izagreus.github.io/desktop-studio/
+**Category:** Utilities & tools · **Price:** Free · **Privacy policy:** https://desktop.nezerostudio.com/privacy.html · **Website:** https://desktop.nezerostudio.com/
 
 **Short description:** Sorts your Windows desktop icons into glass groups and keeps them tidy.
 

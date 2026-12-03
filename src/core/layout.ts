@@ -143,11 +143,11 @@ type PBlock = { group: Group; items: DesktopItem[]; w: number; h: number; colMaj
 type Pos = { x: number; y: number };
 
 /** Greedy columns top-to-bottom from `lo`; returns the columns (blocks + x + width). */
-function stackColumns(blocks: PBlock[], lo: number, rows: number, gap: number, vgap: number) {
+function stackColumns(blocks: PBlock[], lo: number, rows: number, gap: number, vgap: number, head = 1) {
   const cols: { x: number; w: number; items: { b: PBlock; y: number }[]; height: number }[] = [];
   let cur = { x: lo, w: 0, items: [] as { b: PBlock; y: number }[], height: 0 };
   for (const b of blocks) {
-    const fh = b.h + 1;
+    const fh = b.h + head;
     if (cur.items.length && cur.height + fh > rows) {
       cols.push(cur);
       cur = { x: cur.x + cur.w + gap, w: 0, items: [], height: 0 };
@@ -161,11 +161,11 @@ function stackColumns(blocks: PBlock[], lo: number, rows: number, gap: number, v
 }
 
 /** Wanted top-left (label row) of every block for an arrangement, ignoring pins; conflicts fall back to a scan. */
-function arrange(kind: NonNullable<LayoutOptions["panelArrange"]>, blocks: PBlock[], lo: number, hi: number, rows: number, gap: number, vgap: number, anchor: "left" | "right") {
+function arrange(kind: NonNullable<LayoutOptions["panelArrange"]>, blocks: PBlock[], lo: number, hi: number, rows: number, gap: number, vgap: number, anchor: "left" | "right", head = 1) {
   const out = new Map<PBlock, Pos>();
   const width = hi - lo;
   if (kind === "stack" || kind === "spread") {
-    const cols = stackColumns(blocks, lo, rows, gap, vgap);
+    const cols = stackColumns(blocks, lo, rows, gap, vgap, head);
     if (kind === "spread" && cols.length > 1) {
       const used = cols.reduce((n, c) => n + c.w, 0);
       const each = Math.max(gap, Math.floor((width - used) / (cols.length - 1)));
@@ -187,7 +187,7 @@ function arrange(kind: NonNullable<LayoutOptions["panelArrange"]>, blocks: PBloc
       const need = line.items.length ? line.w + gap + b.w : b.w;
       if (line.items.length && need > width) { lines.push(line); line = { items: [], w: 0, h: 0 }; }
       line.w = line.items.length ? line.w + gap + b.w : b.w;
-      line.h = Math.max(line.h, b.h + 1);
+      line.h = Math.max(line.h, b.h + head);
       line.items.push(b);
     }
     if (line.items.length) lines.push(line);
@@ -204,27 +204,29 @@ function arrange(kind: NonNullable<LayoutOptions["panelArrange"]>, blocks: PBloc
   const left: PBlock[] = [], right: PBlock[] = [];
   let hl = 0, hr = 0;
   for (const b of blocks) {
-    if (hl <= hr) { left.push(b); hl += b.h + 1 + vgap; } else { right.push(b); hr += b.h + 1 + vgap; }
+    if (hl <= hr) { left.push(b); hl += b.h + head + vgap; } else { right.push(b); hr += b.h + head + vgap; }
   }
-  for (const c of stackColumns(left, lo, rows, gap, vgap)) for (const it of c.items) out.set(it.b, { x: c.x, y: it.y });
-  for (const c of stackColumns(right, lo, rows, gap, vgap)) for (const it of c.items) out.set(it.b, { x: lo + hi - c.x - it.b.w, y: it.y });
+  for (const c of stackColumns(left, lo, rows, gap, vgap, head)) for (const it of c.items) out.set(it.b, { x: c.x, y: it.y });
+  for (const c of stackColumns(right, lo, rows, gap, vgap, head)) for (const it of c.items) out.set(it.b, { x: lo + hi - c.x - it.b.w, y: it.y });
   return out;
 }
 
 /**
- * Fences-style panels: every group is a panel with one empty grid row above it for its name. Groups the user
+ * Fences-style panels: every group is a panel with one empty grid row above it for its name (none when names
+ * are hidden, so a group can then sit at the top edge). Groups the user
  * dragged (`group.pin`) are placed first, exactly where dropped (clamped to the screen); the rest follow the
  * chosen arrangement (stack / spread / board / center / edges). Panels never overlap and keep the spacing
  * preset's gaps; anything the arrangement cannot place falls back to the first free spot.
  */
-function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: LayoutOptions, ctx: Ctx) {
+function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: LayoutOptions, ctx: Ctx, head: number) {
   // Explorer's first/last column sits right at the screen edge, so long labels would touch it. Keep an
   // empty column on both sides (when the screen is wide enough).
   const m = g.cols >= 8 ? Math.max(0, o.edgeMargin ?? 1) : 0;
   const lo = m, hi = g.cols - m; // usable columns [lo, hi)
   const w = Math.max(1, Math.min(o.panelWidth, hi - lo));
   const sp = PANEL_SPACING[o.panelSpacing ?? "comfortable"] ?? PANEL_SPACING.comfortable;
-  const gap = sp.h, vgap = sp.v;
+  // Without names the row that held them becomes a gap below each group, so groups stay apart but the top row is free.
+  const gap = sp.h, vgap = sp.v + 1 - head;
   // Per-group width (user-resized) wins over the default; clamp to the screen and to the item count.
   const blocks: PBlock[] = groups.map(({ group, items }) => {
     const bw = group.width ? Math.max(1, Math.min(group.width, hi - lo, items.length)) : w;
@@ -233,31 +235,32 @@ function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: Lay
   // Footprint = name row + icon rows (+ the spacing rows below, which only matter for clashes).
   const taken: Footprint[] = (ctx.res.widgets ?? []).map((f) => ({ ...f.cells }));
   // A group the user dropped may sit right at the screen edge; the empty side columns are for automatic places only.
-  const fits = (x: number, y: number, b: PBlock, all = false) => x >= (all ? 0 : lo) && y >= 0 && x + b.w <= (all ? g.cols : hi) && y + b.h + 1 <= g.rows;
+  const fits = (x: number, y: number, b: PBlock, all = false) => x >= (all ? 0 : lo) && y >= 0 && x + b.w <= (all ? g.cols : hi) && y + b.h + head <= g.rows;
   const free = (x: number, y: number, b: PBlock, all = false) =>
-    fits(x, y, b, all) && !taken.some((t) => clash(t, { x, y, w: b.w, h: b.h + 1 + vgap }, gap));
+    fits(x, y, b, all) && !taken.some((t) => clash(t, { x, y, w: b.w, h: b.h + head + vgap }, gap));
   const place = (b: PBlock, x: number, y: number) => {
-    taken.push({ x, y, w: b.w, h: b.h + 1 + vgap });
-    placeBlock(ctx, b, x, y + 1);
+    taken.push({ x, y, w: b.w, h: b.h + head + vgap });
+    placeBlock(ctx, b, x, y + head);
   };
   const auto: PBlock[] = [];
   for (const b of blocks) {
-    if (b.h + 1 > g.rows || b.w > hi - lo) { overflow(ctx.res, b); continue; }
+    if (b.h + head > g.rows || b.w > hi - lo) { overflow(ctx.res, b); continue; }
     if (b.group.pin) {
       const x = Math.min(Math.max(0, b.group.pin.col), g.cols - b.w);
-      const y = Math.min(Math.max(0, b.group.pin.row), g.rows - b.h - 1);
+      // A pin is the row above the icons (where the name goes), so the icons stay put when names are switched off.
+      const y = Math.min(Math.max(0, b.group.pin.row + 1 - head), g.rows - b.h - head);
       if (free(x, y, b, true)) { place(b, x, y); continue; }
       ctx.res.warnings.push(`“${b.group.name}” overlaps another group where it was dropped, so it was placed automatically.`);
     }
     auto.push(b);
   }
-  const want = arrange(o.panelArrange ?? "stack", auto, lo, hi, g.rows, gap, vgap, o.anchor);
+  const want = arrange(o.panelArrange ?? "stack", auto, lo, hi, g.rows, gap, vgap, o.anchor, head);
   for (const b of auto) {
     const p = want.get(b);
     if (p && free(p.x, p.y, b)) { place(b, p.x, p.y); continue; }
     let done = false;
     for (let x = lo; x + b.w <= hi && !done; x++) {
-      for (let y = 0; y + b.h + 1 <= g.rows && !done; y++) {
+      for (let y = 0; y + b.h + head <= g.rows && !done; y++) {
         if (free(x, y, b)) { place(b, x, y); done = true; }
       }
     }
@@ -274,7 +277,7 @@ export function computeLayout(items: DesktopItem[], ws: Workspace, grid: Monitor
   const groups = orderedGroups(items, ws, opts);
   const ctx: Ctx = { res, frameOf: new Map() };
   if (opts.kind === "panels") res.widgets = widgetFrames(ws, grid, opts);
-  if (opts.kind === "panels") panels(groups, grid, opts, ctx);
+  if (opts.kind === "panels") panels(groups, grid, opts, ctx, ws.style?.labels === false ? 0 : 1);
   else if (opts.kind === "columns") columns(groups, grid, opts, ctx);
   else if (opts.kind === "zones") zones(groups, grid, opts, ctx);
   else dock(groups, grid, opts, ctx);

@@ -218,6 +218,7 @@ export function EditView() {
   const sx = sp.x * k, sy = sp.y * k;
   const g = scene.grid;
   const frames = new Map(scene.frames.map((f) => [f.groupId, f]));
+  const head = scene.style.labels ? 1 : 0; // the empty row above a group for its name
   const lo = 0, hi = scene.edges?.cols ?? g?.cols ?? 9999, rows = scene.edges?.rows ?? g?.rows ?? 9999, gap = g?.gap ?? 1;
 
   /** Where the dragged group would land, in icon cells. */
@@ -226,7 +227,7 @@ export function EditView() {
     if (!f) return null;
     if (d.mode === "move") {
       const x = Math.min(Math.max(lo, f.x + Math.round(d.dx / sx)), hi - f.w);
-      const y = Math.min(Math.max(f.sizes ? 0 : 1, f.y + Math.round(d.dy / sy)), rows - f.h);
+      const y = Math.min(Math.max(f.sizes ? 0 : head, f.y + Math.round(d.dy / sy)), rows - f.h);
       return { x, y, w: f.w, h: f.h };
     }
     if (f.sizes) { // a widget: the size closest to where the edge was dragged
@@ -245,7 +246,7 @@ export function EditView() {
     return scene.frames.some((o) => {
       const side = mine && o.sizes ? 0 : gap; // widgets may touch each other
       return o.groupId !== id && t.x < o.x + o.w + side && o.x < t.x + t.w + side
-        && t.y - (mine ? 0 : 1) < o.y + o.h && o.y - (o.sizes ? 0 : 1) < t.y + t.h; // groups have a name row above them
+        && t.y - (mine ? 0 : 1) < o.y + o.h && o.y - (o.sizes ? 0 : 1) < t.y + t.h; // a free row between groups: their name, or just a gap
     });
   };
 

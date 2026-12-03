@@ -5,7 +5,7 @@ import { TEXTS } from "./locales";
 // Texts shown through a variable (t(label)) rather than t("..."), so the scan below can't see them.
 const DYNAMIC = ["Left", "Right", "Spread", "Board", "Center", "Edges", "Columns of groups on the left", "Columns of groups on the right",
   "Spread across the whole screen", "Rows along the top, centred", "Gathered in the middle", "Both sides, middle left clear", "Tight", "Normal", "Airy",
-  "Clock", "Calendar", "Weather", "Small", "Medium", "Large", "Wallpaper", "Solid", "Gradient", "Square", "Soft", "Round", "Pill", "Glass", "Clear",
+  "Clock", "Calendar", "Weather", "Small", "Medium", "Large", "Wallpaper", "Solid", "Gradient", "Square", "Soft", "Round", "Glass", "Clear",
   "Frosted", "Dark", "Color", "Digital", "Analog", "Minimal", "Flip", "Words", "Moving", "Photos", "Aurora", "Silk", "Dunes", "Space", "Ocean", "Calm",
   "Unsorted", "System", "Games", "Media & Creative", "Work & Dev", "Internet & Social", "Utilities", "Documents", "Folders", "Applications",
   "Partly cloudy", "Cloudy", "Fog", "Rain", "Snow", "Thunderstorm", "Off", "Notch", "Island"];

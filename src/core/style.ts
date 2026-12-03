@@ -44,7 +44,6 @@ export const CORNER_PRESETS: { label: string; roundness: number }[] = [
   { label: "Square", roundness: 0 },
   { label: "Soft", roundness: 0.08 },
   { label: "Round", roundness: 0.22 },
-  { label: "Pill", roundness: 1 },
 ];
 
 /** Corner radius in px for a box of the given size. */

@@ -447,6 +447,25 @@ describe("panels layout + glass", () => {
     void ws;
   });
 
+  it("lets groups use the top row when group names are hidden", () => {
+    const { layout, s } = setup((w) => {
+      w.style = { labels: false };
+      w.groups.find((g) => g.id === "games")!.pin = { col: 20, row: -1 }; // dragged to the very top
+    });
+    expect(layout.frames.find((f) => f.groupId === "games")!.cells).toMatchObject({ x: 20, y: 0 });
+    expect(layout.frames.filter((f) => f.cells.y === 0).length).toBeGreaterThan(1); // automatic places start at the top too
+    for (const a of layout.frames) for (const b of layout.frames) { // still one empty row between groups above each other
+      if (a === b || a.cells.x >= b.cells.x + b.cells.w || b.cells.x >= a.cells.x + a.cells.w) continue;
+      expect(a.cells.y + a.cells.h < b.cells.y || b.cells.y + b.cells.h < a.cells.y).toBe(true);
+    }
+    expect(cellCollisions(layout.placements)).toEqual([]);
+    expect(Object.keys(layout.placements)).toHaveLength(s.items.length);
+    // Switching names off keeps a dropped group's icons where they were.
+    const { layout: named } = setup((w) => { w.groups.find((g) => g.id === "games")!.pin = { col: 20, row: 4 }; });
+    const { layout: bare } = setup((w) => { w.style = { labels: false }; w.groups.find((g) => g.id === "games")!.pin = { col: 20, row: 4 }; });
+    expect(bare.frames.find((f) => f.groupId === "games")!.cells.y).toBe(named.frames.find((f) => f.groupId === "games")!.cells.y);
+  });
+
   it("clamps a pin dropped off-screen and auto-places a pin that would overlap", () => {
     const { layout } = setup((w) => {
       w.groups.find((g) => g.id === "games")!.pin = { col: 99, row: 99 };

@@ -153,7 +153,6 @@ export const TEXTS: Record<string, [ar: string, zh: string, fr: string, es: stri
   "Photos": ["صور", "照片", "Photos", "Fotos"],
   "Pick a group above to give it any color.": ["اختار مجموعة من فوك حتى تنطيها أي لون.", "在上方选择一个分组即可设置任意颜色。", "Choisissez un groupe ci-dessus pour lui donner n'importe quelle couleur.", "Elige un grupo arriba para darle cualquier color."],
   "Pictures (JPG, PNG, WebP, GIF) and videos (MP4, WebM).": ["صور (JPG, PNG, WebP, GIF) وفيديوهات (MP4, WebM).", "图片（JPG、PNG、WebP、GIF）和视频（MP4、WebM）。", "Images (JPG, PNG, WebP, GIF) et vidéos (MP4, WebM).", "Imágenes (JPG, PNG, WebP, GIF) y vídeos (MP4, WebM)."],
-  "Pill": ["كبسولة", "胶囊", "Pilule", "Píldora"],
   "Play": ["تشغيل", "播放", "Lecture", "Reproducir"],
   "Press Arrange to try again.": ["اضغط «رتّب» حتى تحاول مرة ثانية.", "点击“整理”重试。", "Appuyez sur Ranger pour réessayer.", "Pulsa Ordenar para intentarlo de nuevo."],
   "Preview with sample icons": ["معاينة بأيقونات تجريبية", "使用示例图标预览", "Aperçu avec des icônes d'exemple", "Vista previa con iconos de ejemplo"],
