@@ -5,6 +5,7 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   clearScreen: false,
-  server: { port: 1420, strictPort: true },
+  // Never watch the Rust build output: Windows locks files there during a build and that crashes the dev server.
+  server: { port: 1420, strictPort: true, watch: { ignored: ["**/src-tauri/**"] } },
   test: { globals: true, environment: "node" },
 });

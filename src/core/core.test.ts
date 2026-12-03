@@ -466,6 +466,23 @@ describe("panels layout + glass", () => {
     expect(bare.frames.find((f) => f.groupId === "games")!.cells.y).toBe(named.frames.find((f) => f.groupId === "games")!.cells.y);
   });
 
+  it("makes a group too tall for the screen wider instead of leaving its icons behind", () => {
+    const s = single();
+    const extra = Array.from({ length: 70 }, (_, i) => ({ ...s.items[0], id: "x" + i, name: "X" + i }));
+    s.items.push(...extra);
+    const ws = suggestWorkspace(s.items);
+    for (const it of extra) ws.assignments[it.id] = "games";
+    ws.groups.find((g) => g.id === "games")!.width = 3; // even a width the user chose gives way
+    const grid = monitorGrid(s, s.monitors[0]);
+    const layout = computeLayout(s.items, ws, grid, { ...DEFAULT_LAYOUT, kind: "panels", panelWidth: 3 });
+    expect(layout.overflow).toEqual([]);
+    expect(Object.keys(layout.placements)).toHaveLength(s.items.length);
+    expect(cellCollisions(layout.placements)).toEqual([]);
+    const games = layout.frames.find((f) => f.groupId === "games")!;
+    expect(games.cells.w).toBeGreaterThan(3);
+    expect(games.cells.y + games.cells.h).toBeLessThanOrEqual(grid.rows);
+  });
+
   it("clamps a pin dropped off-screen and auto-places a pin that would overlap", () => {
     const { layout } = setup((w) => {
       w.groups.find((g) => g.id === "games")!.pin = { col: 99, row: 99 };
@@ -689,14 +706,14 @@ describe("panel arrangements and spacing", () => {
 });
 
 describe("corner roundness", () => {
-  it("goes from square to a full half-circle of the shorter side", () => {
+  it("goes from square up to a limit, measured on the shorter side", () => {
     const sq = normalizeStyle({ roundness: 0 });
-    const pill = normalizeStyle({ roundness: 1 });
+    const most = normalizeStyle({ roundness: 1 }); // old saved "pill" values are held at the limit
+    expect(most.roundness).toBe(0.3);
     expect(cornerRadius(sq, 300, 100)).toBe(0);
-    expect(cornerRadius(pill, 300, 100)).toBe(50);
-    expect(cornerRadius(normalizeStyle({ roundness: 0.5 }), 300, 100)).toBe(25);
-    expect(panelCss(pill, "#ff0000", 1, { w: 300, h: 100 }).borderRadius).toBe("50px");
-    expect(normalizeStyle({ roundness: 5 }).roundness).toBe(1);
+    expect(cornerRadius(most, 300, 100)).toBe(15);
+    expect(cornerRadius(normalizeStyle({ roundness: 0.2 }), 300, 100)).toBe(10);
+    expect(panelCss(most, "#ff0000", 1, { w: 300, h: 100 }).borderRadius).toBe("15px");
   });
 });
 

@@ -242,8 +242,16 @@ function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: Lay
     taken.push({ x, y, w: b.w, h: b.h + head + vgap });
     placeBlock(ctx, b, x, y + head);
   };
+  // A group with more icons than fit in one screen height gets wider instead of being left behind.
+  const widen = (b: PBlock) => {
+    if (b.w >= Math.min(b.items.length, hi - lo)) return false;
+    b.w++;
+    b.h = Math.ceil(b.items.length / b.w);
+    return true;
+  };
   const auto: PBlock[] = [];
   for (const b of blocks) {
+    while (b.h + head > g.rows && widen(b));
     if (b.h + head > g.rows || b.w > hi - lo) { overflow(ctx.res, b); continue; }
     if (b.group.pin) {
       const x = Math.min(Math.max(0, b.group.pin.col), g.cols - b.w);
@@ -258,12 +266,15 @@ function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: Lay
   for (const b of auto) {
     const p = want.get(b);
     if (p && free(p.x, p.y, b)) { place(b, p.x, p.y); continue; }
+    // First free spot; if there is none at this width, try the group wider (and shorter) before giving up.
     let done = false;
-    for (let x = lo; x + b.w <= hi && !done; x++) {
-      for (let y = 0; y + b.h + head <= g.rows && !done; y++) {
-        if (free(x, y, b)) { place(b, x, y); done = true; }
+    do {
+      for (let x = lo; x + b.w <= hi && !done; x++) {
+        for (let y = 0; y + b.h + head <= g.rows && !done; y++) {
+          if (free(x, y, b)) { place(b, x, y); done = true; }
+        }
       }
-    }
+    } while (!done && widen(b));
     if (!done) overflow(ctx.res, b);
   }
 }

@@ -46,6 +46,9 @@ export const CORNER_PRESETS: { label: string; roundness: number }[] = [
   { label: "Round", roundness: 0.22 },
 ];
 
+/** Highest Roundness: a bit past the Round preset. More turns tall panels into odd ovals. */
+export const MAX_ROUNDNESS = 0.3;
+
 /** Corner radius in px for a box of the given size. */
 export function cornerRadius(style: PanelStyle, w: number, h: number) {
   return Math.round(style.roundness * Math.min(w, h) / 2);
@@ -74,7 +77,7 @@ export function normalizeStyle(s: Partial<PanelStyle> | undefined): PanelStyle {
     brightness: clamp(m.brightness, 0.3, 1.6),
     contrast: clamp(m.contrast, 0.5, 1.6),
     radius: clamp(m.radius, 0, 32),
-    roundness: clamp(m.roundness, 0, 1),
+    roundness: clamp(m.roundness, 0, MAX_ROUNDNESS),
   };
 }
 

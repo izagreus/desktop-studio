@@ -1,5 +1,5 @@
 import { t } from "../core/i18n";
-import { CORNER_PRESETS, overriddenKeys, type PanelFill, type PanelStyle } from "../core/style";
+import { CORNER_PRESETS, MAX_ROUNDNESS, overriddenKeys, type PanelFill, type PanelStyle } from "../core/style";
 import { widgetKey } from "../platform/desktopLayer";
 import type { Studio } from "./useStudio";
 
@@ -93,7 +93,7 @@ export function StylePanel({ s, scope, setScope }: { s: Studio; scope: string; s
           ))}
         </div>
       </div>
-      <Slider label={t("Roundness")} value={st.roundness} min={0} max={1} step={0.01} fmt={pct} custom={isCustom("roundness")} onReset={() => reset("roundness")} onChange={(v) => set({ roundness: v })} />
+      <Slider label={t("Roundness")} value={st.roundness} min={0} max={MAX_ROUNDNESS} step={0.01} fmt={(v) => pct(v / MAX_ROUNDNESS)} custom={isCustom("roundness")} onReset={() => reset("roundness")} onChange={(v) => set({ roundness: v })} />
       {!group && (
         <label className="check">
           <input type="checkbox" checked={st.labels} onChange={(e) => set({ labels: e.target.checked })} />
