@@ -38,6 +38,8 @@
       "icons/icon.ico"
     ],
     "publisher": "Desktop Studio",
+    "copyright": "Copyright (c) 2026 izagreus. MIT License.",
+    "license": "MIT",
     "category": "Utility",
     "shortDescription": "Organize your desktop icons into glass groups",
     "longDescription": "Desktop Studio groups your Windows desktop icons into tidy, customizable glass panels.",

@@ -60,3 +60,14 @@ node tools/make-latest.mjs "What changed"   # then upload the installer and late
 ```
 
 The website is the static folder `site/`.
+
+## Code signing
+
+The installer on GitHub is not code-signed yet, so Windows SmartScreen warns about it. The plan: free signing by
+[SignPath Foundation](https://signpath.org) for open-source projects (see `site/signing.html`, the code signing policy).
+Signed builds can only come from GitHub Actions: `.github/workflows/release.yml` (run by hand) builds the installer,
+sends it to SignPath when the `SIGNPATH_*` settings exist, signs it for the updater and makes a draft release.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).

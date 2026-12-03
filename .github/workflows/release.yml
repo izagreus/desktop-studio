@@ -1,0 +1,105 @@
+# Builds the Windows installer from this repository, has it signed by SignPath (once the project is accepted there),
+# signs it for the in-app updater, and puts everything in a DRAFT release. Nothing is published until you press Publish.
+# Run it by hand: Actions > Release > Run workflow.
+#
+# Needs these repository settings (Settings > Secrets and variables > Actions):
+#   secret   TAURI_SIGNING_PRIVATE_KEY   the content of the update key file (never commit it)
+#   secret   SIGNPATH_API_TOKEN          from SignPath, after the project is accepted
+#   variable SIGNPATH_ORGANIZATION_ID    from SignPath
+# Without the SignPath ones the installer is built unsigned, as before.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: What changed (shown in the app's update message)
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      SIGNPATH: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx vitest run
+
+      - name: Build the installer (not signed yet)
+        run: npx tauri build --no-sign
+        shell: bash
+
+      - name: Find the installer
+        id: built
+        shell: bash
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "file=src-tauri/target/release/bundle/nsis/Desktop Studio_${version}_x64-setup.exe" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the unsigned installer for SignPath
+        id: unsigned
+        if: env.SIGNPATH == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-installer
+          path: ${{ steps.built.outputs.file }}
+          if-no-files-found: error
+
+      - name: Sign with SignPath
+        if: env.SIGNPATH == 'true'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: desktop-studio
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+
+      - name: Use the signed installer
+        if: env.SIGNPATH == 'true'
+        shell: bash
+        run: cp signed/*.exe "${{ steps.built.outputs.file }}"
+
+      - name: Sign for the in-app updater, write latest.json
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: |
+          rm -f "${{ steps.built.outputs.file }}.sig"
+          npx tauri signer sign "${{ steps.built.outputs.file }}"
+          node tools/make-latest.mjs "${{ github.event.inputs.notes }}"
+
+      - name: Draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=${{ steps.built.outputs.version }}
+          dir=src-tauri/target/release/bundle/nsis
+          sum=$(sha256sum "$dir/Desktop.Studio_${v}_x64-setup.exe" | cut -d' ' -f1)
+          printf '%s\n\nSHA-256 of the installer: `%s`\n' "${{ github.event.inputs.notes }}" "$sum" > notes.md
+          gh release create "v$v" "$dir/Desktop.Studio_${v}_x64-setup.exe" "$dir/latest.json" \
+            --draft --target "$GITHUB_SHA" --title "Desktop Studio $v" --notes-file notes.md
