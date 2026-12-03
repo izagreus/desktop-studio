@@ -3,6 +3,7 @@ import { stateFromScan, type ScanPayload } from "../core/scan";
 import { LocalStorageSnapshotStore, type SnapshotStore } from "../core/snapshots";
 import type { DesktopState, LayoutOptions, Snapshot, Workspace } from "../core/types";
 import { FIXTURES } from "../fixtures";
+import { isLang, type Lang } from "../core/i18n";
 
 /** opts: layout choice. Kept in the file too: WebView localStorage can lose recent writes when the app is closed hard. */
 export interface Persisted {
@@ -10,7 +11,7 @@ export interface Persisted {
   baseline: Snapshot | null;
   opts?: Partial<LayoutOptions> | null;
   /** Permission to arrange and the pause switch, kept in the file for the same reason as opts. */
-  prefs?: { consent: boolean; paused: boolean; island?: "off" | "notch" | "island"; islandLook?: { color: string; text: string; opacity: number; glass?: boolean }; wallpaper?: unknown; profiles?: unknown; features?: unknown; shortcut?: boolean } | null;
+  prefs?: { consent: boolean; paused: boolean; island?: "off" | "notch" | "island"; islandLook?: { color: string; text: string; opacity: number; glass?: boolean }; wallpaper?: unknown; profiles?: unknown; features?: unknown; shortcut?: boolean; lang?: string } | null;
   /** Set by the Rust store when workspace.json was damaged: restored from the backup copy, or started over. */
   recovered?: "backup" | "reset";
 }
@@ -51,6 +52,13 @@ export const autostartApi = {
 };
 
 /** Updates from GitHub releases (Tauri only). Downloaded in the background, installed only when the user asks. */
+/** The language picked in the installer, if any. */
+export const installerLanguage = async (): Promise<Lang | null> => {
+  if (!isTauri()) return null;
+  const l = await invoke<string | null>("installer_language");
+  return isLang(l) ? l : null;
+};
+
 export const updateApi = {
   /** False in the browser and in the Microsoft Store version (the Store updates that one). */
   supported: async () => isTauri() && (await invoke<boolean>("update_supported")),

@@ -1,15 +1,18 @@
 // Windows that live on the desktop itself: the widget layer (behind the icons) and the edit overlay.
 import { useEffect, useRef, useState } from "react";
 import { edgeFit } from "../core/glass";
+import { getLang, setLang, t as tr } from "../core/i18n";
 import { panelColor, panelCss } from "../core/style";
 import { desktopLayer, widgetKey, type LayerScene } from "../platform/desktopLayer";
 import { WallpaperView } from "./WallpaperView";
 import { WidgetFace } from "./WidgetFace";
 
 function useScene() {
-  const [scene, setScene] = useState<LayerScene | null>(null);
+  const [scene, setSceneState] = useState<LayerScene | null>(null);
   useEffect(() => {
     let off: (() => void) | undefined;
+    // The overlay speaks the app's language (set before the render that uses it).
+    const setScene = (s: LayerScene) => { if (s.lang && s.lang !== getLang()) setLang(s.lang, false); setSceneState(s); };
     void desktopLayer.scene().then((s) => s && setScene(s));
     void desktopLayer.onScene(setScene).then((u) => (off = u));
     return () => off?.();
@@ -210,7 +213,7 @@ export function EditView() {
     });
   }, [scene]);
 
-  if (!scene) return <div className="edit-banner">Loading…</div>;
+  if (!scene) return <div className="edit-banner">{tr("Loading…")}</div>;
   const sp = scene.spacing;
   const sx = sp.x * k, sy = sp.y * k;
   const g = scene.grid;
@@ -317,9 +320,9 @@ export function EditView() {
   return (
     <div className={`edit-root ${drag ? "dragging" : ""}`} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel}>
       <div className="edit-banner">
-        <span className="edit-dot" /> <b>Editing desktop</b>
-        <span className="edit-hint">Drag a group or widget to move it · drag its right edge to resize</span>
-        <button className="edit-done" onClick={() => void desktopLayer.closeEdit()}>Done <kbd>Esc</kbd></button>
+        <span className="edit-dot" /> <b>{tr("Editing desktop")}</b>
+        <span className="edit-hint">{tr("Drag a group or widget to move it · drag its right edge to resize")}</span>
+        <button className="edit-done" onClick={() => void desktopLayer.closeEdit()}>{tr("Done")} <kbd>Esc</kbd></button>
       </div>
       {[...scene.panels, ...(scene.widgets ?? []).map((w) => ({ groupId: widgetKey(w.widget.id), name: "", color: w.widget.color, rect: w.rect, label: null, labelAbove: false, style: w.style }))].map((p) => {
         const f = frames.get(p.groupId);
@@ -345,7 +348,7 @@ export function EditView() {
           <div key={p.groupId} style={{ ["--c" as string]: c }}>
             <div className={`edit-panel ${mine ? "active" : ""} ${bad ? "bad" : ""}`} onPointerDown={start(p.groupId, "move")}
               style={{ left, top, width: bw, height: bh, transform: `translate(${offX}px, ${offY}px)` }}>
-              <div className="edit-size" onPointerDown={start(p.groupId, "size")} title="Drag to resize" />
+              <div className="edit-size" onPointerDown={start(p.groupId, "size")} title={tr("Drag to resize")} />
             </div>
             {!f.sizes && <div className="edit-tag" onPointerDown={start(p.groupId, "move")}
               style={{ left: (p.label ?? p.rect).x * k, top: tagTop, height: tagH, fontSize: tagH * 0.5,

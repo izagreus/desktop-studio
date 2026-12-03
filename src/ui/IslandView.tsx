@@ -1,6 +1,7 @@
 // The notch / floating island: time and weather, and the playing song with its buttons while the mouse is on it.
 import { useEffect, useRef, useState } from "react";
 import { degrees, skyOf } from "../core/widgets";
+import { t as tr } from "../core/i18n";
 import { island, type Art, type IslandInfo, type Media } from "../platform/island";
 import { rgba } from "../core/style";
 import { IslandGlass } from "./IslandGlass";
@@ -86,7 +87,7 @@ ${media.artist}` : "";
 
   if (!info) return null;
   const t = clockParts(now, info.hour12);
-  const w = info.weather, ar = info.lang === "ar";
+  const w = info.weather;
   const press = (k: "prev" | "toggle" | "next") => void island.press(k).then(() => setTimeout(ask, 300));
   const time = <b dir="ltr">{t.h}:{t.m}</b>;
   const sky = w && <span className="isl-sky"><SkyIcon sky={skyOf(w.code)} day={w.day} />{degrees(w.temp, info.fahrenheit)}</span>;
@@ -101,13 +102,13 @@ ${media.artist}` : "";
       <div className="isl-text"><strong dir="auto">{media.title}</strong>{media.artist && <small dir="auto">{media.artist}</small>}</div>
       {(cover || mode === "notch") && bars}
       <div className="isl-btns">
-        <button aria-label="Previous" onClick={() => press("prev")}><Icon d="prev" /></button>
-        <button aria-label={media.playing ? "Pause" : "Play"} onClick={() => press("toggle")}><Icon d={media.playing ? "pause" : "play"} /></button>
-        <button aria-label="Next" onClick={() => press("next")}><Icon d="next" /></button>
+        <button aria-label={tr("Previous")} onClick={() => press("prev")}><Icon d="prev" /></button>
+        <button aria-label={media.playing ? tr("Pause") : tr("Play")} onClick={() => press("toggle")}><Icon d={media.playing ? "pause" : "play"} /></button>
+        <button aria-label={tr("Next")} onClick={() => press("next")}><Icon d="next" /></button>
       </div>
     </div>
   );
-  const quiet = !w && !media && <div className="isl-place" dir="auto">{ar ? "ماكو شي مشتغل" : "Nothing playing"}</div>;
+  const quiet = !w && !media && <div className="isl-place" dir="auto">{tr("Nothing playing", undefined, info.lang)}</div>;
   return (
     <div className={`isl ${mode} ${open ? "open" : ""} ${info.look.glass ? "glass" : ""}`} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}
       style={{ ["--isl" as string]: rgba(info.look.color, info.look.opacity), ["--top" as string]: `${-shape.top}px`, color: info.look.text, width: shape.w, height: shape.h, marginTop: shape.top }}>

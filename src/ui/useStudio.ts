@@ -2,7 +2,8 @@
 // the user makes (groups, arrangement, spacing, moving/resizing a group) is applied to the real desktop
 // automatically through the apply engine (fresh read, stale check, restore point, verify, rollback).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { carryRenames, mergeNewItems, suggestWorkspace } from "../core/categorize";
+import { getLang, isLang, setLang, storedLangPref, t, type LangPref } from "../core/i18n";
+import { carryRenames, mergeNewItems, relabelDefaultGroups, suggestWorkspace } from "../core/categorize";
 import { History } from "../core/engine";
 import { glassScene, screenEdges, widgetRect } from "../core/glass";
 import { monitorGrid } from "../core/grid";
@@ -16,7 +17,7 @@ import type { DesktopState, Group, LayoutOptions, Plan, Point, Workspace } from 
 import { clampCell, freeWidgetCell, widgetFits, WIDGET_SIZES, weatherKey, type Widget, type WidgetKind, type WidgetSize } from "../core/widgets";
 import { useWeather } from "../platform/weather";
 import { island, ISLAND_LOOK, type IslandLook, type IslandMode } from "../platform/island";
-import { autostartApi, platform, wallpaperApi, type WallInfo } from "../platform/api";
+import { autostartApi, installerLanguage, platform, wallpaperApi, type WallInfo } from "../platform/api";
 import { desktopLayer, widgetKey, type LayerScene } from "../platform/desktopLayer";
 import { originalWallpaper, renderForMonitor, wallMonitorFor } from "./glassService";
 
@@ -57,6 +58,23 @@ export function useStudio() {
   const [wallpaper, setWallpaper] = useState<Wallpaper | null>(null);
   const [features, setFeatures] = useState<Features>(ALL_ON);
   const [shortcut, setShortcut] = useState(true);
+  const [langPref, setLangPrefState] = useState<LangPref>(storedLangPref);
+  const setLangPref = (p: LangPref) => {
+    setLang(p); setLangPrefState(p);
+    setWorkspace((ws) => (ws ? relabelDefaultGroups(ws, getLang()) : ws));
+  };
+  useEffect(() => { setLang(langPref); /* sets <html lang dir> */ }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // A language picked in the installer wins once, the first time the app sees it (also over the settings file),
+  // so a later choice inside the app is not undone by updates. Read at start so new group names use it.
+  const installerPicked = useRef(false);
+  useEffect(() => {
+    void Promise.resolve().then(() => installerLanguage()).then((l) => {
+      if (!l || localStorage.getItem("desktop-studio.installer-lang") === l) return;
+      localStorage.setItem("desktop-studio.installer-lang", l);
+      installerPicked.current = true;
+      setLangPref(l);
+    }).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [profiles, setProfiles] = useState(NO_PROFILES);
   const loaded = useRef(false);
 
@@ -80,10 +98,11 @@ export function useStudio() {
         setWallpaper(normalizeWallpaper(persisted.prefs.wallpaper));
         setFeatures(normalizeFeatures(persisted.prefs.features));
         setShortcut(persisted.prefs.shortcut !== false);
+        if (!installerPicked.current && (persisted.prefs.lang === "auto" || isLang(persisted.prefs.lang))) setLangPref(persisted.prefs.lang);
         setProfiles(normalizeProfiles(persisted.prefs.profiles));
       }
       if (first && persisted?.recovered) {
-        setError(persisted.recovered === "backup" ? "Your settings file was damaged, so the last good copy was used." : "Your settings file was damaged, so the groups were started over. The damaged file was kept.");
+        setError(persisted.recovered === "backup" ? t("Your settings file was damaged, so the last good copy was used.") : t("Your settings file was damaged, so the groups were started over. The damaged file was kept."));
       }
       loaded.current = true;
       setState(fresh);
@@ -118,8 +137,8 @@ export function useStudio() {
     if (!workspace || !loaded.current) return;
     const { monitorId: _m, ...keep } = opts;
     // Never lose settings silently: if the file can't be written, say so (the change is still on screen).
-    void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused, island: islandMode, islandLook, wallpaper, profiles, features, shortcut } }).catch((e) => setError(`Your changes could not be saved: ${String(e)}`));
-  }, [workspace, opts, consent, paused, islandMode, islandLook, wallpaper, profiles, features, shortcut]);
+    void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused, island: islandMode, islandLook, wallpaper, profiles, features, shortcut, lang: langPref } }).catch((e) => setError(t("Your changes could not be saved: {e}", { e: String(e) })));
+  }, [workspace, opts, consent, paused, islandMode, islandLook, wallpaper, profiles, features, shortcut, langPref]);
 
   // ---------------- derived layout ----------------
   const monitor = state?.monitors.find((m) => m.id === opts.monitorId) ?? state?.monitors[0];
@@ -164,9 +183,9 @@ export function useStudio() {
     const r = retry.current;
     clearTimeout(r.timer);
     const wait = RETRY_MS[r.n];
-    if (wait === undefined) { r.n = 0; setError(`${msg} Press Arrange to try again.`); return; }
+    if (wait === undefined) { r.n = 0; setError(`${msg} ${t("Press Arrange to try again.")}`); return; }
     r.n++;
-    if (r.n > 2) setError(`${msg} Trying again…`); // the first quick retries stay silent
+    if (r.n > 2) setError(`${msg} ${t("Trying again…")}`); // the first quick retries stay silent
     r.timer = setTimeout(() => { dirty.current = true; immediate.current = true; setTick((n) => n + 1); }, wait);
   };
   /** Add an Undo step if the user changed something since the last arrange. */
@@ -260,12 +279,12 @@ export function useStudio() {
       } else if (r.status === "blocked") {
         dirty.current = true; // Auto arrange was switched on meanwhile: waits until it is off (see `blocker`)
       } else {
-        tryLater(r.status === "stale" ? "Your desktop changed while arranging."
-          : r.status === "rolled-back" ? "Some icons could not be placed, so the desktop was put back as it was."
-          : "Some icons could not be placed.");
+        tryLater(r.status === "stale" ? t("Your desktop changed while arranging.")
+          : r.status === "rolled-back" ? t("Some icons could not be placed, so the desktop was put back as it was.")
+          : t("Some icons could not be placed."));
       }
     } catch (e) {
-      tryLater(`Could not arrange the desktop: ${(e as Error).message}.`);
+      tryLater(t("Could not arrange the desktop: {e}.", { e: (e as Error).message }));
     } finally {
       await scan();
       setBusy(false);
@@ -354,25 +373,26 @@ export function useStudio() {
   const [trayTick, setTrayTick] = useState(0); // a click there flips the check mark by itself, so every click sends the list again
   const trayKey = JSON.stringify(profiles.list.map((p) => [p.id, p.name, p.id === profiles.active]));
   useEffect(() => {
-    if (desktopLayer.available()) void desktopLayer.trayProfiles(profiles.list.map((p) => ({ id: p.id, name: p.name, active: p.id === profiles.active }))).catch(() => {});
+    if (desktopLayer.available()) void desktopLayer.trayProfiles(profiles.list.map((p) => ({ id: p.id, name: p.name, active: p.id === profiles.active })),
+      { open: t("Open Desktop Studio"), edit: t("Edit desktop"), quit: t("Quit (removes the widgets)"), profiles: t("Profiles") }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trayKey, trayTick]);
+  }, [trayKey, trayTick, langPref]);
 
   /** Put every icon back where it was before Desktop Studio first arranged the desktop. */
   const restoreOriginal = async () => {
     if (!state) return;
     const all = await platform.snapshots.list();
     const first = [...all].reverse().find((s) => s.kind === "before-apply");
-    if (!first) { setError("There is no earlier arrangement to go back to."); return; }
+    if (!first) { setError(t("There is no earlier arrangement to go back to.")); return; }
     setBusy(true);
     try {
       history.current ??= new History(platform.adapterFor(sourceId), platform.snapshots);
       setPaused(true); // don't immediately re-arrange
       const r = await history.current.apply(planFromSnapshot(state, first, caps), { ignore: ["no-moves"] });
-      if (r.status !== "applied") setError(`Your original desktop could not be restored: ${r.log[r.log.length - 1] ?? r.status}`);
+      if (r.status !== "applied") setError(t("Your original desktop could not be restored: {e}", { e: r.log[r.log.length - 1] ?? r.status }));
       if (wallInfo?.glassActive) await wallpaperApi.restore().catch(() => {});
     } catch (e) {
-      setError(`Your original desktop could not be restored: ${(e as Error).message}`);
+      setError(t("Your original desktop could not be restored: {e}", { e: (e as Error).message }));
     } finally {
       await scan();
       setBusy(false);
@@ -385,7 +405,7 @@ export function useStudio() {
   const recolorGroup = (id: string, color: string) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, color } : g)));
   const addGroup = () => {
     const id = newId("group");
-    updateGroups((gs) => [...gs, { id, name: "New group", color: SWATCHES[gs.length % SWATCHES.length], order: gs.length, itemOrder: [] }]);
+    updateGroups((gs) => [...gs, { id, name: t("New group"), color: SWATCHES[gs.length % SWATCHES.length], order: gs.length, itemOrder: [] }]);
     return id;
   };
   const removeGroup = (id: string) => {
@@ -447,11 +467,11 @@ export function useStudio() {
   };
   const islandKey = JSON.stringify(islandInfo);
   useEffect(() => {
-    const off = island.onError((e) => setError(`The island could not be shown: ${e}`));
+    const off = island.onError((e) => setError(t("The island could not be shown: {e}", { e: String(e) })));
     return () => void off.then((f) => f());
   }, []);
   useEffect(() => {
-    if (desktopLayer.available()) void island.set(islandInfo).catch((e) => setError(`The island could not be shown: ${String(e)}`));
+    if (desktopLayer.available()) void island.set(islandInfo).catch((e) => setError(t("The island could not be shown: {e}", { e: String(e) })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [islandKey]);
   const updateWidgets = (fn: (w: Widget[]) => Widget[]) => {
@@ -462,8 +482,8 @@ export function useStudio() {
     if (!layout || !grid) return null;
     const size = (["m", "s"] as const).find((z) => freeWidgetCell(kind, z, layout, grid, opts));
     const cell = size && freeWidgetCell(kind, size, layout, grid, opts);
-    if (!size || !cell) { setError("There is no free space on the desktop for another widget."); return null; }
-    const lang = typeof navigator !== "undefined" && navigator.language.startsWith("ar") ? "ar" : "en";
+    if (!size || !cell) { setError(t("There is no free space on the desktop for another widget.")); return null; }
+    const lang = getLang();
     const w: Widget = { id: newId("widget"), kind, cell, size, color: SWATCHES[0], lang, ...(kind === "clock" ? { face: "digital" } : kind === "calendar" ? { hijri: lang === "ar" } : {}) };
     setFeatures((f) => (f.widgets ? f : { ...f, widgets: true })); // adding one means they should show
     updateWidgets((ws) => [...ws, w]);
@@ -493,7 +513,7 @@ export function useStudio() {
       for (let dx = 0; dx < s.w; dx++) for (let dy = 0; dy < s.h; dy++) near.push({ col: now.col - dx, row: now.row - dy });
       const others = { ...layout, widgets: layout.widgets!.filter((x) => x.widget.id !== id) };
       const found = near.find((c) => widgetFits(f.widget, c, size, layout, grid, opts)) ?? freeWidgetCell(f.widget.kind, size, others, grid, opts);
-      if (!found) { setError("There is no free space for that size."); return false; }
+      if (!found) { setError(t("There is no free space for that size.")); return false; }
       cell = found;
     }
     updateWidgets((ws) => ws.map((w) => (w.id === id ? { ...w, cell, size } : w)));
@@ -581,7 +601,7 @@ export function useStudio() {
   }, [isLive, state, grid, layout, weather, workspace]);
   /** The complete scene: every panel with its own style, plus the wallpaper. */
   const dressed = (b: Omit<LayerScene, "style">): LayerScene => ({
-    ...b, transparent: weActive && !wallpaper, custom: wallpaper, style,
+    ...b, transparent: weActive && !wallpaper, custom: wallpaper, style, lang: getLang(),
     panels: features.groups ? b.panels.map((p) => ({ ...p, style: styleFor(p.groupId) })) : [],
     widgets: features.widgets ? b.widgets : [],
     // What can be dragged on the desktop. Dragging a group moves its icons, so not while arranging is off.
@@ -637,7 +657,7 @@ export function useStudio() {
   const openEdit = async () => {
     if (!isLive || !grid) return;
     if ((paused || !features.groups) && !(features.widgets && widgets.length)) {
-      setError("There is nothing to edit on the desktop. Turn on “Arrange icons” and “Group panels” in Settings, or add a widget.");
+      setError(t("There is nothing to edit on the desktop. Turn on “Arrange icons” and “Group panels” in Settings, or add a widget."));
       return;
     }
     if (!consent && !paused) { setAskConsent(true); return; }
@@ -721,20 +741,20 @@ export function useStudio() {
   useEffect(() => {
     if (shortcutSet.current === shortcut || !desktopLayer.available()) return;
     shortcutSet.current = shortcut;
-    void desktopLayer.shortcut(shortcut).catch((e) => setError(`Ctrl+Alt+E could not be changed: ${String(e)}`));
+    void desktopLayer.shortcut(shortcut).catch((e) => setError(t("Ctrl+Alt+E could not be changed: {e}", { e: String(e) })));
   }, [shortcut]);
 
   // ---------------- start with Windows ----------------
   const [autostart, setAutostartState] = useState<boolean | null>(null);
   useEffect(() => { if (autostartApi.available()) void autostartApi.get().then(setAutostartState).catch(() => setAutostartState(null)); }, []);
   const setAutostart = async (on: boolean) => {
-    try { setAutostartState(await autostartApi.set(on)); } catch (e) { setError(`Could not change “Start with Windows”: ${String(e)}`); }
+    try { setAutostartState(await autostartApi.set(on)); } catch (e) { setError(t("Could not change “Start with Windows”: {e}", { e: String(e) })); }
   };
 
   // ---------------- one status for the header ----------------
   /** Why nothing can be arranged right now, in words the user can act on. */
   const blocker = isLive && state?.view.autoArrange && outOfPlace > 0
-    ? "Windows is arranging the icons itself. Right-click the desktop, open View and turn off “Auto arrange icons”. Desktop Studio continues by itself."
+    ? t("Windows is arranging the icons itself. Right-click the desktop, open View and turn off “Auto arrange icons”. Desktop Studio continues by itself.")
     : null;
   const status: Status = !state ? (readError ? "error" : "loading")
     : !isLive ? "preview"
@@ -753,7 +773,7 @@ export function useStudio() {
     widgets, weather, addWidget, removeWidget, setWidget, placeWidget,
     profiles, addProfile, renameProfile, removeProfile, switchProfile,
     islandMode, setIslandMode, islandLook, setIslandLook, wallpaper, setWallpaper,
-    features, setFeature: (patch: Partial<Features>) => setFeatures((f) => ({ ...f, ...patch })), shortcut, setShortcut,
+    features, setFeature: (patch: Partial<Features>) => setFeatures((f) => ({ ...f, ...patch })), shortcut, setShortcut, langPref, setLangPref,
     widgetsOn, setWidgetsOn, widgetError, weActive, editing, openEdit, closeEdit, autostart, setAutostart,
   };
 }

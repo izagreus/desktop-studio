@@ -1,5 +1,6 @@
 // Profiles: several complete set-ups of the desktop (groups, widgets, arrangement, look, wallpaper, island) to switch between.
 // The active profile IS the live state, so it has no stored copy; the others wait here with theirs.
+import { t } from "./i18n";
 import type { LayoutOptions, Workspace } from "./types";
 import { normalizeWallpaper, type Wallpaper } from "./wallpapers";
 
@@ -34,18 +35,18 @@ export function normalizeProfiles(v: unknown): Profiles {
     const d = x.data, ws = d?.workspace;
     if (x.id !== active && !(Array.isArray(ws?.groups) && ws?.assignments && typeof ws.assignments === "object")) continue;
     seen.add(x.id);
-    list.push({ id: x.id, name: cleanName(x.name) || "Profile", data: x.id === active || !d ? null : {
+    list.push({ id: x.id, name: cleanName(x.name) || t("Profile"), data: x.id === active || !d ? null : {
       ...d, island: d.island === "notch" || d.island === "island" ? d.island : "off", wallpaper: normalizeWallpaper(d.wallpaper),
     } });
   }
-  if (!seen.has(active)) list.unshift({ id: active, name: "Main", data: null });
+  if (!seen.has(active)) list.unshift({ id: active, name: t("Main"), data: null });
   return { active, list };
 }
 
 /** The live state becomes a second profile that starts as a copy; nothing on the desktop changes. */
 export function addProfile(p: Profiles, id: string, name: string, live: ProfileData): Profiles {
-  const list = p.list.length ? p.list : [{ id: p.active, name: "Main", data: null }];
-  return { active: id, list: [...list.map((x) => (x.id === p.active ? { ...x, data: live } : x)), { id, name: cleanName(name) || `Profile ${list.length + 1}`, data: null }] };
+  const list = p.list.length ? p.list : [{ id: p.active, name: t("Main"), data: null }];
+  return { active: id, list: [...list.map((x) => (x.id === p.active ? { ...x, data: live } : x)), { id, name: cleanName(name) || t("Profile {n}", { n: list.length + 1 }), data: null }] };
 }
 
 /** Puts the live state away and hands out the other one. Null when there is nothing to switch to. */

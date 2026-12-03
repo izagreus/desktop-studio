@@ -1,7 +1,8 @@
 // What a widget looks like. The same component draws the preview in the app and the real one on the desktop: all
 // sizes are relative to the box (container units), so both match.
 import { useEffect, useState } from "react";
-import { degrees, hijriDate, monthGrid, skyOf, SKY_TEXT, timeInWords, type Sky, type Weather, type Widget } from "../core/widgets";
+import { t as tr } from "../core/i18n";
+import { degrees, hijriDate, monthGrid, skyOf, skyText, timeInWords, type Sky, type Weather, type Widget } from "../core/widgets";
 import "./widgets.css";
 
 /** The current time, re-rendered on every full second or minute. `paused` is asked before a per-second update. */
@@ -52,7 +53,7 @@ function Clock({ w, now }: { w: Widget; now: Date }) {
     return <div className="w-words" dir={w.lang === "ar" ? "rtl" : "ltr"}>{w.lang === "en" && now.getMinutes() >= 5 ? <><span>{a}</span><b>{b}</b></> : <><b>{a}</b>{b && <span>{b}</span>}</>}</div>;
   }
   const t = clockParts(now, w.hour12);
-  const half = w.hour12 ? (w.lang === "ar" ? (t.pm ? "م" : "ص") : t.pm ? "PM" : "AM") : null;
+  const half = w.hour12 ? (w.lang === "ar" ? (t.pm ? "م" : "ص") : w.lang === "zh" ? (t.pm ? "下午" : "上午") : t.pm ? "PM" : "AM") : null;
   if (w.face === "flip") {
     return (
       <div className={`w-flip ${w.seconds ? "three" : ""}`} dir="ltr">
@@ -116,8 +117,8 @@ export function SkyIcon({ sky, day = true }: { sky: Sky; day?: boolean }) {
 
 function WeatherFace({ w, data, now }: { w: Widget; data?: Weather; now: Date }) {
   const dir = w.lang === "ar" ? "rtl" : "ltr";
-  if (!w.place) return <div className="w-empty" dir={dir}>{w.lang === "ar" ? "اختار مدينة من التطبيق" : "Choose a city in the app"}</div>;
-  if (!data) return <div className="w-empty" dir={dir}>{w.place.name}<br />{w.lang === "ar" ? "ما وصل الطقس بعد" : "Waiting for weather"}</div>;
+  if (!w.place) return <div className="w-empty" dir={dir}>{tr("Choose a city in the app", undefined, w.lang)}</div>;
+  if (!data) return <div className="w-empty" dir={dir}>{w.place.name}<br />{tr("Waiting for weather", undefined, w.lang)}</div>;
   const sky = skyOf(data.code);
   const old = now.getTime() - data.at > 3 * 3600000;
   const today = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
@@ -127,7 +128,7 @@ function WeatherFace({ w, data, now }: { w: Widget; data?: Weather; now: Date })
       <div className="w-now">
         <SkyIcon sky={sky} day={data.day} />
         <b dir="ltr">{degrees(data.temp, w.fahrenheit)}</b>
-        <span><strong>{w.place.name}</strong>{old ? (w.lang === "ar" ? "قديم، ماكو إنترنت" : "Old, offline") : SKY_TEXT[sky][w.lang]}</span>
+        <span><strong>{w.place.name}</strong>{old ? tr("Old, offline", undefined, w.lang) : skyText(sky, w.lang)}</span>
       </div>
       {w.size !== "s" && (
         <div className="w-days">

@@ -3,6 +3,7 @@ import { groupRect, widgetRect } from "../core/glass";
 import { panelColor, panelCss } from "../core/style";
 import { UNSORTED } from "../core/layout";
 import type { DesktopItem, Rect } from "../core/types";
+import { t } from "../core/i18n";
 import { clampCell, weatherKey } from "../core/widgets";
 import type { Studio } from "./useStudio";
 import { WallpaperView } from "./WallpaperView";
@@ -40,7 +41,7 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
     return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
   }, [cur]);
 
-  if (!cur || !s.workspace) return <div className="canvas-wrap" ref={box}><div className="empty">Scanning…</div></div>;
+  if (!cur || !s.workspace) return <div className="canvas-wrap" ref={box}><div className="empty">{t("Reading your desktop…")}</div></div>;
 
   const pad = 8;
   const scale = Math.min((size.w - pad * 2) / union.w, (size.h - pad * 2) / union.h);
@@ -88,7 +89,7 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
             onClick={(e) => { e.stopPropagation(); if (m.id !== s.opts.monitorId) s.setArrange({ monitorId: m.id }); }}>
             {active && s.wallpaper && <WallpaperView still wall={s.wallpaper} screen={{ w: Math.max(1, Math.round(m.bounds.w * scale * devicePixelRatio)), h: Math.max(1, Math.round(m.bounds.h * scale * devicePixelRatio)) }} />}
             <div className="taskbar" style={{ top: (m.work.y + m.work.h - m.bounds.y) * scale, height: Math.max(0, (m.bounds.y + m.bounds.h - (m.work.y + m.work.h)) * scale) }} />
-            <span className="monitor-tag">{m.primary ? "Primary · " : ""}{m.bounds.w}×{m.bounds.h} · {Math.round((m.dpi / 96) * 100)}%</span>
+            <span className="monitor-tag">{m.primary ? `${t("Primary")} · ` : ""}{m.bounds.w}×{m.bounds.h} · {Math.round((m.dpi / 96) * 100)}%</span>
           </div>
         );
       })}
@@ -97,7 +98,7 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
         const mine = drag?.id === f.groupId, box = place(f.cells, mine, false);
         return (
           <div key={f.groupId} className={`frame ${panelsMode ? "panel" : ""} ${mine ? "dragging" : ""}`}
-            title={panelsMode ? `${f.name} · drag to move the whole group · drop an icon here to add it` : `${f.name} · drop an icon here to move it into this group`}
+            title={panelsMode ? `${f.name} · ${t("drag to move the whole group · drop an icon here to add it")}` : `${f.name} · ${t("drop an icon here to move it into this group")}`}
             onDragOver={(e) => e.preventDefault()} onDrop={onDrop(f.groupId)}
             onClick={(e) => e.stopPropagation()}
             onPointerDown={(e) => {
@@ -118,7 +119,7 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
               ["--tag" as string]: `${Math.round(Math.min(tileH * 0.42, 22))}px` }}>
             <span className="frame-label">{f.name}</span>
             {panelsMode && (
-              <span className="resize-handle" title="Drag to resize: wider spreads icons into rows, narrower stacks them in a column"
+              <span className="resize-handle" title={t("Drag to resize: wider spreads icons into rows, narrower stacks them in a column")}
                 onPointerDown={(e) => {
                   if (e.button !== 0) return;
                   e.preventDefault();
@@ -144,7 +145,7 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
       {s.grid && s.features.widgets && s.layout?.widgets?.map(({ widget, cells }) => {
         const id = "w:" + widget.id, mine = drag?.id === id, box = place(cells, mine, true);
         return (
-          <div key={id} className={`pv-widget ${mine ? "dragging" : ""}`} title="Drag to move" onClick={(e) => e.stopPropagation()}
+          <div key={id} className={`pv-widget ${mine ? "dragging" : ""}`} title={t("Drag to move")} onClick={(e) => e.stopPropagation()}
             onPointerDown={(e) => {
               if (e.button !== 0) return;
               e.preventDefault();
@@ -174,7 +175,7 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
           <button key={it.id} className={`tile ${selected === it.id ? "selected" : ""} ${it.hidden ? "hidden-item" : ""} ${moved ? "moved" : ""} ${off.x || off.y ? "dragging" : ""}`}
             draggable onDragStart={(e) => e.dataTransfer.setData("text/item-id", it.id)}
             onDragOver={(e) => e.preventDefault()} onDrop={g.id === UNSORTED.id ? undefined : onDrop(g.id, it.id)}
-            title={`${it.name}\n${it.parsingPath}\nGroup: ${g.name}`}
+            title={`${it.name}\n${it.parsingPath}\n${t("Group")}: ${g.id === UNSORTED.id ? t(g.name) : g.name}`}
             onClick={(e) => { e.stopPropagation(); onSelect(it.id); }}
             style={{ width: tileW, height: tileH, transform: `translate(${vx(p.x + o.x) + tileX + off.x}px, ${vy(p.y + o.y) + tileY + off.y}px)`, ["--c" as string]: g.color }}>
             <span className="glyph" style={{ width: glyph, height: glyph, fontSize: Math.max(6, Math.min(glyph * 0.42, 13)) }}>

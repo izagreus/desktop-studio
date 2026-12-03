@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { LANGS, t } from "../core/i18n";
 import { CLOCK_FACES, type Widget, type WidgetKind, type WidgetSize } from "../core/widgets";
 import { widgetKey } from "../platform/desktopLayer";
 import { searchPlaces } from "../platform/weather";
@@ -8,16 +9,16 @@ import { SWATCHES, type Studio } from "./useStudio";
 const KINDS: { id: WidgetKind; label: string }[] = [{ id: "clock", label: "Clock" }, { id: "calendar", label: "Calendar" }, { id: "weather", label: "Weather" }];
 const SIZES: { id: WidgetSize; label: string }[] = [{ id: "s", label: "Small" }, { id: "m", label: "Medium" }, { id: "l", label: "Large" }];
 
-function Seg<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: { id: T; label: string }[]; onPick: (v: T) => void }) {
+function Seg<T extends string>({ label, value, options, onPick, raw }: { label: string; value: T; options: { id: T; label: string }[]; onPick: (v: T) => void; raw?: boolean }) {
   return (
     <div className="seg small" role="group" aria-label={label}>
-      {options.map((o) => <button key={o.id} className={o.id === value ? "on" : ""} aria-pressed={o.id === value} onClick={() => onPick(o.id)}>{o.label}</button>)}
+      {options.map((o) => <button key={o.id} className={o.id === value ? "on" : ""} aria-pressed={o.id === value} onClick={() => onPick(o.id)}>{raw ? o.label : t(o.label)}</button>)}
     </div>
   );
 }
 
 function Check({ label, on, set }: { label: string; on: boolean; set: (v: boolean) => void }) {
-  return <label className="check"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} />{label}</label>;
+  return <label className="check"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} />{t(label)}</label>;
 }
 
 function CityPicker({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }) {
@@ -27,20 +28,20 @@ function CityPicker({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }
   const search = async (e: React.FormEvent) => {
     e.preventDefault();
     if (text.trim().length < 2) return;
-    setNote("Searching…"); setFound(null);
+    setNote(t("Searching…")); setFound(null);
     try {
       const r = await searchPlaces(text, /[\u0600-\u06ff]/.test(text) ? "ar" : w.lang);
-      setFound(r); setNote(r.length ? "" : "No city found");
-    } catch { setNote("Could not search. Are you online?"); }
+      setFound(r); setNote(r.length ? "" : t("No city found"));
+    } catch { setNote(t("Could not search. Are you online?")); }
   };
   return (
     <>
-      <form onSubmit={search}><input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder={w.place ? `${w.place.name}. Change city` : "City, then Enter"} aria-label="City" dir="auto" /></form>
+      <form onSubmit={search}><input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder={w.place ? t("{city}. Change city", { city: w.place.name }) : t("City, then Enter")} aria-label={t("City")} dir="auto" /></form>
       {note && <p className="hint">{note}</p>}
       {found && <div className="wid-places">{found.map((p) => (
         <button key={`${p.lat},${p.lon}`} dir="auto" onClick={() => { set({ place: { name: p.name, lat: p.lat, lon: p.lon } }); setFound(null); setText(""); }}>{p.name} <small>{p.detail}</small></button>
       ))}</div>}
-      <p className="hint">Weather data by Open-Meteo.com (CC BY 4.0)</p>
+      <p className="hint">{t("Weather data by Open-Meteo.com (CC BY 4.0)")}</p>
     </>
   );
 }
@@ -52,19 +53,19 @@ export function WidgetsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) 
   return (
     <>
       <div className="wid-head">
-        <h2>Widgets</h2>
+        <h2>{t("Widgets")}</h2>
         {adding ? (
           <div className="wid-kinds">
-            {KINDS.map((k) => <button key={k.id} className="btn" onClick={() => { setAdding(false); setOpen(s.addWidget(k.id)); }}><Icon name={k.id} size={20} />{k.label}</button>)}
+            {KINDS.map((k) => <button key={k.id} className="btn" onClick={() => { setAdding(false); setOpen(s.addWidget(k.id)); }}><Icon name={k.id} size={20} />{t(k.label)}</button>)}
           </div>
-        ) : <button className="btn wid-new" onClick={() => setAdding(true)}><Icon name="plus" size={17} />Add widget</button>}
-        {adding && <button className="link wid-cancel" onClick={() => setAdding(false)}>Cancel</button>}
+        ) : <button className="btn wid-new" onClick={() => setAdding(true)}><Icon name="plus" size={17} />{t("Add widget")}</button>}
+        {adding && <button className="link wid-cancel" onClick={() => setAdding(false)}>{t("Cancel")}</button>}
       </div>
       {s.widgets.length > 0 && (
         <ul className="wid-list">
           {s.widgets.map((w) => {
             const set = (p: Partial<Widget>) => s.setWidget(w.id, p);
-            const label = KINDS.find((k) => k.id === w.kind)!.label;
+            const label = t(KINDS.find((k) => k.id === w.kind)!.label);
             const isOpen = open === w.id;
             return (
               <li key={w.id} className={`grp ${isOpen ? "open" : ""}`} style={{ ["--c" as string]: w.color }}>
@@ -73,27 +74,27 @@ export function WidgetsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) 
                 </button>
                 {isOpen && (
                   <div className="wid-set">
-                    {w.kind === "clock" && <Seg label="Clock face" value={w.face ?? "digital"} options={CLOCK_FACES} onPick={(face) => set({ face })} />}
+                    {w.kind === "clock" && <Seg label={t("Clock face")} value={w.face ?? "digital"} options={CLOCK_FACES} onPick={(face) => set({ face })} />}
                     {w.kind === "weather" && <CityPicker w={w} set={set} />}
-                    <Seg label="Size" value={w.size} options={SIZES} onPick={(size) => s.placeWidget(w.id, { size })} />
-                    <Seg label="Language" value={w.lang} options={[{ id: "en", label: "English" }, { id: "ar", label: "العربية" }]} onPick={(lang) => set({ lang })} />
+                    <Seg label={t("Size")} value={w.size} options={SIZES} onPick={(size) => s.placeWidget(w.id, { size })} />
+                    <Seg raw label={t("Language")} value={w.lang} options={LANGS.map((l) => ({ id: l.id, label: l.name }))} onPick={(lang) => set({ lang })} />
                     {w.kind === "clock" && (w.face === "digital" || w.face === "flip") && <Check label="12-hour" on={!!w.hour12} set={(hour12) => set({ hour12 })} />}
                     {w.kind === "clock" && w.face !== "words" && <Check label="Seconds" on={!!w.seconds} set={(seconds) => set({ seconds })} />}
                     {w.kind === "calendar" && <Check label="Hijri date" on={!!w.hijri} set={(hijri) => set({ hijri })} />}
                     {w.kind === "calendar" && w.hijri && (
-                      <label className="check">Hijri correction
-                        <select value={w.hijriShift ?? 0} onChange={(e) => set({ hijriShift: +e.target.value })}>{[-2, -1, 0, 1, 2].map((n) => <option key={n} value={n}>{n > 0 ? `+${n}` : n} {Math.abs(n) === 1 ? "day" : "days"}</option>)}</select>
+                      <label className="check">{t("Hijri correction")}
+                        <select value={w.hijriShift ?? 0} onChange={(e) => set({ hijriShift: +e.target.value })}>{[-2, -1, 0, 1, 2].map((n) => <option key={n} value={n}>{n > 0 ? `+${n}` : n} {Math.abs(n) === 1 ? t("day") : t("days")}</option>)}</select>
                       </label>
                     )}
                     {w.kind === "weather" && <Check label="Fahrenheit" on={!!w.fahrenheit} set={(fahrenheit) => set({ fahrenheit })} />}
                     <Check label="Glass background" on={!w.plain} set={(v) => set({ plain: !v })} />
                     <div className="looks">{SWATCHES.map((c) => <button key={c} className={`sw ${c === w.color ? "on" : ""}`} style={{ background: c }} aria-label={c} onClick={() => set({ color: c })} />)}
-                      <label className="sw any" title="Any color"><input type="color" value={w.color} onChange={(e) => set({ color: e.target.value })} aria-label="Any color" /></label></div>
+                      <label className="sw any" title={t("Any color")}><input type="color" value={w.color} onChange={(e) => set({ color: e.target.value })} aria-label={t("Any color")} /></label></div>
                     <div className="wid-colors">
-                      <label><input type="color" value={w.text ?? "#ffffff"} onChange={(e) => set({ text: e.target.value })} />Text color</label>
-                      {!w.plain && <button className="btn small" onClick={() => onStyle(widgetKey(w.id))}>Style…</button>}
+                      <label><input type="color" value={w.text ?? "#ffffff"} onChange={(e) => set({ text: e.target.value })} />{t("Text color")}</label>
+                      {!w.plain && <button className="btn small" onClick={() => onStyle(widgetKey(w.id))}>{t("Style…")}</button>}
                     </div>
-                    <div className="wid-foot"><button className="link danger" onClick={() => s.removeWidget(w.id)}>Remove</button></div>
+                    <div className="wid-foot"><button className="link danger" onClick={() => s.removeWidget(w.id)}>{t("Remove")}</button></div>
                   </div>
                 )}
               </li>
@@ -101,7 +102,7 @@ export function WidgetsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) 
           })}
         </ul>
       )}
-      {s.isLive && s.widgets.length > 0 && !s.widgetsOn && <p className="wid-empty">Widgets need “Live panels behind icons”. Turn it on in Settings.</p>}
+      {s.isLive && s.widgets.length > 0 && !s.widgetsOn && <p className="wid-empty">{t("Widgets need “Live layer behind icons”. Turn it on in Settings.")}</p>}
     </>
   );
 }

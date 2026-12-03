@@ -1,6 +1,7 @@
 // Desktop widgets (clock, calendar, weather). They live in the same icon grid as the groups and reserve their cells,
 // so icons never end up under them. Pure: no DOM, no network.
 import type { MonitorGrid } from "./grid";
+import { t, type Lang } from "./i18n";
 import type { GroupStyle } from "./style";
 import type { Cell, LayoutOptions, LayoutResult, Rect, Workspace } from "./types";
 
@@ -16,7 +17,7 @@ export interface Widget {
   cell: Cell;
   size: WidgetSize;
   color: string;
-  lang: "en" | "ar";
+  lang: Lang;
   /** Text colour (white if not set). */
   text?: string;
   /** Own look; what is missing follows the groups' look. */
@@ -117,17 +118,26 @@ const AR_HOURS = ["الدنعش", "الوحدة", "الثنتين", "الثلا�
 const AR_PARTS = ["", "وخمسة", "وعشرة", "وربع", "وثلث", "ونص إلا خمسة", "ونص", "ونص وخمسة", "إلا ثلث", "إلا ربع", "إلا عشرة", "إلا خمسة"];
 const EN_HOURS = ["twelve", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven"];
 const EN_PARTS = ["", "five past", "ten past", "quarter past", "twenty past", "twenty-five past", "half past", "twenty-five to", "twenty to", "quarter to", "ten to", "five to"];
+const FR_HOURS = ["douze heures", "une heure", "deux heures", "trois heures", "quatre heures", "cinq heures", "six heures", "sept heures", "huit heures", "neuf heures", "dix heures", "onze heures"];
+const FR_PARTS = ["", "cinq", "dix", "et quart", "vingt", "vingt-cinq", "et demie", "moins vingt-cinq", "moins vingt", "moins le quart", "moins dix", "moins cinq"];
+const ES_HOURS = ["las doce", "la una", "las dos", "las tres", "las cuatro", "las cinco", "las seis", "las siete", "las ocho", "las nueve", "las diez", "las once"];
+const ES_PARTS = ["", "y cinco", "y diez", "y cuarto", "y veinte", "y veinticinco", "y media", "menos veinticinco", "menos veinte", "menos cuarto", "menos diez", "menos cinco"];
+const ZH_HOURS = ["十二点", "一点", "两点", "三点", "四点", "五点", "六点", "七点", "八点", "九点", "十点", "十一点"];
+const ZH_PARTS = ["整", "五分", "十分", "一刻", "二十分", "二十五分", "半", "三十五分", "四十分", "三刻", "五十分", "五十五分"];
 
-/** The time in words, in five-minute steps (Iraqi Arabic or English), as two lines. */
-export function timeInWords(d: Date, lang: "en" | "ar"): [string, string] {
+/** The time in words, in five-minute steps (Iraqi Arabic, English, French, Spanish or Chinese), as two lines. */
+export function timeInWords(d: Date, lang: Lang): [string, string] {
   const step = Math.floor(d.getMinutes() / 5);
   if (lang === "ar") return [AR_HOURS[(d.getHours() + (step >= 8 ? 1 : 0)) % 12], AR_PARTS[step]];
+  if (lang === "zh") return [ZH_HOURS[d.getHours() % 12], ZH_PARTS[step]];
+  if (lang === "fr") return [FR_HOURS[(d.getHours() + (step >= 7 ? 1 : 0)) % 12], FR_PARTS[step]];
+  if (lang === "es") return [ES_HOURS[(d.getHours() + (step >= 7 ? 1 : 0)) % 12], ES_PARTS[step]];
   const hour = EN_HOURS[(d.getHours() + (step >= 7 ? 1 : 0)) % 12];
   return step ? [EN_PARTS[step], hour] : [hour, "o’clock"];
 }
 
 /** Hijri date (Umm al-Qura), moved by `shift` days. */
-export function hijriDate(d: Date, lang: "en" | "ar", shift = 0): string {
+export function hijriDate(d: Date, lang: Lang, shift = 0): string {
   const day = new Date(d.getFullYear(), d.getMonth(), d.getDate() + shift, 12);
   return new Intl.DateTimeFormat(`${lang}-u-ca-islamic-umalqura-nu-latn`, { day: "numeric", month: "long", year: "numeric" }).format(day);
 }
@@ -161,10 +171,11 @@ export function skyOf(code: number): Sky {
   if (code >= 95) return "storm";
   return "rain";
 }
-export const SKY_TEXT: Record<Sky, { en: string; ar: string }> = {
-  clear: { en: "Clear", ar: "صافي" }, partly: { en: "Partly cloudy", ar: "غيوم متفرقة" }, cloudy: { en: "Cloudy", ar: "غائم" },
-  fog: { en: "Fog", ar: "ضباب" }, rain: { en: "Rain", ar: "مطر" }, snow: { en: "Snow", ar: "ثلج" }, storm: { en: "Thunderstorm", ar: "عاصفة رعدية" },
+/** In English; shown through t(). */
+export const SKY_TEXT: Record<Sky, string> = {
+  clear: "Clear", partly: "Partly cloudy", cloudy: "Cloudy", fog: "Fog", rain: "Rain", snow: "Snow", storm: "Thunderstorm",
 };
+export const skyText = (s: Sky, lang: Lang) => t(SKY_TEXT[s], undefined, lang);
 
 export const weatherKey = (p: Place) => `${p.lat.toFixed(2)},${p.lon.toFixed(2)}`;
 

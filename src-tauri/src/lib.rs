@@ -128,6 +128,37 @@ mod startup_switch {
     }
 }
 
+/// The language picked in the installer (written by windows/hooks.nsh), as "en", "ar", "zh", "fr" or "es".
+#[tauri::command]
+fn installer_language() -> Option<String> {
+    #[cfg(windows)]
+    {
+        use windows::core::w;
+        use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+        let mut id = 0u32;
+        let mut len = 4u32;
+        let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, w!("Software\\Desktop Studio"), w!("Language"), RRF_RT_REG_DWORD, None, Some(&mut id as *mut u32 as *mut _), Some(&mut len)) };
+        if r.is_err() {
+            return None;
+        }
+        return lang_code(id).map(String::from);
+    }
+    #[cfg(not(windows))]
+    None
+}
+
+/// Windows language ids used by the installer.
+fn lang_code(id: u32) -> Option<&'static str> {
+    match id & 0x3ff {
+        0x09 => Some("en"),
+        0x01 => Some("ar"),
+        0x04 => Some("zh"),
+        0x0c => Some("fr"),
+        0x0a => Some("es"),
+        _ => None,
+    }
+}
+
 /// The Ctrl+Alt+E shortcut can be switched off, e.g. when another program needs those keys.
 #[tauri::command]
 fn edit_shortcut(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
@@ -180,15 +211,25 @@ struct TrayProfile {
     active: bool,
 }
 
+/// Menu texts in the app's language (English until the app sends them).
+#[derive(serde::Deserialize, Default)]
+struct TrayLabels {
+    open: String,
+    edit: String,
+    quit: String,
+    profiles: String,
+}
+
 /// Also called again whenever the profiles change. A clicked check item flips itself, so the list is always rebuilt.
-fn tray_menu(app: &tauri::AppHandle, profiles: &[TrayProfile]) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+fn tray_menu(app: &tauri::AppHandle, profiles: &[TrayProfile], labels: Option<&TrayLabels>) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
-    let open = MenuItem::with_id(app, "open", "Open Desktop Studio", true, None::<&str>)?;
-    let edit = MenuItem::with_id(app, "edit", "Edit desktop  (Ctrl+Alt+E)", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit (removes the widgets)", true, None::<&str>)?;
+    let pick = |f: fn(&TrayLabels) -> &str, en: &'static str| labels.map(f).filter(|s| !s.is_empty()).unwrap_or(en).replace('&', "&&");
+    let open = MenuItem::with_id(app, "open", pick(|l| &l.open, "Open Desktop Studio"), true, None::<&str>)?;
+    let edit = MenuItem::with_id(app, "edit", format!("{}  (Ctrl+Alt+E)", pick(|l| &l.edit, "Edit desktop")), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", pick(|l| &l.quit, "Quit (removes the widgets)"), true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &edit])?;
     if profiles.len() > 1 {
-        let sub = Submenu::new(app, "Profiles", true)?;
+        let sub = Submenu::new(app, pick(|l| &l.profiles, "Profiles"), true)?;
         for p in profiles {
             // "&" would underline the next letter.
             sub.append(&CheckMenuItem::with_id(app, format!("profile:{}", p.id), p.name.replace('&', "&&"), true, p.active, None::<&str>)?)?;
@@ -200,14 +241,14 @@ fn tray_menu(app: &tauri::AppHandle, profiles: &[TrayProfile]) -> tauri::Result<
 }
 
 #[tauri::command]
-fn tray_profiles(app: tauri::AppHandle, profiles: Vec<TrayProfile>) -> Result<(), String> {
-    let menu = tray_menu(&app, &profiles).map_err(|e| e.to_string())?;
+fn tray_profiles(app: tauri::AppHandle, profiles: Vec<TrayProfile>, labels: Option<TrayLabels>) -> Result<(), String> {
+    let menu = tray_menu(&app, &profiles, labels.as_ref()).map_err(|e| e.to_string())?;
     app.tray_by_id("main-tray").ok_or("no tray")?.set_menu(Some(menu)).map_err(|e| e.to_string())
 }
 
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-    let menu = tray_menu(app.handle(), &[])?;
+    let menu = tray_menu(app.handle(), &[], None)?;
     let mut tray = TrayIconBuilder::with_id("main-tray")
         .tooltip("Desktop Studio")
         .menu(&menu)
@@ -315,6 +356,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             tray_profiles,
+            installer_language,
             edit_shortcut,
             scan_desktop,
             set_desktop_positions,

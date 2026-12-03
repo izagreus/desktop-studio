@@ -11,7 +11,7 @@ async function getJson(url: string) {
   return r.json();
 }
 
-export async function searchPlaces(name: string, lang: "en" | "ar"): Promise<(Place & { detail: string })[]> {
+export async function searchPlaces(name: string, lang: string): Promise<(Place & { detail: string })[]> {
   const j = await getJson(`https://geocoding-api.open-meteo.com/v1/search?count=6&language=${lang}&name=${encodeURIComponent(name.trim())}`);
   return (j.results ?? []).map((p: any) => ({ name: p.name, lat: +p.latitude.toFixed(2), lon: +p.longitude.toFixed(2), detail: [p.admin1, p.country].filter(Boolean).join(", ") }));
 }

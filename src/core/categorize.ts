@@ -1,3 +1,4 @@
+import { LANGS, t, type Lang } from "./i18n";
 import type { DesktopItem, Group, Workspace } from "./types";
 
 export interface CategoryDef { id: string; name: string; color: string; keywords: string[] }
@@ -81,7 +82,7 @@ export function suggestWorkspace(items: DesktopItem[]): Workspace {
     used.add(s.categoryId);
   }
   const groups: Group[] = CATEGORIES.filter((c) => used.has(c.id)).map((c, i) => ({
-    id: c.id, name: c.name, color: c.color, order: i, itemOrder: [],
+    id: c.id, name: t(c.name), color: c.color, order: i, itemOrder: [],
   }));
   return { groups, assignments };
 }
@@ -118,9 +119,23 @@ export function mergeNewItems(ws: Workspace, items: DesktopItem[]): { workspace:
     const s = suggestCategory(it);
     if (!groups.some((g) => g.id === s.categoryId)) {
       const c = CATEGORIES.find((x) => x.id === s.categoryId)!;
-      groups.push({ id: c.id, name: c.name, color: c.color, order: groups.length, itemOrder: [] });
+      groups.push({ id: c.id, name: t(c.name), color: c.color, order: groups.length, itemOrder: [] });
     }
     assignments[it.id] = s.categoryId;
   }
   return { workspace: { ...ws, groups, assignments }, added: added.map((a) => a.id) };
+}
+
+/** Group names Desktop Studio made itself (not typed by the user) follow a language change. */
+export function relabelDefaultGroups(ws: Workspace, lang: Lang): Workspace {
+  const names = [...CATEGORIES.map((c) => c.name), "New group"];
+  let changed = false;
+  const groups = ws.groups.map((g) => {
+    const en = names.find((n) => g.name === n || LANGS.some((l) => t(n, undefined, l.id) === g.name));
+    const next = en && t(en, undefined, lang);
+    if (!next || next === g.name) return g;
+    changed = true;
+    return { ...g, name: next };
+  });
+  return changed ? { ...ws, groups } : ws;
 }

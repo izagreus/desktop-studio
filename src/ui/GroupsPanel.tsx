@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { t } from "../core/i18n";
 import { UNSORTED } from "../core/layout";
 import type { DesktopItem, Group } from "../core/types";
 import { SWATCHES, type Studio } from "./useStudio";
@@ -23,7 +24,7 @@ export function GroupsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) =
     window.addEventListener("mousedown", off);
     return () => window.removeEventListener("mousedown", off);
   }, [menu, palette]);
-  if (!s.workspace || !s.state) return <aside className="groups"><div className="groups-empty">Reading your desktop…</div></aside>;
+  if (!s.workspace || !s.state) return <aside className="groups"><div className="groups-empty">{t("Reading your desktop…")}</div></aside>;
   const ws = s.workspace;
   const items = s.state.items;
   const groups = [...ws.groups].sort((a, b) => a.order - b.order);
@@ -52,24 +53,24 @@ export function GroupsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) =
         onDragOver={(e) => { e.preventDefault(); setOver(g.id); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null); }} onDrop={drop(g.id, null)}>
         <div className="grp-row" draggable={!fixed} onDragStart={(e) => e.dataTransfer.setData("text/group-id", g.id)}
           onClick={() => setOpen(isOpen ? null : g.id)}>
-          <button className="grp-dot" aria-label={`Colour of ${g.name}`} disabled={fixed}
+          <button className="grp-dot" aria-label={`${t("Color")}: ${g.name}`} disabled={fixed}
             onClick={(e) => { e.stopPropagation(); setPalette(palette === g.id ? null : g.id); setMenu(null); }} />
           {editing === g.id ? (
-            <input className="grp-name-input" autoFocus defaultValue={g.name} aria-label="Group name" onClick={(e) => e.stopPropagation()}
+            <input className="grp-name-input" autoFocus defaultValue={g.name} aria-label={t("Group name")} onClick={(e) => e.stopPropagation()}
               onBlur={(e) => { s.renameGroup(g.id, e.target.value); setEditing(null); }}
               onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setEditing(null); }} />
           ) : (
-            <span className="grp-name" onDoubleClick={(e) => { e.stopPropagation(); if (!fixed) setEditing(g.id); }}>{g.name}</span>
+            <span className="grp-name" onDoubleClick={(e) => { e.stopPropagation(); if (!fixed) setEditing(g.id); }}>{fixed ? t(g.name) : g.name}</span>
           )}
           <span className="grp-count">{members.length}</span>
           {!fixed && (
-            <button className="grp-more" aria-label={`More for ${g.name}`} onClick={(e) => { e.stopPropagation(); setMenu(menu === g.id ? null : g.id); setPalette(null); }}><Icon name="more" size={16} /></button>
+            <button className="grp-more" aria-label={`${t("More")}: ${g.name}`} onClick={(e) => { e.stopPropagation(); setMenu(menu === g.id ? null : g.id); setPalette(null); }}><Icon name="more" size={16} /></button>
           )}
         </div>
         {menu === g.id && (
           <div className="grp-menu" role="menu">
-            <button role="menuitem" onClick={() => { setEditing(g.id); setMenu(null); }}>Rename</button>
-            <button role="menuitem" className="danger" onClick={() => { s.removeGroup(g.id); setMenu(null); }}>Delete group</button>
+            <button role="menuitem" onClick={() => { setEditing(g.id); setMenu(null); }}>{t("Rename")}</button>
+            <button role="menuitem" className="danger" onClick={() => { s.removeGroup(g.id); setMenu(null); }}>{t("Delete group")}</button>
           </div>
         )}
         {palette === g.id && (
@@ -77,8 +78,8 @@ export function GroupsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) =
             {SWATCHES.map((c) => (
               <button key={c} className={`sw ${c === g.color ? "on" : ""}`} style={{ background: c }} aria-label={c} onClick={() => { s.recolorGroup(g.id, c); setPalette(null); }} />
             ))}
-            <label className="sw any" title="Any colour">
-              <input type="color" value={g.color} onChange={(e) => s.recolorGroup(g.id, e.target.value)} aria-label={`Any colour for ${g.name}`} />
+            <label className="sw any" title={t("Any color")}>
+              <input type="color" value={g.color} onChange={(e) => s.recolorGroup(g.id, e.target.value)} aria-label={`${t("Any color")}: ${g.name}`} />
             </label>
           </div>
         )}
@@ -91,7 +92,7 @@ export function GroupsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) =
                 {it.name}
               </span>
             ))}
-            {!members.length && <span className="muted">Drag icons here</span>}
+            {!members.length && <span className="muted">{t("Drag icons here")}</span>}
           </div>
         )}
       </li>
@@ -101,14 +102,14 @@ export function GroupsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) =
   return (
     <aside className="groups">
       <div className="groups-head">
-        <h2>Groups</h2>
-        <button className="icon-btn" title="New group" aria-label="New group" onClick={() => { const id = s.addGroup(); setEditing(id); setOpen(id); setTimeout(() => list.current?.querySelector(".grp-name-input")?.scrollIntoView({ block: "nearest" })); }}><Icon name="plus" /></button>
+        <h2>{t("Groups")}</h2>
+        <button className="icon-btn" title={t("New group")} aria-label={t("New group")} onClick={() => { const id = s.addGroup(); setEditing(id); setOpen(id); setTimeout(() => list.current?.querySelector(".grp-name-input")?.scrollIntoView({ block: "nearest" })); }}><Icon name="plus" /></button>
       </div>
       <ul className="grp-list" ref={list}>
         {groups.map((g) => row(g, membersOf(g)))}
         {unsorted.length > 0 && row(UNSORTED, unsorted, true)}
       </ul>
-      <p className="groups-tip">Click a group to see its icons and drag them between groups.</p>
+      <p className="groups-tip">{t("Click a group to see its icons and drag them between groups.")}</p>
       <WidgetsPanel s={s} onStyle={onStyle} />
     </aside>
   );

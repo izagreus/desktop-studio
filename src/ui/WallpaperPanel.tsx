@@ -1,6 +1,7 @@
 // Wallpaper drawer: the Windows one, built-in scenes, and the user's own pictures and videos.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { normalizeWallpaper, SCENE_HEIGHTS, SCENES, WALL_SITES, type WallFile, type WallLibrary, type Wallpaper } from "../core/wallpapers";
+import { t } from "../core/i18n";
 import { fileUrl, walls } from "../platform/walls";
 import { Toggle } from "./Toggle";
 import type { Studio } from "./useStudio";
@@ -20,13 +21,13 @@ function FileThumb({ file, on, screen, pick, forget }: { file: WallFile; on: boo
   const small = !!size && Math.max(size.w, size.h) < screen;
   return (
     <div className={`wp-tile ${on ? "on" : ""}`} ref={box}>
-      <button onClick={pick} disabled={bad} title={bad ? `${file.name}: Windows can't show this file here` : `${file.name}${small ? " (smaller than your screen, can look soft)" : ""}`} aria-pressed={on}>
+      <button onClick={pick} disabled={bad} title={bad ? `${file.name}: ${t("Windows can't show this file here")}` : `${file.name}${small ? ` (${t("smaller than your screen, can look soft")})` : ""}`} aria-pressed={on}>
         {seen && !bad && (file.video
           ? <video src={fileUrl(file.path) + "#t=1"} muted preload="metadata" onLoadedMetadata={(e) => setSize({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })} onError={() => setBad(true)} />
           : <img src={fileUrl(file.path)} alt="" decoding="async" onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} onError={() => setBad(true)} />)}
-        {bad ? <span className="wp-tag">Can't play</span> : <span className={`wp-tag ${small ? "low" : ""}`}>{file.video ? "▶ " : ""}{size ? `${size.w}×${size.h}` : ""}</span>}
+        {bad ? <span className="wp-tag">{t("Can't play")}</span> : <span className={`wp-tag ${small ? "low" : ""}`}>{file.video ? "▶ " : ""}{size ? `${size.w}×${size.h}` : ""}</span>}
       </button>
-      {forget && <button className="wp-x" aria-label={`Take ${file.name} off the list`} title="Take off the list (the file stays)" onClick={forget}>✕</button>}
+      {forget && <button className="wp-x" aria-label={`${t("Take off the list (the file stays)")}: ${file.name}`} title={t("Take off the list (the file stays)")} onClick={forget}>✕</button>}
     </div>
   );
 }
@@ -54,47 +55,47 @@ export function WallpaperPanel({ s }: { s: Studio }) {
   const scene = w?.type === "scene" ? w : null;
   useEffect(() => { if (w) localStorage.setItem(LAST, JSON.stringify(w)); }, [w]);
   const power = (
-    <Toggle on={!!w} onChange={(on) => set(on ? lastWallpaper() : null)} label="Use a Desktop Studio wallpaper"
-      hint={w ? "Off = your own wallpaper shows again" : s.weActive ? "Off: Wallpaper Engine stays as it is" : "Off: your own Windows wallpaper stays as it is"} />
+    <Toggle on={!!w} onChange={(on) => set(on ? lastWallpaper() : null)} label={t("Use a Desktop Studio wallpaper")}
+      hint={w ? t("Off = your own wallpaper shows again") : s.weActive ? t("Off: Wallpaper Engine stays as it is") : t("Off: your own Windows wallpaper stays as it is")} />
   );
-  if (!w) return <div className="drawer-body wp">{power}<small>Optional. Groups, widgets and the island work the same without it.</small></div>;
+  if (!w) return <div className="drawer-body wp">{power}<small>{t("Optional. Groups, widgets and the island work the same without it.")}</small></div>;
   return (
     <div className="drawer-body wp">
-      {s.isLive && !s.widgetsOn && <p className="note">Wallpapers need “Live panels behind icons”. <button className="link" onClick={() => void s.setWidgetsOn(true)}>Turn on</button></p>}
+      {s.isLive && !s.widgetsOn && <p className="note">{t("Wallpapers need “Live layer behind icons”.")} <button className="link" onClick={() => void s.setWidgetsOn(true)}>{t("Turn on")}</button></p>}
       {power}
 
-      <h3>Built in</h3>
+      <h3>{t("Built in")}</h3>
       <div className="wp-grid">
         {SCENES.map((x) => (
           <div key={x.id} className={`wp-tile ${scene?.id === x.id ? "on" : ""}`}>
             <button aria-pressed={scene?.id === x.id} onClick={() => set({ type: "scene", id: x.id, moving: scene?.moving ?? true, height: scene?.height ?? 1080 })}>
-              <img src={sceneThumb(x.id)} alt="" /><span className="wp-tag">{x.name}</span>
+              <img src={sceneThumb(x.id)} alt="" /><span className="wp-tag">{t(x.name)}</span>
             </button>
           </div>
         ))}
       </div>
       {scene && (
         <div className="wp-opts">
-          <div className="seg small" role="group" aria-label="Movement">
-            {[true, false].map((m) => <button key={String(m)} className={scene.moving === m ? "on" : ""} aria-pressed={scene.moving === m} onClick={() => set({ ...scene, moving: m })}>{m ? "Moving" : "Still"}</button>)}
+          <div className="seg small" role="group" aria-label={t("Movement")}>
+            {[true, false].map((m) => <button key={String(m)} className={scene.moving === m ? "on" : ""} aria-pressed={scene.moving === m} onClick={() => set({ ...scene, moving: m })}>{m ? t("Moving") : t("Still")}</button>)}
           </div>
           {scene.moving ? (
-            <div className="seg small" role="group" aria-label="Resolution">
+            <div className="seg small" role="group" aria-label={t("Resolution")}>
               {SCENE_HEIGHTS.map((q) => <button key={q.h} className={scene.height === q.h ? "on" : ""} aria-pressed={scene.height === q.h} onClick={() => set({ ...scene, height: q.h })}>{q.label}</button>)}
             </div>
-          ) : <small>Drawn at your screen's full resolution</small>}
-          {scene.moving && <small>Higher looks sharper and uses more of the graphics card.</small>}
+          ) : <small>{t("Drawn at your screen's full resolution")}</small>}
+          {scene.moving && <small>{t("Higher looks sharper and uses more of the graphics card.")}</small>}
         </div>
       )}
 
-      <h3>Yours</h3>
+      <h3>{t("Yours")}</h3>
       {walls.available() && (
         <div className="wp-add">
-          <button className="btn" onClick={() => run(walls.addFiles())}>＋ Add files</button>
-          <button className="btn" onClick={() => run(walls.pickFolder())}>{lib.folder ? "Change folder" : "＋ Add folder"}</button>
+          <button className="btn" onClick={() => run(walls.addFiles())}>＋ {t("Add files")}</button>
+          <button className="btn" onClick={() => run(walls.pickFolder())}>{lib.folder ? t("Change folder") : `＋ ${t("Add folder")}`}</button>
         </div>
       )}
-      {lib.folder && <p className="wp-folder"><span dir="ltr" title={lib.folder}>{lib.folder}</span><button className="link" onClick={() => run(walls.forgetFolder())}>Remove</button></p>}
+      {lib.folder && <p className="wp-folder"><span dir="ltr" title={lib.folder}>{lib.folder}</span><button className="link" onClick={() => run(walls.forgetFolder())}>{t("Remove")}</button></p>}
       {err && <p className="note">{err}</p>}
       {lib.files.length > 0 ? (
         <div className="wp-grid">
@@ -104,18 +105,18 @@ export function WallpaperPanel({ s }: { s: Studio }) {
               forget={f.folder ? undefined : () => { if (w?.type === "file" && w.path === f.path) set(null); run(walls.forget(f.path)); }} />
           ))}
         </div>
-      ) : <small>Pictures (JPG, PNG, WebP, GIF) and videos (MP4, WebM).</small>}
+      ) : <small>{t("Pictures (JPG, PNG, WebP, GIF) and videos (MP4, WebM).")}</small>}
       {w?.type === "file" && (
-        <div className="seg small" role="group" aria-label="Fit">
-          {(["cover", "contain"] as const).map((f) => <button key={f} className={w.fit === f ? "on" : ""} aria-pressed={w.fit === f} onClick={() => set({ ...w, fit: f })}>{f === "cover" ? "Fill the screen" : "Show all of it"}</button>)}
+        <div className="seg small" role="group" aria-label={t("Fit")}>
+          {(["cover", "contain"] as const).map((f) => <button key={f} className={w.fit === f ? "on" : ""} aria-pressed={w.fit === f} onClick={() => set({ ...w, fit: f })}>{f === "cover" ? t("Fill the screen") : t("Show all of it")}</button>)}
         </div>
       )}
 
-      <h3>Download more</h3>
+      <h3>{t("Download more")}</h3>
       <div className="wp-sites">
-        {WALL_SITES.map((x) => <button key={x.id} className="btn" disabled={!walls.available()} onClick={() => void walls.openSite(x.id).catch((e) => setErr(String(e)))}><b>{x.name}</b><small>{x.what}</small></button>)}
+        {WALL_SITES.map((x) => <button key={x.id} className="btn" disabled={!walls.available()} onClick={() => void walls.openSite(x.id).catch((e) => setErr(String(e)))}><b>{x.name}</b><small>{t(x.what)}</small></button>)}
       </div>
-      <small>Opens in your browser. Save the files in your wallpaper folder and they appear here.</small>
+      <small>{t("Opens in your browser. Save the files in your wallpaper folder and they appear here.")}</small>
     </div>
   );
 }

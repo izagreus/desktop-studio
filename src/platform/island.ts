@@ -2,6 +2,7 @@
 import type { Rect } from "../core/types";
 import type { Wallpaper } from "../core/wallpapers";
 import type { Weather } from "../core/widgets";
+import type { Lang } from "../core/i18n";
 
 export type IslandMode = "off" | "notch" | "island";
 /** glass: the wallpaper shows through blurred; opacity is then the strength of the colour over it. */
@@ -10,7 +11,7 @@ export const ISLAND_LOOK: IslandLook = { color: "#0b0c0f", text: "#ffffff", opac
 export const GLASS_TINT = 0.35;
 /** What is behind the window, for the glass. Null when another app (Wallpaper Engine) draws it: that can't be blurred. */
 export interface Backdrop { monitor: Rect; wallpaper: { path: string | null; mode: number; color: string }; custom: Wallpaper | null }
-export interface IslandInfo { backdrop?: Backdrop | null; mode: "notch" | "island"; look: IslandLook; lang: "en" | "ar"; hour12: boolean; weather?: Weather; place?: string; fahrenheit?: boolean }
+export interface IslandInfo { backdrop?: Backdrop | null; mode: "notch" | "island"; look: IslandLook; lang: Lang; hour12: boolean; weather?: Weather; place?: string; fahrenheit?: boolean }
 export interface Media { title: string; artist: string; playing: boolean }
 export interface Art { title: string; artist: string; url: string }
 

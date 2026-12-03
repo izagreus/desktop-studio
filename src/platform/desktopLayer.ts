@@ -1,6 +1,7 @@
 // Bridge to the experimental desktop widget layer and the edit overlay (Tauri only).
 import type { GlassPanel, ScreenEdges } from "../core/glass";
 import type { PanelStyle } from "../core/style";
+import type { Lang } from "../core/i18n";
 import type { Rect } from "../core/types";
 import type { Wallpaper } from "./../core/wallpapers";
 import type { Weather, Widget, WidgetSize } from "../core/widgets";
@@ -16,6 +17,8 @@ export interface LayerScene {
   widgets?: { widget: Widget; rect: Rect; style: PanelStyle; weather?: Weather }[];
   /** The size of the grid, and how things meet the screen edges. */
   edges?: ScreenEdges;
+  /** The app's language, for the edit overlay. */
+  lang?: Lang;
   spacing: { x: number; y: number };
   /** DPI scale of the monitor (1 = 100 %). */
   scale?: number;
@@ -68,7 +71,7 @@ export const desktopLayer = {
   /** Ctrl+Alt+E, everywhere in Windows. */
   shortcut: async (enabled: boolean) => (await core()).invoke<void>("edit_shortcut", { enabled }),
   /** Profiles in the tray menu; a click there comes back through onProfile. */
-  trayProfiles: async (profiles: { id: string; name: string; active: boolean }[]) => (await core()).invoke<void>("tray_profiles", { profiles }),
+  trayProfiles: async (profiles: { id: string; name: string; active: boolean }[], labels?: { open: string; edit: string; quit: string; profiles: string }) => (await core()).invoke<void>("tray_profiles", { profiles, labels }),
   onProfile: async (cb: (id: string) => void) => (await ev()).listen<string>("profile-switch", (e) => cb(e.payload)),
   onEditToggle: async (cb: () => void) => (await ev()).listen("edit-toggle", () => cb()),
   onEditState: async (cb: (open: boolean) => void) => (await ev()).listen<boolean>("edit-state", (e) => cb(e.payload)),
