@@ -63,6 +63,9 @@ export const desktopLayer = {
   onEdit: async (cb: (c: EditChange) => void) => (await ev()).listen<EditChange>("edit-change", (e) => cb(e.payload)),
   /** A game, video or presentation fills the screen. */
   fullscreen: async () => (await core()).invoke<boolean>("fullscreen_app"),
+  /** Profiles in the tray menu; a click there comes back through onProfile. */
+  trayProfiles: async (profiles: { id: string; name: string; active: boolean }[]) => (await core()).invoke<void>("tray_profiles", { profiles }),
+  onProfile: async (cb: (id: string) => void) => (await ev()).listen<string>("profile-switch", (e) => cb(e.payload)),
   onEditToggle: async (cb: () => void) => (await ev()).listen("edit-toggle", () => cb()),
   onEditState: async (cb: (open: boolean) => void) => (await ev()).listen<boolean>("edit-state", (e) => cb(e.payload)),
   /** Watcher re-embedded the layer after an Explorer restart / gave up after repeated failures. */

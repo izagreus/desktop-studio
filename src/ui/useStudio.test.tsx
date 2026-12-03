@@ -17,7 +17,7 @@ const h = vi.hoisted(() => {
     getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, String(v)),
     removeItem: (k: string) => void m.delete(k), clear: () => m.clear(),
   } });
-  return { adapter: null as any, store: null as any, load: null as any, saved: [] as any[], layer: false, scenes: [] as any[], edit: null as any, island: [] as any[] };
+  return { adapter: null as any, store: null as any, load: null as any, saved: [] as any[], layer: false, scenes: [] as any[], edit: null as any, island: [] as any[], tray: null as any, pick: null as any };
 });
 vi.mock("../platform/api", () => ({
   platform: {
@@ -31,9 +31,9 @@ vi.mock("../platform/api", () => ({
 }));
 vi.mock("../platform/desktopLayer", () => {
   const off = async () => () => {};
-  return { widgetKey: (id: string) => `w:${id}`, desktopLayer: { available: () => h.layer, show: async () => {}, hide: async () => {}, update: async (s: any) => { h.scenes.push(s); }, closeEdit: async () => {}, openEdit: async () => {}, onEdit: async (cb: any) => { h.edit = cb; return () => {}; }, onEditToggle: off, onEditState: off, onRestored: off, onFailed: off } };
+  return { widgetKey: (id: string) => `w:${id}`, desktopLayer: { available: () => h.layer, show: async () => {}, hide: async () => {}, update: async (s: any) => { h.scenes.push(s); }, closeEdit: async () => {}, openEdit: async () => {}, onEdit: async (cb: any) => { h.edit = cb; return () => {}; }, trayProfiles: async (p: any) => { h.tray = p; }, onProfile: async (cb: any) => { h.pick = cb; return () => {}; }, onEditToggle: off, onEditState: off, onRestored: off, onFailed: off } };
 });
-vi.mock("../platform/island", () => ({ ISLAND_LOOK: { color: "#0b0c0f", text: "#ffffff", opacity: 1 }, island: { set: async (i: any) => { h.island.push(i); } } }));
+vi.mock("../platform/island", () => ({ ISLAND_LOOK: { color: "#0b0c0f", text: "#ffffff", opacity: 1 }, island: { set: async (i: any) => { h.island.push(i); }, onError: async () => () => {} } }));
 import { useStudio } from "./useStudio";
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -226,5 +226,73 @@ describe("wallpaper and default settings", () => {
     expect(cur.islandMode).toBe("off"); expect(cur.wallpaper).toBeNull();
     expect(cur.workspace!.groups.map((g) => g.name)).toEqual(groups); expect(cur.workspace!.assignments).toEqual(assigned); expect(cur.widgets).toHaveLength(1);
     expect(oop()).toBe(0);
+  });
+});
+
+describe("profiles", () => {
+  const pos = () => JSON.stringify(raw().items.map((i) => [i.id, i.position]));
+  const named = (n: string) => cur.profiles.list.find((p) => p.name === n)!.id;
+  const two = async () => {
+    await mount(); await run(4000);
+    await act(async () => cur.addProfile("Gaming")); await run(1000);
+  };
+  it("a new profile is a copy: no icon moves and no Undo step", async () => {
+    await mount(); await run(4000); const before = pos();
+    await act(async () => cur.addProfile("Gaming")); await run(4000);
+    expect(pos()).toBe(before); expect(cur.canUndo).toBe(false);
+    expect(cur.profiles.list.map((p) => p.name)).toEqual(["Main", "Gaming"]); expect(cur.profiles.active).toBe(named("Gaming"));
+  });
+  it("switching brings back icons, look, island and wallpaper of each one, and Undo switches back", async () => {
+    await two(); const main = pos();
+    await act(async () => { cur.setArrange({ panelArrange: "board" }); cur.setStyle({ blur: 3 }); cur.setIslandMode("notch"); cur.setWallpaper({ type: "scene", id: "aurora", moving: true, height: 1080 }); cur.addWidget("clock"); });
+    await run(4000); const gaming = pos(); expect(gaming).not.toBe(main);
+    await act(async () => cur.switchProfile("main")); await run(4000);
+    expect(pos()).toBe(main); expect(oop()).toBe(0); expect(cur.style.blur).toBe(18); expect(cur.islandMode).toBe("off"); expect(cur.wallpaper).toBeNull(); expect(cur.widgets).toHaveLength(0);
+    await act(async () => cur.undo()); await run(4000);
+    expect(cur.profiles.active).toBe(named("Gaming")); expect(pos()).toBe(gaming); expect(cur.style.blur).toBe(3); expect(cur.islandMode).toBe("notch"); expect(cur.widgets).toHaveLength(1);
+    await act(async () => cur.undo()); await run(4000);
+    expect(cur.profiles.active).toBe(named("Gaming")); expect(pos()).toBe(main); expect(cur.canUndo).toBe(false);
+  });
+  it("comes back from the settings file", async () => {
+    await two(); await act(async () => cur.setArrange({ panelArrange: "board" })); await run(4000);
+    const file = JSON.parse(JSON.stringify(h.saved.at(-1))), name = cur.profiles.active;
+    await act(async () => root.unmount()); h.load = async () => file;
+    await mount(); await run(4000);
+    expect(cur.profiles.active).toBe(name); expect(cur.opts.panelArrange).toBe("board");
+    await act(async () => cur.switchProfile("main")); await run(4000);
+    expect(cur.opts.panelArrange).toBe("stack"); expect(oop()).toBe(0);
+  });
+  it("new and renamed files are right in the waiting profile too", async () => {
+    await two();
+    await act(async () => cur.switchProfile("main")); await run(4000);
+    const f = raw().items.find((i) => i.name === "notes.txt")!;
+    await act(async () => cur.assignItem(f.id, "games")); await run(4000);
+    await act(async () => cur.switchProfile(named("Gaming"))); await run(4000);
+    const i = raw().items.indexOf(raw().items.find((x) => x.id === f.id)!);
+    raw().items[i] = { ...raw().items[i], id: f.id.replace("notes.txt", "plan.txt"), name: "plan.txt", position: { ...raw().items[i].position } };
+    await run(6000); addFile("late.pdf", 3613, 1907); await run(6000);
+    await act(async () => cur.switchProfile("main")); await run(6000);
+    expect(cur.workspace!.assignments[raw().items[i].id]).toBe("games");
+    expect(cur.workspace!.assignments[raw().items.at(-1)!.id]).toBeTruthy(); expect(oop()).toBe(0);
+  });
+  it("removes only waiting profiles, and Undo never goes to a removed one", async () => {
+    await two(); await act(async () => cur.setArrange({ panelArrange: "board" })); await run(4000);
+    await act(async () => cur.switchProfile("main")); await run(4000); expect(cur.canUndo).toBe(true);
+    await act(async () => cur.removeProfile("main")); expect(cur.profiles.list).toHaveLength(2);
+    await act(async () => cur.removeProfile(named("Gaming"))); await run(1000);
+    expect(cur.profiles.list).toHaveLength(1); expect(cur.canUndo).toBe(false);
+  });
+  it("the tray lists them and switches; paused moves nothing", async () => {
+    h.layer = true; await two(); await act(async () => cur.setArrange({ panelArrange: "board" })); await run(4000);
+    expect(h.tray.map((p: any) => [p.name, p.active])).toEqual([["Main", false], ["Gaming", true]]);
+    await act(async () => cur.setPaused(true)); const before = pos();
+    await act(async () => h.pick("main")); await run(4000);
+    expect(cur.profiles.active).toBe("main"); expect(pos()).toBe(before);
+    await act(async () => cur.setPaused(false)); await run(4000); expect(pos()).not.toBe(before); expect(oop()).toBe(0);
+  });
+  it("survives a damaged list in the file", async () => {
+    const load = h.load; h.load = async () => ({ ...(await load()), prefs: { consent: true, paused: false, profiles: { active: "x", list: [null, { id: "bad", name: "Bad", data: {} }, 5] } } });
+    await mount(); await run(4000);
+    expect(cur.profiles).toEqual({ active: "x", list: [{ id: "x", name: "Main", data: null }] }); expect(cur.error).toBeNull();
   });
 });

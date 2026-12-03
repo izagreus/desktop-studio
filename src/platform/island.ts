@@ -30,5 +30,7 @@ export const island = {
   levels: (on: boolean) => (isTauri() ? call<void>("island_levels", { on }) : Promise.resolve()),
   onLevels: (cb: (v: number[]) => void) => on<number[]>("island-levels", cb),
   onInfo: (cb: (i: IslandInfo | null) => void) => on<IslandInfo | null>("island-info", cb),
+  /** Windows could not create the island's window. */
+  onError: (cb: (why: string) => void) => on<string>("island-error", cb),
   onHidden: (cb: (hidden: boolean) => void) => on<boolean>("island-hidden", cb),
 };

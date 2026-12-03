@@ -7,6 +7,7 @@ import { History } from "../core/engine";
 import { glassScene, widgetRect } from "../core/glass";
 import { monitorGrid } from "../core/grid";
 import { normalizeWallpaper, type Wallpaper } from "../core/wallpapers";
+import { addProfile as withProfile, cleanName, mapWaiting, NO_PROFILES, normalizeProfiles, switchTo, type ProfileData } from "../core/profiles";
 import { computeLayout, DEFAULT_LAYOUT, PANEL_SPACING, UNSORTED } from "../core/layout";
 import { planFromLayout, planFromSnapshot } from "../core/plan";
 import { newId } from "../core/snapshots";
@@ -26,7 +27,7 @@ const pref = {
   set: (k: string, v: string) => { try { localStorage.setItem("desktop-studio." + k, v); } catch { /* ignore */ } },
 };
 
-type Config = { workspace: Workspace; opts: LayoutOptions };
+type Config = { workspace: Workspace; opts: LayoutOptions; profile: string };
 /** Waits before trying a failed arrange again (ms); after the last one the user gets an Arrange button. */
 const RETRY_MS = [600, 3000, 10000, 30000, 60000, 120000];
 export type Status = "loading" | "error" | "preview" | "applying" | "live" | "paused" | "needs-arrange";
@@ -48,11 +49,13 @@ export function useStudio() {
   const stateRef = useRef(state);
   stateRef.current = state;
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false); // the edit overlay is open on the desktop
   const [consent, setConsentState] = useState(() => pref.get("consent") === "yes");
   const [paused, setPausedState] = useState(() => pref.get("paused") === "yes");
   const [islandMode, setIslandMode] = useState<IslandMode>("off");
   const [islandLook, setIslandLook] = useState<IslandLook>(ISLAND_LOOK);
   const [wallpaper, setWallpaper] = useState<Wallpaper | null>(null);
+  const [profiles, setProfiles] = useState(NO_PROFILES);
   const loaded = useRef(false);
 
   // ---------------- scan ----------------
@@ -66,12 +69,14 @@ export function useStudio() {
         return base ? mergeNewItems(carryRenames(base, seen, fresh.items), fresh.items).workspace : suggestWorkspace(fresh.items);
       });
       const first = !loaded.current;
+      if (!first) setProfiles((p) => mapWaiting(p, (ws) => carryRenames(ws, seen, fresh.items)));
       if (first && persisted?.prefs) {
         pref.set("consent", persisted.prefs.consent ? "yes" : "no"); setConsentState(persisted.prefs.consent);
         pref.set("paused", persisted.prefs.paused ? "yes" : "no"); setPausedState(persisted.prefs.paused);
         setIslandMode(persisted.prefs.island ?? "off");
         setIslandLook({ ...ISLAND_LOOK, ...persisted.prefs.islandLook });
         setWallpaper(normalizeWallpaper(persisted.prefs.wallpaper));
+        setProfiles(normalizeProfiles(persisted.prefs.profiles));
       }
       if (first && persisted?.recovered) {
         setError(persisted.recovered === "backup" ? "Your settings file was damaged, so the last good copy was used." : "Your settings file was damaged, so the groups were started over. The damaged file was kept.");
@@ -109,8 +114,8 @@ export function useStudio() {
     if (!workspace || !loaded.current) return;
     const { monitorId: _m, ...keep } = opts;
     // Never lose settings silently: if the file can't be written, say so (the change is still on screen).
-    void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused, island: islandMode, islandLook, wallpaper } }).catch((e) => setError(`Your changes could not be saved: ${String(e)}`));
-  }, [workspace, opts, consent, paused, islandMode, islandLook, wallpaper]);
+    void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused, island: islandMode, islandLook, wallpaper, profiles } }).catch((e) => setError(`Your changes could not be saved: ${String(e)}`));
+  }, [workspace, opts, consent, paused, islandMode, islandLook, wallpaper, profiles]);
 
   // ---------------- derived layout ----------------
   const monitor = state?.monitors.find((m) => m.id === opts.monitorId) ?? state?.monitors[0];
@@ -185,8 +190,8 @@ export function useStudio() {
 
   // The desktop already matches: remember this configuration as "applied" (start point for Undo).
   useEffect(() => {
-    if (workspace && plan && plan.moves.length === 0 && !applied.current) applied.current = { workspace, opts };
-  }, [workspace, opts, plan]);
+    if (workspace && plan && plan.moves.length === 0 && !applied.current) applied.current = { workspace, opts, profile: profiles.active };
+  }, [workspace, opts, plan, profiles.active]);
 
   // ---------------- glass fallback + wallpaper info ----------------
   const [wallInfo, setWallInfo] = useState<WallInfo | null>(null);
@@ -218,7 +223,7 @@ export function useStudio() {
     if (!isLive || !workspace) return;
     setBusy(true);
     const before = applied.current;
-    const cfg: Config = { workspace, opts };
+    const cfg: Config = { workspace, opts, profile: profiles.active };
     const appliedState = state, appliedGrid = grid, appliedLayout = layout;
     try {
       history.current ??= new History(platform.adapterFor(sourceId), platform.snapshots);
@@ -258,7 +263,7 @@ export function useStudio() {
       dirty.current = false;
       immediate.current = false;
       if (workspace) {
-        const now: Config = { workspace, opts };
+        const now: Config = { workspace, opts, profile: profiles.active };
         rememberForUndo(applied.current, now);
         applied.current = now;
       }
@@ -280,12 +285,56 @@ export function useStudio() {
     const prev = undoStack.current.pop();
     setUndoCount(undoStack.current.length);
     if (!prev) return;
+    // The step before was a profile switch: go back to that profile as it was left.
+    if (prev.profile !== profiles.active) { switchProfile(prev.profile); skipUndoPush.current = true; return; }
     // Files that appeared since that step keep a group instead of dropping into "Unsorted".
     setWorkspace(state ? mergeNewItems(prev.workspace, state.items).workspace : prev.workspace);
     setOpts({ ...prev.opts, monitorId: opts.monitorId });
     changed();
     skipUndoPush.current = true; // after changed(): undoing is not itself an Undo step
   };
+
+  // ---------------- profiles ----------------
+  const liveData = (ws: Workspace): ProfileData => {
+    const { monitorId: _m, ...keep } = opts;
+    return { workspace: ws, opts: keep, island: islandMode, islandLook, wallpaper };
+  };
+  /** Starts as a copy of what is on the desktop now, so nothing moves. */
+  const addProfile = (name: string) => {
+    if (!workspace || busy) return;
+    const id = newId("profile");
+    setProfiles(withProfile(profiles, id, name, liveData(workspace)));
+    if (applied.current) applied.current = { ...applied.current, profile: id };
+  };
+  const renameProfile = (id: string, name: string) => setProfiles((p) => ({ ...p, list: p.list.map((x) => (x.id === id ? { ...x, name: cleanName(name) || x.name } : x)) }));
+  /** Only a waiting profile can be removed; the desktop does not change. */
+  const removeProfile = (id: string) => {
+    if (id === profiles.active) return;
+    setProfiles((p) => ({ ...p, list: p.list.filter((x) => x.id !== id) }));
+    undoStack.current = undoStack.current.filter((c) => c.profile !== id);
+    setUndoCount(undoStack.current.length);
+  };
+  /** One Undo step. The icons move through the same checked apply as every other change. */
+  const switchProfile = (id: string) => {
+    if (!workspace || busy || editing) return;
+    const r = switchTo(profiles, id, liveData(workspace));
+    if (!r) return;
+    setProfiles(r.profiles);
+    setWorkspace(state ? mergeNewItems(r.data.workspace, state.items).workspace : r.data.workspace);
+    setOpts((o) => ({ ...DEFAULT_LAYOUT, ...r.data.opts, kind: "panels", monitorId: o.monitorId }));
+    setIslandMode(r.data.island);
+    setIslandLook({ ...ISLAND_LOOK, ...r.data.islandLook });
+    setWallpaper(r.data.wallpaper);
+    immediate.current = true;
+    changed();
+  };
+  // The tray menu lists the profiles too, so switching does not need the window.
+  const [trayTick, setTrayTick] = useState(0); // a click there flips the check mark by itself, so every click sends the list again
+  const trayKey = JSON.stringify(profiles.list.map((p) => [p.id, p.name, p.id === profiles.active]));
+  useEffect(() => {
+    if (desktopLayer.available()) void desktopLayer.trayProfiles(profiles.list.map((p) => ({ id: p.id, name: p.name, active: p.id === profiles.active }))).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trayKey, trayTick]);
 
   /** Put every icon back where it was before Desktop Studio first arranged the desktop. */
   const restoreOriginal = async () => {
@@ -369,6 +418,10 @@ export function useStudio() {
     ...(sky?.place ? { weather: weather[weatherKey(sky.place)], place: sky.place.name, fahrenheit: sky.fahrenheit } : {}),
   };
   const islandKey = JSON.stringify(islandInfo);
+  useEffect(() => {
+    const off = island.onError((e) => setError(`The island could not be shown: ${e}`));
+    return () => void off.then((f) => f());
+  }, []);
   useEffect(() => {
     if (desktopLayer.available()) void island.set(islandInfo).catch((e) => setError(`The island could not be shown: ${String(e)}`));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -539,7 +592,6 @@ export function useStudio() {
   }, [widgetsOn, grid, isLive]);
 
   // ---------------- edit on the desktop ----------------
-  const [editing, setEditing] = useState(false);
   const openEdit = async () => {
     if (!isLive || !grid) return;
     if (!consent) { setAskConsent(true); return; }
@@ -551,8 +603,8 @@ export function useStudio() {
   styleRef.current = style;
   const wallRef = useRef({ we: weActive, wallpaper });
   wallRef.current = { we: weActive, wallpaper };
-  const ref = useRef({ openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets });
-  ref.current = { openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets };
+  const ref = useRef({ openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets, switchProfile });
+  ref.current = { openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets, switchProfile };
   useEffect(() => {
     if (!desktopLayer.available()) return;
     const offs = [
@@ -566,6 +618,7 @@ export function useStudio() {
         void ref.current.scan().finally(() => { syncing.current = false; dirty.current = true; setTick((n) => n + 1); });
       }),
       desktopLayer.onEditToggle(() => void (ref.current.editing ? ref.current.closeEdit() : ref.current.openEdit())),
+      desktopLayer.onProfile((id) => { ref.current.switchProfile(id); setTrayTick((n) => n + 1); }),
       desktopLayer.onEditState(setEditing),
       desktopLayer.onRestored(() => {
         setWidgetError(null);
@@ -613,6 +666,7 @@ export function useStudio() {
         const same = key(prev) === key(fresh);
         if (!same) {
           setWorkspace((ws) => (ws ? mergeNewItems(carryRenames(ws, prev.items, fresh.items), fresh.items).workspace : ws));
+          setProfiles((p) => mapWaiting(p, (ws) => carryRenames(ws, prev.items, fresh.items)));
           setState(fresh);
         }
         if (w.consent && !w.paused && (!same || owed)) repair();
@@ -648,6 +702,7 @@ export function useStudio() {
     setArrange, pinGroup, resizeGroup, tidyUp,
     style, styleFor, setStyle, setGroupStyle, resetGroupStyle,
     widgets, weather, addWidget, removeWidget, setWidget, placeWidget,
+    profiles, addProfile, renameProfile, removeProfile, switchProfile,
     islandMode, setIslandMode, islandLook, setIslandLook, wallpaper, setWallpaper,
     widgetsOn, setWidgetsOn, widgetError, weActive, editing, openEdit, closeEdit, autostart, setAutostart,
   };

@@ -162,14 +162,41 @@ async fn autostart_set(app: tauri::AppHandle, enabled: bool) -> Result<bool, Str
 }
 
 /// Tray icon: the app keeps running there so the desktop widgets stay alive when the window is closed.
-fn build_tray(app: &tauri::App) -> tauri::Result<()> {
-    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
-    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+#[derive(serde::Deserialize)]
+struct TrayProfile {
+    id: String,
+    name: String,
+    active: bool,
+}
+
+/// Also called again whenever the profiles change. A clicked check item flips itself, so the list is always rebuilt.
+fn tray_menu(app: &tauri::AppHandle, profiles: &[TrayProfile]) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
     let open = MenuItem::with_id(app, "open", "Open Desktop Studio", true, None::<&str>)?;
     let edit = MenuItem::with_id(app, "edit", "Edit desktop  (Ctrl+Alt+E)", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit (removes the widgets)", true, None::<&str>)?;
-    let sep = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&open, &edit, &sep, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &edit])?;
+    if profiles.len() > 1 {
+        let sub = Submenu::new(app, "Profiles", true)?;
+        for p in profiles {
+            // "&" would underline the next letter.
+            sub.append(&CheckMenuItem::with_id(app, format!("profile:{}", p.id), p.name.replace('&', "&&"), true, p.active, None::<&str>)?)?;
+        }
+        menu.append(&sub)?;
+    }
+    menu.append_items(&[&PredefinedMenuItem::separator(app)?, &quit])?;
+    Ok(menu)
+}
+
+#[tauri::command]
+fn tray_profiles(app: tauri::AppHandle, profiles: Vec<TrayProfile>) -> Result<(), String> {
+    let menu = tray_menu(&app, &profiles).map_err(|e| e.to_string())?;
+    app.tray_by_id("main-tray").ok_or("no tray")?.set_menu(Some(menu)).map_err(|e| e.to_string())
+}
+
+fn build_tray(app: &tauri::App) -> tauri::Result<()> {
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    let menu = tray_menu(app.handle(), &[])?;
     let mut tray = TrayIconBuilder::with_id("main-tray")
         .tooltip("Desktop Studio")
         .menu(&menu)
@@ -180,7 +207,11 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
                 let _ = app.emit_to("main", "edit-toggle", ());
             }
             "quit" => app.exit(0),
-            _ => {}
+            id => {
+                if let Some(p) = id.strip_prefix("profile:") {
+                    let _ = app.emit_to("main", "profile-switch", p);
+                }
+            }
         })
         .on_tray_icon_event(|tray, e| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
@@ -272,6 +303,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            tray_profiles,
             scan_desktop,
             set_desktop_positions,
             list_snapshots,

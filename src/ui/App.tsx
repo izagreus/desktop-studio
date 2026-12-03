@@ -91,7 +91,7 @@ function Settings({ s, up, onClose }: { s: Studio; up: Updates; onClose: () => v
         hint={s.weActive ? "Working with Wallpaper Engine (clear glass over your live wallpaper)" : "Off = panels are drawn into the wallpaper"} />}
       {s.isLive && (
         <div className="isl-set">
-          <span className="toggle-text"><b>Top of the screen</b><small>Time, weather and music</small></span>
+          <span className="toggle-text"><b>Top of the screen</b><small>Time, weather and music. On the desktop, behind open apps</small></span>
           <div className="seg small" role="group" aria-label="Top of the screen">
             {(["off", "notch", "island"] as const).map((m) => <button key={m} className={s.islandMode === m ? "on" : ""} aria-pressed={s.islandMode === m} onClick={() => s.setIslandMode(m)}>{m[0].toUpperCase() + m.slice(1)}</button>)}
           </div>
@@ -152,6 +152,56 @@ function ConsentDialog({ s }: { s: Studio }) {
   );
 }
 
+function ProfileMenu({ s }: { s: Studio }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState<string | null>(null); // the name being typed for a new profile
+  const [sure, setSure] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = () => { setOpen(false); setName(null); setSure(null); };
+    const off = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) close(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    window.addEventListener("mousedown", off); window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("mousedown", off); window.removeEventListener("keydown", esc); };
+  }, [open]);
+  const { active, list } = s.profiles;
+  const stuck = s.busy || s.editing;
+  return (
+    <div className="anchor" ref={box}>
+      <button className={`btn ghost ${open ? "on" : ""}`} aria-expanded={open} title="Switch between whole desktop set-ups" onClick={() => setOpen((v) => !v)}>
+        <span className="prof-now" dir="auto">{list.find((p) => p.id === active)?.name ?? "Profiles"}</span> ▾
+      </button>
+      {open && (
+        <div className="popover profiles" role="dialog" aria-label="Profiles">
+          {list.length < 2 && <p className="note">Save different set-ups, for example Gaming and Work. Each keeps its own groups, widgets, look, wallpaper and island.</p>}
+          {list.map((p) => sure === p.id ? (
+            <div className="confirm-row" key={p.id}>
+              <span>Remove “<bdi>{p.name}</bdi>”? Your desktop and files stay as they are.</span>
+              <button className="btn danger" onClick={() => { s.removeProfile(p.id); setSure(null); }}>Remove</button>
+              <button className="btn ghost" onClick={() => setSure(null)}>Cancel</button>
+            </div>
+          ) : (
+            <div className={`prof ${p.id === active ? "on" : ""}`} key={p.id}>
+              {p.id === active
+                ? <><span className="prof-dot" aria-label="Active">✓</span><input key={p.name} dir="auto" aria-label="Profile name" title="Click to rename" maxLength={30} defaultValue={p.name}
+                    onBlur={(e) => s.renameProfile(p.id, e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} /></>
+                : <><button className="prof-go" disabled={stuck} onClick={() => { s.switchProfile(p.id); setOpen(false); }}><span className="prof-dot" /><span dir="auto">{p.name}</span></button>
+                  <button className="icon-btn" aria-label={`Remove ${p.name}`} title="Remove" onClick={() => setSure(p.id)}>✕</button></>}
+            </div>
+          ))}
+          {name === null
+            ? <button className="menu-btn" disabled={stuck} onClick={() => setName("")}>+ New profile<small>Starts as a copy of your desktop now</small></button>
+            : <form className="prof-new" onSubmit={(e) => { e.preventDefault(); if (name.trim()) { s.addProfile(name); setName(null); } }}>
+                <input autoFocus dir="auto" aria-label="New profile name" placeholder="Name, e.g. Gaming" maxLength={30} value={name} onChange={(e) => setName(e.target.value)} />
+                <button className="btn primary" disabled={!name.trim() || stuck}>Create</button>
+              </form>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function App() {
   const s = useStudio();
   const up = useUpdate();
@@ -168,6 +218,7 @@ export function App() {
         <div className="brand"><span className="logo" aria-hidden>▦</span>Desktop Studio</div>
         <StatusPill s={s} />
         <span className="grow" />
+        <ProfileMenu s={s} />
         <button className="btn ghost" disabled={!s.canUndo || s.busy} onClick={s.undo} title="Undo the last change">↶ Undo</button>
         {s.isLive && (
           <button className="btn primary" onClick={() => void (s.editing ? s.closeEdit() : s.openEdit())} title="Drag and resize groups right on your desktop (Ctrl+Alt+E)">

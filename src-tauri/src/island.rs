@@ -1,6 +1,6 @@
 //! Optional notch / floating island: a small window at the top centre of the main screen with the time,
 //! the weather and the playing song. Off unless the user turns it on. The window never moves or resizes (that made the
-//! shape jump); a window region cuts it to what it shows, so clicks beside it reach the desktop. It never takes the keyboard focus, and hides while an app is full screen.
+//! shape jump); a window region cuts it to what it shows, so clicks beside it reach the desktop. It never takes the keyboard focus, and rests while an app is full screen.
 //! It belongs to the desktop: it is kept directly above the desktop window in the z-order, so every app covers it.
 
 use serde_json::Value;
@@ -23,15 +23,43 @@ struct Inner {
 #[derive(Default)]
 pub struct IslandState(Mutex<Inner>);
 
-/// A game, video or presentation fills the screen (documented shell query; also true for full-screen windows).
+/// A game, video or presentation fills the screen (documented shell query). The query alone is not enough: an invisible
+/// overlay over the whole screen (graphics drivers, laptop tools, recorders) also makes Windows answer "busy", all day long.
+/// So except for exclusive full screen, the window in use must fill its screen too.
 pub fn fullscreen() -> bool {
     #[cfg(windows)]
     unsafe {
         use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN};
-        return matches!(SHQueryUserNotificationState(), Ok(s) if s == QUNS_BUSY || s == QUNS_RUNNING_D3D_FULL_SCREEN || s == QUNS_PRESENTATION_MODE);
+        return match SHQueryUserNotificationState() {
+            Ok(s) if s == QUNS_RUNNING_D3D_FULL_SCREEN => true,
+            Ok(s) if s == QUNS_BUSY || s == QUNS_PRESENTATION_MODE => foreground_fills_screen(),
+            _ => false,
+        };
     }
     #[cfg(not(windows))]
     false
+}
+
+/// The window in use covers its whole screen and is not the desktop itself.
+#[cfg(windows)]
+unsafe fn foreground_fills_screen() -> bool {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+    use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowRect};
+    let fg = GetForegroundWindow();
+    if fg.is_invalid() {
+        return false;
+    }
+    let mut name = [0u16; 32];
+    let n = GetClassNameW(fg, &mut name) as usize;
+    if matches!(String::from_utf16_lossy(&name[..n]).as_str(), "Progman" | "WorkerW") {
+        return false;
+    }
+    let mut r = RECT::default();
+    let mut m = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    GetWindowRect(fg, &mut r).is_ok()
+        && GetMonitorInfoW(MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST), &mut m).as_bool()
+        && r.left <= m.rcMonitor.left && r.top <= m.rcMonitor.top && r.right >= m.rcMonitor.right && r.bottom >= m.rcMonitor.bottom
 }
 
 #[tauri::command]
@@ -130,8 +158,11 @@ pub async fn island_set(app: AppHandle, state: tauri::State<'_, IslandState>, in
     Ok(())
 }
 
-/// Owns the window: creates it, hides it during full screen, closes it when turned off, then ends.
+/// Owns the window: creates it, keeps it in its place, closes it when turned off, then ends. It is never hidden: a full-screen
+/// app covers it anyway, and a wrong "full screen" answer must not make it disappear. The page only rests then.
 fn watch(app: AppHandle) {
+    let mut resting = false;
+    let mut told = false;
     loop {
         let size = {
             let state = app.state::<IslandState>();
@@ -162,6 +193,12 @@ fn watch(app: AppHandle) {
                 .drag_and_drop(false)
                 .inner_size(FULL.0, FULL.1)
                 .build()
+                .inspect_err(|e| {
+                    // Tried again every round; said once.
+                    if !std::mem::replace(&mut told, true) {
+                        let _ = app.emit_to("main", "island-error", e.to_string());
+                    }
+                })
                 .ok()
                 .inspect(|w| {
                     place(&app, w);
@@ -169,12 +206,15 @@ fn watch(app: AppHandle) {
                 })
         });
         if let Some(w) = w {
-            let hide = fullscreen();
-            if hide == w.is_visible().unwrap_or(false) {
-                let _ = if hide { w.hide() } else { w.show() };
-                let _ = app.emit_to("island", "island-hidden", hide);
+            let rest = fullscreen();
+            if !w.is_visible().unwrap_or(false) {
+                let _ = w.show();
             }
-            if !hide {
+            if rest != resting {
+                resting = rest;
+                let _ = app.emit_to("island", "island-hidden", rest);
+            }
+            if !rest {
                 let moved = place(&app, &w);
                 cut(&w, &app.state::<IslandState>(), size, moved);
                 sit_on_desktop(&w);

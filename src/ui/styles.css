@@ -263,3 +263,17 @@ html.desktop-view, html.desktop-view body { background: transparent; overflow: h
 .wp-sites small { color: var(--text-3); }
 .wp-folder { display: flex; gap: 8px; margin: 0; font-size: 12px; color: var(--text-2); }
 .wp-folder span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- profiles ---------- */
+.prof-now { display: inline-block; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.profiles .note { margin: 4px 10px 8px; }
+.prof { display: flex; align-items: center; border-radius: 8px; }
+.prof:not(.on):hover { background: var(--hover); }
+.prof.on { gap: 8px; padding: 4px 10px; }
+.prof-dot { flex: none; width: 16px; color: var(--accent); font-weight: 700; }
+.prof-go { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 9px 10px; border: 0; background: none; cursor: pointer; font-weight: 600; }
+.prof-go span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prof input, .prof-new input { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 7px; background: none; color: inherit; font: inherit; font-weight: 600; }
+.prof input { margin-left: -8px; text-align: left; }
+.prof input:hover, .prof input:focus, .prof-new input { border-color: var(--line-strong); }
+.prof-new { display: flex; gap: 8px; padding: 8px 10px; }
