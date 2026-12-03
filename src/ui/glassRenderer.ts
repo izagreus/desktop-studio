@@ -14,7 +14,7 @@ export interface Background {
   union: Rect;
 }
 
-function drawBackground(ctx: OffscreenCanvasRenderingContext2D, W: number, H: number, bg: Background) {
+export function drawBackground(ctx: OffscreenCanvasRenderingContext2D, W: number, H: number, bg: Background) {
   ctx.fillStyle = bg.color;
   ctx.fillRect(0, 0, W, H);
   const img = bg.image;

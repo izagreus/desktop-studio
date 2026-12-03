@@ -22,10 +22,11 @@ Desktop Studio sorts the icons on your Windows desktop into glass groups that yo
 - Edit right on the desktop with Ctrl+Alt+E: drag and resize groups with the mouse.
 - Choose color, transparency, image and corners, per group or for all.
 - Add a clock (five faces), a calendar with the Hijri date, or your city's weather (data by Open-Meteo.com).
-- Optional notch or floating island with time, weather, the song's cover and media buttons, and bars that move with the sound. It stays on the desktop, under your open apps.
+- Optional notch or floating island with time, weather, the song's cover and media buttons, and bars that move with the sound, solid or glass. It stays on the desktop, under your open apps.
 - Optional wallpapers, off until you turn them on: six built-in scenes, still or moving up to 4K, or your own pictures and videos. Movement pauses while a game or a maximised window covers the desktop.
 - Save profiles, for example Gaming and Work, and switch the whole desktop set-up from the app or the tray.
 - Reset the look and layout to the defaults with one button.
+- Turn icon sorting, group panels, widgets and the live layer on or off, each with its own switch.
 - Works with Wallpaper Engine.
 - Asks once before moving any icon, saves a restore point before each arrangement and can bring back your original desktop.
 

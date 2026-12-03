@@ -57,6 +57,18 @@ function Scene({ id, w, h, moving }: { id: string; w: number; h: number; moving:
   return <canvas key={id} ref={ref} width={w} height={h} className="wp-fill" />;
 }
 
+/** A still of a built-in scene at any size; null without WebGL. */
+export async function sceneStill(id: string, w: number, h: number): Promise<ImageBitmap | null> {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const draw = setup(c, id);
+  if (!draw) return null;
+  draw(STILL_T);
+  const img = await createImageBitmap(c);
+  c.getContext("webgl")?.getExtension("WEBGL_lose_context")?.loseContext();
+  return img;
+}
+
 const thumbs = new Map<string, string>();
 /** Small still of a built-in scene, drawn once. */
 export function sceneThumb(id: string): string {

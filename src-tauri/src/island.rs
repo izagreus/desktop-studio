@@ -117,6 +117,48 @@ fn place(app: &AppHandle, w: &tauri::WebviewWindow) -> bool {
     true
 }
 
+/// No title bar, ever. The window toolkit keeps the title bar style on its borderless windows, and Windows may paint that
+/// title bar itself on a window with a region: white strips beside the notch on some PCs. So the style is removed, kept away
+/// when the toolkit sets it again, and the painting messages are answered without painting.
+#[cfg(windows)]
+mod bare {
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_STYLE, STYLESTRUCT, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SWP_NOZORDER, WM_NCACTIVATE, WM_NCPAINT, WM_STYLECHANGING, WS_CAPTION, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
+    };
+    /// Undocumented: themed caption and frame painting.
+    const WM_NCUAHDRAWCAPTION: u32 = 0xAE;
+    const WM_NCUAHDRAWFRAME: u32 = 0xAF;
+
+    pub fn style(old: u32) -> u32 {
+        (old & !(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX).0) | WS_POPUP.0
+    }
+
+    unsafe extern "system" fn hook(h: HWND, msg: u32, w: WPARAM, l: LPARAM, _id: usize, _data: usize) -> LRESULT {
+        match msg {
+            WM_NCPAINT | WM_NCUAHDRAWCAPTION | WM_NCUAHDRAWFRAME => return LRESULT(0),
+            // -1: change the state without painting (documented).
+            WM_NCACTIVATE => return DefSubclassProc(h, msg, w, LPARAM(-1)),
+            WM_STYLECHANGING if w.0 as i32 == GWL_STYLE.0 && l.0 != 0 => {
+                let s = &mut *(l.0 as *mut STYLESTRUCT);
+                s.styleNew = style(s.styleNew);
+                return LRESULT(0);
+            }
+            _ => {}
+        }
+        DefSubclassProc(h, msg, w, l)
+    }
+
+    /// Only on the thread that owns the window.
+    pub unsafe fn apply(h: HWND) {
+        let _ = SetWindowSubclass(h, Some(hook), 1, 0);
+        SetWindowLongPtrW(h, GWL_STYLE, style(GetWindowLongPtrW(h, GWL_STYLE) as u32) as isize);
+        let _ = SetWindowPos(h, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+}
+
 /// Directly above the desktop, below every app. "Show desktop" (Win+D) raises the desktop window, so this is repeated.
 fn sit_on_desktop(w: &tauri::WebviewWindow) {
     #[cfg(windows)]
@@ -201,6 +243,17 @@ fn watch(app: AppHandle) {
                 })
                 .ok()
                 .inspect(|w| {
+                    #[cfg(windows)]
+                    if let Ok(h) = w.hwnd() {
+                        let raw = h.0 as usize;
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        // Waited for (the window is still hidden), so it never shows a title bar.
+                        let _ = app.run_on_main_thread(move || {
+                            unsafe { bare::apply(windows::Win32::Foundation::HWND(raw as *mut _)) };
+                            let _ = tx.send(());
+                        });
+                        let _ = rx.recv_timeout(std::time::Duration::from_secs(2));
+                    }
                     place(&app, w);
                     cut(w, &app.state::<IslandState>(), size, true);
                 })
@@ -355,6 +408,12 @@ mod tests {
         let (_, _, b) = super::media::art().expect("art").expect("a cover");
         println!("playing {} type {:?} bytes {}", m.playing, super::picture_type(&b), b.len());
         std::fs::write(std::path::Path::new(&std::env::var("ART_OUT").unwrap()).join("art.bin"), b).unwrap();
+    }
+
+    #[test]
+    fn no_title_bar_style() {
+        // What the toolkit gives a visible borderless window.
+        assert_eq!(super::bare::style(0x14C9_0000), 0x9400_0000);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { STYLE_PRESETS, type PanelStyle } from "../core/style";
 import type { LayoutOptions } from "../core/types";
+import { GLASS_TINT } from "../platform/island";
 import { Canvas } from "./Canvas";
 import { GroupsPanel } from "./GroupsPanel";
 import { Icon, Logo, Mini } from "./icons";
@@ -49,14 +50,14 @@ function StatusPill({ s }: { s: Studio }) {
     preview: "Preview with sample icons",
     applying: "Arranging…",
     live: "Live on your desktop",
-    paused: "Paused",
+    paused: "Not arranging icons",
     "needs-arrange": `${s.outOfPlace} icons out of place`,
   };
   return (
     <div className={`status ${s.status}`}>
       <span className="status-dot" />
       <span>{text[s.status]}</span>
-      {s.status === "paused" && <button className="link" onClick={() => s.setPaused(false)}>Resume</button>}
+      {s.status === "paused" && <button className="link" onClick={() => s.setPaused(false)}>Turn on</button>}
       {s.status === "needs-arrange" && !s.blocker && <button className="link" onClick={s.arrange}>Arrange</button>}
     </div>
   );
@@ -83,9 +84,11 @@ function Settings({ s, up, onClose }: { s: Studio; up: Updates; onClose: () => v
   return (
     <div className="popover settings" ref={box} role="dialog" aria-label="Settings">
       {s.autostart !== null && <Toggle on={!!s.autostart} onChange={(v) => void s.setAutostart(v)} label="Start with Windows" hint="Needed to keep your organized desktop after a restart" />}
-      {s.isLive && <Toggle on={!s.paused} onChange={(v) => s.setPaused(!v)} label="Apply changes automatically" hint="Off = changes wait until you resume" />}
-      {s.isLive && <Toggle on={s.widgetsOn} onChange={(v) => void s.setWidgetsOn(v)} label="Live panels behind icons"
-        hint={s.weActive ? "Working with Wallpaper Engine (clear glass over your live wallpaper)" : "Off = panels are drawn into the wallpaper"} />}
+      {s.isLive && <Toggle on={!s.paused} onChange={(v) => s.setPaused(!v)} label="Arrange icons" hint="Off = your icons stay where you put them" />}
+      {s.isLive && <Toggle on={s.features.groups} onChange={(groups) => s.setFeature({ groups })} label="Group panels" hint="The glass and names behind your icons" />}
+      {s.isLive && <Toggle on={s.features.widgets} onChange={(widgets) => s.setFeature({ widgets })} label="Widgets" hint="Clock, calendar and weather" />}
+      {s.isLive && <Toggle on={s.widgetsOn} onChange={(v) => void s.setWidgetsOn(v)} label="Live layer behind icons"
+        hint={s.weActive ? "Working with Wallpaper Engine (clear glass over your live wallpaper)" : "Needed for widgets and wallpapers. Off = panels are drawn into the Windows wallpaper"} />}
       {s.isLive && (
         <div className="isl-set">
           <span className="toggle-text"><b>Top of the screen</b><small>Time, weather and music. On the desktop, behind open apps</small></span>
@@ -96,14 +99,20 @@ function Settings({ s, up, onClose }: { s: Studio; up: Updates; onClose: () => v
       )}
       {s.isLive && s.islandMode !== "off" && (
         <div className="isl-look">
+          <div className="seg small" role="group" aria-label="Material">
+            {[false, true].map((g) => <button key={String(g)} className={!!s.islandLook.glass === g ? "on" : ""} aria-pressed={!!s.islandLook.glass === g}
+              onClick={() => { if (!!s.islandLook.glass !== g) s.setIslandLook({ ...s.islandLook, glass: g, opacity: g ? GLASS_TINT : 1 }); }}>{g ? "Glass" : "Solid"}</button>)}
+          </div>
           <label><input type="color" value={s.islandLook.color} onChange={(e) => s.setIslandLook({ ...s.islandLook, color: e.target.value })} />Color</label>
           <label><input type="color" value={s.islandLook.text} onChange={(e) => s.setIslandLook({ ...s.islandLook, text: e.target.value })} />Text</label>
-          <label>Opacity<input type="range" min={0.1} max={1} step={0.01} value={s.islandLook.opacity} onChange={(e) => s.setIslandLook({ ...s.islandLook, opacity: +e.target.value })} /></label>
+          <label>{s.islandLook.glass ? "Tint" : "Opacity"}<input type="range" min={s.islandLook.glass ? 0 : 0.1} max={1} step={0.01} value={s.islandLook.opacity} onChange={(e) => s.setIslandLook({ ...s.islandLook, opacity: +e.target.value })} /></label>
         </div>
       )}
       {s.widgetError && <p className="note">{s.widgetError}</p>}
       <div className="sep" />
-      {up.available && <button className="menu-btn" disabled={up.phase === "checking" || up.phase === "installing"} onClick={up.check}>Check for updates<small>{UPDATE_TEXT[up.phase]}{up.phase === "latest" && up.version ? ` (${up.version})` : ""}</small></button>}
+      {s.isLive && <Toggle on={s.shortcut} onChange={s.setShortcut} label="Ctrl+Alt+E" hint="Edit the desktop from anywhere" />}
+      {up.available && <Toggle on={up.auto} onChange={up.setAuto} label="Find updates automatically" />}
+      {up.available && <button className="menu-btn" disabled={up.phase === "checking" || up.phase === "installing"} onClick={up.check}>Check for updates<small>{up.phase === "idle" && !up.auto ? "Only when you press this" : UPDATE_TEXT[up.phase]}{up.phase === "latest" && up.version ? ` (${up.version})` : ""}</small></button>}
       <button className="menu-btn" onClick={() => { s.tidyUp(); onClose(); }}>Tidy up<small>Forget moved and resized groups</small></button>
       <button className="menu-btn" onClick={() => { s.resetGroups(); onClose(); }}>Re-sort icons into groups<small>Start the groups over automatically</small></button>
       {sureReset ? (
@@ -206,7 +215,7 @@ export function App() {
   const [scope, setScope] = useState("all"); // what Customize edits: all groups, one group or one widget
   const [settings, setSettings] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  const [startupHidden, setStartupHidden] = useState(false);
+  const [startupHidden, setStartupHidden] = useState(() => localStorage.getItem("desktop-studio.startup-note") === "off");
   const o = s.opts;
 
   return (
@@ -232,7 +241,7 @@ export function App() {
         <div className="toast startup-note" role="status">
           <span>To keep your desktop organized after you restart the computer, Desktop Studio has to <b>start with Windows</b>. Without it, the groups and panels disappear until you open the app again.</span>
           <button className="btn primary small" onClick={() => void s.setAutostart(true)}>Turn on</button>
-          <button className="link" onClick={() => setStartupHidden(true)}>Not now</button>
+          <button className="link" onClick={() => { localStorage.setItem("desktop-studio.startup-note", "off"); setStartupHidden(true); }}>Not now</button>
         </div>
       )}
 

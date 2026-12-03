@@ -17,7 +17,7 @@ const h = vi.hoisted(() => {
     getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, String(v)),
     removeItem: (k: string) => void m.delete(k), clear: () => m.clear(),
   } });
-  return { adapter: null as any, store: null as any, load: null as any, saved: [] as any[], layer: false, scenes: [] as any[], edit: null as any, island: [] as any[], shows: [] as any[], restored: null as any, tray: null as any, pick: null as any };
+  return { adapter: null as any, store: null as any, load: null as any, saved: [] as any[], layer: false, scenes: [] as any[], edit: null as any, island: [] as any[], shows: [] as any[], restored: null as any, tray: null as any, pick: null as any, keys: [] as boolean[] };
 });
 vi.mock("../platform/api", () => ({
   platform: {
@@ -31,7 +31,7 @@ vi.mock("../platform/api", () => ({
 }));
 vi.mock("../platform/desktopLayer", () => {
   const off = async () => () => {};
-  return { widgetKey: (id: string) => `w:${id}`, desktopLayer: { available: () => h.layer, show: async (b: any) => { h.shows.push(b); }, hide: async () => {}, update: async (s: any) => { h.scenes.push(s); }, closeEdit: async () => {}, openEdit: async () => {}, onEdit: async (cb: any) => { h.edit = cb; return () => {}; }, trayProfiles: async (p: any) => { h.tray = p; }, onProfile: async (cb: any) => { h.pick = cb; return () => {}; }, onEditToggle: off, onEditState: off, onRestored: async (cb: any) => { h.restored = cb; return () => {}; }, onFailed: off } };
+  return { widgetKey: (id: string) => `w:${id}`, desktopLayer: { available: () => h.layer, show: async (b: any) => { h.shows.push(b); }, hide: async () => {}, update: async (s: any) => { h.scenes.push(s); }, closeEdit: async () => {}, openEdit: async () => {}, onEdit: async (cb: any) => { h.edit = cb; return () => {}; }, trayProfiles: async (p: any) => { h.tray = p; }, shortcut: async (on: boolean) => { h.keys.push(on); }, onProfile: async (cb: any) => { h.pick = cb; return () => {}; }, onEditToggle: off, onEditState: off, onRestored: async (cb: any) => { h.restored = cb; return () => {}; }, onFailed: off } };
 });
 vi.mock("../platform/island", () => ({ ISLAND_LOOK: { color: "#0b0c0f", text: "#ffffff", opacity: 1 }, island: { set: async (i: any) => { h.island.push(i); }, onError: async () => () => {} } }));
 import { useStudio } from "./useStudio";
@@ -302,6 +302,46 @@ describe("profiles", () => {
     const load = h.load; h.load = async () => ({ ...(await load()), prefs: { consent: true, paused: false, profiles: { active: "x", list: [null, { id: "bad", name: "Bad", data: {} }, 5] } } });
     await mount(); await run(4000);
     expect(cur.profiles).toEqual({ active: "x", list: [{ id: "x", name: "Main", data: null }] }); expect(cur.error).toBeNull();
+  });
+});
+
+describe("everything is optional", () => {
+  const last = () => h.scenes.at(-1);
+  it("group panels off: no glass, no icon moves, and back again", async () => {
+    h.layer = true; await mount(); await run(6000); expect(last().panels.length).toBeGreaterThan(0);
+    const at = () => JSON.stringify(raw().items.map((i) => i.position)), before = at();
+    await act(async () => cur.setFeature({ groups: false })); await run(4000);
+    expect(last().panels).toEqual([]); expect(last().frames).toEqual([]); expect(at()).toBe(before);
+    await act(async () => cur.setFeature({ groups: true })); await run(1000);
+    expect(last().panels.length).toBeGreaterThan(0); expect(at()).toBe(before);
+  });
+  it("arranging off: icons stay put, nothing is asked, groups can't be dragged on the desktop", async () => {
+    localStorage.clear(); h.layer = true; await mount(); await act(async () => cur.setPaused(true)); await run(2000);
+    const at = () => JSON.stringify(raw().items.map((i) => i.position)), before = at();
+    await act(async () => cur.setArrange({ panelArrange: "board" })); await run(6000);
+    addFile("new.pdf", 3613, 1907); await run(6000);
+    expect(JSON.stringify(raw().items.slice(0, -1).map((i) => i.position))).toBe(before);
+    expect(cur.askConsent).toBe(false); expect(last().frames).toEqual([]);
+    await act(async () => cur.openEdit()); expect(cur.error).toContain("nothing to edit");
+  });
+  it("widgets off hides them but keeps them; adding one shows them", async () => {
+    h.layer = true; await mount(); await run(5000); await act(async () => { cur.addWidget("clock"); }); await run(2000);
+    expect(last().widgets).toHaveLength(1);
+    await act(async () => cur.setFeature({ widgets: false })); await run(2000);
+    expect(last().widgets).toEqual([]); expect(last().frames.some((f: any) => f.sizes)).toBe(false); expect(cur.widgets).toHaveLength(1); expect(oop()).toBe(0);
+    await act(async () => { cur.addWidget("calendar"); }); await run(2000); expect(last().widgets).toHaveLength(2);
+  });
+  it("comes back from the settings file; old files have everything on", async () => {
+    h.layer = true; h.keys = []; await mount(); await run(4000); expect(cur.features).toEqual({ groups: true, widgets: true }); expect(h.keys).toEqual([]);
+    await act(async () => { cur.setFeature({ groups: false }); cur.setShortcut(false); }); await run(1000); expect(h.keys).toEqual([false]);
+    const file = h.saved.at(-1); await act(async () => root.unmount()); h.load = async () => file; h.keys = [];
+    await mount(); await run(4000);
+    expect(cur.features).toEqual({ groups: false, widgets: true }); expect(h.keys).toEqual([false]);
+  });
+  it("each profile keeps its own", async () => {
+    await mount(); await run(4000); await act(async () => cur.addProfile("Gaming")); await act(async () => cur.setFeature({ groups: false })); await run(1000);
+    await act(async () => cur.switchProfile("main")); await run(4000); expect(cur.features.groups).toBe(true);
+    await act(async () => cur.switchProfile(cur.profiles.list.find((p) => p.name === "Gaming")!.id)); await run(4000); expect(cur.features.groups).toBe(false);
   });
 });
 

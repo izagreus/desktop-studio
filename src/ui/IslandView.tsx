@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { degrees, skyOf } from "../core/widgets";
 import { island, type Art, type IslandInfo, type Media } from "../platform/island";
 import { rgba } from "../core/style";
+import { IslandGlass } from "./IslandGlass";
 import { clockParts, SkyIcon, useNow } from "./WidgetFace";
 
 /** Room beside the shape for the notch's curved shoulders. */
@@ -108,8 +109,9 @@ ${media.artist}` : "";
   );
   const quiet = !w && !media && <div className="isl-place" dir="auto">{ar ? "ماكو شي مشتغل" : "Nothing playing"}</div>;
   return (
-    <div className={`isl ${mode} ${open ? "open" : ""}`} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}
-      style={{ ["--isl" as string]: rgba(info.look.color, info.look.opacity), color: info.look.text, width: shape.w, height: shape.h, marginTop: shape.top }}>
+    <div className={`isl ${mode} ${open ? "open" : ""} ${info.look.glass ? "glass" : ""}`} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}
+      style={{ ["--isl" as string]: rgba(info.look.color, info.look.opacity), ["--top" as string]: `${-shape.top}px`, color: info.look.text, width: shape.w, height: shape.h, marginTop: shape.top }}>
+      {info.look.glass && <IslandGlass backdrop={info.backdrop ?? null} />}
       <div className="isl-in" key={mode + open}>
         {!open && mode === "notch" && <><span className="isl-side">{time}</span><span className="isl-side end">{bars}{bars && cover}{sky || (!bars && day)}</span></>}
         {!open && mode === "island" && <>{media?.playing && cover}{time}{media?.playing ? <span className="isl-song"><em dir="auto">{media.title}</em></span> : sky}{bars}</>}

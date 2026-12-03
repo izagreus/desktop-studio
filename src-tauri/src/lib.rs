@@ -128,6 +128,17 @@ mod startup_switch {
     }
 }
 
+/// The Ctrl+Alt+E shortcut can be switched off, e.g. when another program needs those keys.
+#[tauri::command]
+fn edit_shortcut(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    let keys = app.global_shortcut();
+    if enabled == keys.is_registered("ctrl+alt+e") {
+        return Ok(());
+    }
+    if enabled { keys.register("ctrl+alt+e") } else { keys.unregister("ctrl+alt+e") }.map_err(|e| e.to_string())
+}
+
 /// "Start with Windows" (per-user Run entry via the official autostart plugin; launched with --autostart).
 /// Off if either the Run entry is missing or Windows' Startup-apps switch is off.
 #[tauri::command]
@@ -304,6 +315,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             tray_profiles,
+            edit_shortcut,
             scan_desktop,
             set_desktop_positions,
             list_snapshots,

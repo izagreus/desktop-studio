@@ -7,7 +7,7 @@ import { History } from "../core/engine";
 import { glassScene, widgetRect } from "../core/glass";
 import { monitorGrid } from "../core/grid";
 import { normalizeWallpaper, type Wallpaper } from "../core/wallpapers";
-import { addProfile as withProfile, cleanName, mapWaiting, NO_PROFILES, normalizeProfiles, switchTo, type ProfileData } from "../core/profiles";
+import { ALL_ON, normalizeFeatures, type Features, addProfile as withProfile, cleanName, mapWaiting, NO_PROFILES, normalizeProfiles, switchTo, type ProfileData } from "../core/profiles";
 import { computeLayout, DEFAULT_LAYOUT, PANEL_SPACING, UNSORTED } from "../core/layout";
 import { planFromLayout, planFromSnapshot } from "../core/plan";
 import { newId } from "../core/snapshots";
@@ -55,6 +55,8 @@ export function useStudio() {
   const [islandMode, setIslandMode] = useState<IslandMode>("off");
   const [islandLook, setIslandLook] = useState<IslandLook>(ISLAND_LOOK);
   const [wallpaper, setWallpaper] = useState<Wallpaper | null>(null);
+  const [features, setFeatures] = useState<Features>(ALL_ON);
+  const [shortcut, setShortcut] = useState(true);
   const [profiles, setProfiles] = useState(NO_PROFILES);
   const loaded = useRef(false);
 
@@ -76,6 +78,8 @@ export function useStudio() {
         setIslandMode(persisted.prefs.island ?? "off");
         setIslandLook({ ...ISLAND_LOOK, ...persisted.prefs.islandLook });
         setWallpaper(normalizeWallpaper(persisted.prefs.wallpaper));
+        setFeatures(normalizeFeatures(persisted.prefs.features));
+        setShortcut(persisted.prefs.shortcut !== false);
         setProfiles(normalizeProfiles(persisted.prefs.profiles));
       }
       if (first && persisted?.recovered) {
@@ -114,8 +118,8 @@ export function useStudio() {
     if (!workspace || !loaded.current) return;
     const { monitorId: _m, ...keep } = opts;
     // Never lose settings silently: if the file can't be written, say so (the change is still on screen).
-    void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused, island: islandMode, islandLook, wallpaper, profiles } }).catch((e) => setError(`Your changes could not be saved: ${String(e)}`));
-  }, [workspace, opts, consent, paused, islandMode, islandLook, wallpaper, profiles]);
+    void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused, island: islandMode, islandLook, wallpaper, profiles, features, shortcut } }).catch((e) => setError(`Your changes could not be saved: ${String(e)}`));
+  }, [workspace, opts, consent, paused, islandMode, islandLook, wallpaper, profiles, features, shortcut]);
 
   // ---------------- derived layout ----------------
   const monitor = state?.monitors.find((m) => m.id === opts.monitorId) ?? state?.monitors[0];
@@ -218,6 +222,24 @@ export function useStudio() {
   const [widgetsOn, setWidgetsOnState] = useState(() => isLive && pref.get("widgets") !== "off");
   const [widgetError, setWidgetError] = useState<string | null>(null);
 
+  const drawIntoWallpaper = async (st: DesktopState, g: NonNullable<typeof grid>, l: NonNullable<typeof layout>) => {
+    if (widgetsOn || weActive || !features.groups || !wallpaperApi.available()) return;
+    const info = await wallpaperApi.info();
+    const slot = wallMonitorFor(info, g);
+    if (slot) await wallpaperApi.set(slot.devicePath, await renderForMonitor(st, g, l, info, style, styleFor)).catch(() => {});
+    await refreshWall();
+  };
+  // Group panels switched on or off while they are drawn into the wallpaper.
+  const hadGroups = useRef(true);
+  useEffect(() => {
+    if (hadGroups.current === features.groups) return;
+    hadGroups.current = features.groups;
+    if (!isLive || !wallpaperApi.available()) return;
+    if (!features.groups) void wallpaperApi.info().then((i) => (i.glassActive ? wallpaperApi.restore().then(refreshWall) : undefined)).catch(() => {});
+    else if (consent && !paused && !dirty.current && state && grid && layout && outOfPlace === 0) void drawIntoWallpaper(state, grid, layout).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [features.groups]);
+
   /** Apply the current layout to the real desktop. */
   const applyNow = async (p: Plan) => {
     if (!isLive || !workspace) return;
@@ -234,12 +256,7 @@ export function useStudio() {
         retry.current.n = 0;
         setError(null);
         // No live widgets (failed or off): draw the panels into the wallpaper instead.
-        if (!widgetsOn && !weActive && wallpaperApi.available() && appliedState && appliedGrid && appliedLayout) {
-          const info = await wallpaperApi.info();
-          const slot = wallMonitorFor(info, appliedGrid);
-          if (slot) await wallpaperApi.set(slot.devicePath, await renderForMonitor(appliedState, appliedGrid, appliedLayout, info, style, styleFor)).catch(() => {});
-          await refreshWall();
-        }
+        if (appliedState && appliedGrid && appliedLayout) await drawIntoWallpaper(appliedState, appliedGrid, appliedLayout);
       } else if (r.status === "blocked") {
         dirty.current = true; // Auto arrange was switched on meanwhile: waits until it is off (see `blocker`)
       } else {
@@ -269,8 +286,9 @@ export function useStudio() {
       }
       return;
     }
+    if (paused) return; // arranging is switched off: nothing to ask for either
     if (!consent) { setAskConsent(true); return; }
-    if (paused || plan.blockers.length) return;
+    if (plan.blockers.length) return;
     // Edits made on the desktop are applied at once; edits in the app wait a moment so a slider drag is one change.
     const delay = immediate.current ? 0 : 600;
     const t = setTimeout(() => { dirty.current = false; immediate.current = false; void applyNow(plan); }, delay);
@@ -297,7 +315,7 @@ export function useStudio() {
   // ---------------- profiles ----------------
   const liveData = (ws: Workspace): ProfileData => {
     const { monitorId: _m, ...keep } = opts;
-    return { workspace: ws, opts: keep, island: islandMode, islandLook, wallpaper };
+    return { workspace: ws, opts: keep, island: islandMode, islandLook, wallpaper, features };
   };
   /** Starts as a copy of what is on the desktop now, so nothing moves. */
   const addProfile = (name: string) => {
@@ -328,6 +346,7 @@ export function useStudio() {
     setIslandMode(r.data.island);
     setIslandLook({ ...ISLAND_LOOK, ...r.data.islandLook });
     setWallpaper(r.data.wallpaper);
+    setFeatures(normalizeFeatures(r.data.features));
     immediate.current = true;
     changed();
   };
@@ -416,7 +435,13 @@ export function useStudio() {
   const weather = useWeather(widgets.flatMap((w) => (w.kind === "weather" && w.place ? [w.place] : [])));
   // Notch / floating island: speaks the widgets' language and shows the first weather widget's city.
   const clock = widgets.find((w) => w.kind === "clock"), sky = widgets.find((w) => w.kind === "weather" && w.place);
+  // The island always sits on the main screen; the picked wallpaper is drawn only on the layer's screen.
+  const top = state?.monitors.find((m) => m.primary);
+  const ownWall = widgetsOn && top && top.id === monitor?.id ? wallpaper : null;
+  const backdrop = islandMode === "off" || !islandLook.glass || !state || !top || (weActive && !ownWall) ? null
+    : { monitor: top.bounds, wallpaper: originalWallpaper(wallInfo, monitorGrid(state, top)), custom: ownWall };
   const islandInfo = islandMode === "off" ? null : {
+    backdrop,
     mode: islandMode, look: islandLook, lang: (clock ?? sky ?? widgets[0])?.lang ?? "en", hour12: !!clock?.hour12,
     ...(sky?.place ? { weather: weather[weatherKey(sky.place)], place: sky.place.name, fahrenheit: sky.fahrenheit } : {}),
   };
@@ -440,6 +465,7 @@ export function useStudio() {
     if (!size || !cell) { setError("There is no free space on the desktop for another widget."); return null; }
     const lang = typeof navigator !== "undefined" && navigator.language.startsWith("ar") ? "ar" : "en";
     const w: Widget = { id: newId("widget"), kind, cell, size, color: SWATCHES[0], lang, ...(kind === "clock" ? { face: "digital" } : kind === "calendar" ? { hijri: lang === "ar" } : {}) };
+    setFeatures((f) => (f.widgets ? f : { ...f, widgets: true })); // adding one means they should show
     updateWidgets((ws) => [...ws, w]);
     return w.id;
   };
@@ -514,7 +540,7 @@ export function useStudio() {
       ...(ws.widgets ? { widgets: ws.widgets.map(({ style: _s, text: _t, plain: _p, ...w }) => w) } : {}),
     } : ws));
     setOpts((o) => ({ ...DEFAULT_LAYOUT, monitorId: o.monitorId }));
-    setIslandMode("off"); setIslandLook(ISLAND_LOOK); setWallpaper(null);
+    setIslandMode("off"); setIslandLook(ISLAND_LOOK); setWallpaper(null); setFeatures(ALL_ON);
     immediate.current = true;
     changed();
   };
@@ -550,7 +576,13 @@ export function useStudio() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLive, state, grid, layout, weather, workspace]);
   /** The complete scene: every panel with its own style, plus the wallpaper. */
-  const dressed = (b: Omit<LayerScene, "style">): LayerScene => ({ ...b, transparent: weActive && !wallpaper, custom: wallpaper, style, panels: b.panels.map((p) => ({ ...p, style: styleFor(p.groupId) })) });
+  const dressed = (b: Omit<LayerScene, "style">): LayerScene => ({
+    ...b, transparent: weActive && !wallpaper, custom: wallpaper, style,
+    panels: features.groups ? b.panels.map((p) => ({ ...p, style: styleFor(p.groupId) })) : [],
+    widgets: features.widgets ? b.widgets : [],
+    // What can be dragged on the desktop. Dragging a group moves its icons, so not while arranging is off.
+    frames: b.frames.filter((f) => (f.sizes ? features.widgets : features.groups && !paused)),
+  });
   const withWidgets = <T extends Omit<LayerScene, "style">>(b: T): T => ({ ...b, widgets: widgetScene.widgets, frames: [...b.frames, ...widgetScene.frames] });
 
   useEffect(() => {
@@ -565,7 +597,7 @@ export function useStudio() {
     const base = groups && withWidgets(groups as Omit<LayerScene, "style">);
     if (base) void desktopLayer.update(dressed(base)).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appliedScene, widgetScene, style, grid, wallInfo, state, workspace, weActive, wallpaper]);
+  }, [appliedScene, widgetScene, style, grid, wallInfo, state, workspace, weActive, wallpaper, features, paused]);
 
   const shown = useRef<string | null>(null); // what the layer was last created for
   const layerKey = JSON.stringify([weActive, grid?.monitor.bounds]);
@@ -600,7 +632,11 @@ export function useStudio() {
   // ---------------- edit on the desktop ----------------
   const openEdit = async () => {
     if (!isLive || !grid) return;
-    if (!consent) { setAskConsent(true); return; }
+    if ((paused || !features.groups) && !(features.widgets && widgets.length)) {
+      setError("There is nothing to edit on the desktop. Turn on “Arrange icons” and “Group panels” in Settings, or add a widget.");
+      return;
+    }
+    if (!consent && !paused) { setAskConsent(true); return; }
     changed(); // bring the desktop in line with the layout first
     await desktopLayer.openEdit(grid.monitor.bounds).catch((e) => setError(String(e)));
   };
@@ -677,6 +713,13 @@ export function useStudio() {
     return () => { stopped = true; clearInterval(t); };
   }, [isLive, sourceId]);
 
+  const shortcutSet = useRef(true); // registered when the app starts
+  useEffect(() => {
+    if (shortcutSet.current === shortcut || !desktopLayer.available()) return;
+    shortcutSet.current = shortcut;
+    void desktopLayer.shortcut(shortcut).catch((e) => setError(`Ctrl+Alt+E could not be changed: ${String(e)}`));
+  }, [shortcut]);
+
   // ---------------- start with Windows ----------------
   const [autostart, setAutostartState] = useState<boolean | null>(null);
   useEffect(() => { if (autostartApi.available()) void autostartApi.get().then(setAutostartState).catch(() => setAutostartState(null)); }, []);
@@ -706,6 +749,7 @@ export function useStudio() {
     widgets, weather, addWidget, removeWidget, setWidget, placeWidget,
     profiles, addProfile, renameProfile, removeProfile, switchProfile,
     islandMode, setIslandMode, islandLook, setIslandLook, wallpaper, setWallpaper,
+    features, setFeature: (patch: Partial<Features>) => setFeatures((f) => ({ ...f, ...patch })), shortcut, setShortcut,
     widgetsOn, setWidgetsOn, widgetError, weActive, editing, openEdit, closeEdit, autostart, setAutostart,
   };
 }

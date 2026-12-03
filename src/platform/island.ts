@@ -1,10 +1,16 @@
 // Bridge to the notch / floating island window (Tauri only; in the browser it shows sample data for previews).
+import type { Rect } from "../core/types";
+import type { Wallpaper } from "../core/wallpapers";
 import type { Weather } from "../core/widgets";
 
 export type IslandMode = "off" | "notch" | "island";
-export interface IslandLook { color: string; text: string; opacity: number }
+/** glass: the wallpaper shows through blurred; opacity is then the strength of the colour over it. */
+export interface IslandLook { color: string; text: string; opacity: number; glass?: boolean }
 export const ISLAND_LOOK: IslandLook = { color: "#0b0c0f", text: "#ffffff", opacity: 1 };
-export interface IslandInfo { mode: "notch" | "island"; look: IslandLook; lang: "en" | "ar"; hour12: boolean; weather?: Weather; place?: string; fahrenheit?: boolean }
+export const GLASS_TINT = 0.35;
+/** What is behind the window, for the glass. Null when another app (Wallpaper Engine) draws it: that can't be blurred. */
+export interface Backdrop { monitor: Rect; wallpaper: { path: string | null; mode: number; color: string }; custom: Wallpaper | null }
+export interface IslandInfo { backdrop?: Backdrop | null; mode: "notch" | "island"; look: IslandLook; lang: "en" | "ar"; hour12: boolean; weather?: Weather; place?: string; fahrenheit?: boolean }
 export interface Media { title: string; artist: string; playing: boolean }
 export interface Art { title: string; artist: string; url: string }
 
@@ -13,7 +19,8 @@ async function call<T>(cmd: string, args?: Record<string, unknown>) { return (aw
 async function on<T>(name: string, cb: (v: T) => void) { return isTauri() ? (await import("@tauri-apps/api/event")).listen<T>(name, (e) => cb(e.payload)) : () => {}; }
 
 const q = () => new URLSearchParams(location.search);
-const sample = (): IslandInfo => ({ mode: q().get("mode") === "notch" ? "notch" : "island", look: ISLAND_LOOK, lang: q().get("lang") === "ar" ? "ar" : "en", hour12: true, place: "Baghdad",
+const sample = (): IslandInfo => ({ mode: q().get("mode") === "notch" ? "notch" : "island", look: q().has("glass") ? { ...ISLAND_LOOK, glass: true, opacity: GLASS_TINT } : ISLAND_LOOK, lang: q().get("lang") === "ar" ? "ar" : "en", hour12: true, place: "Baghdad",
+  backdrop: q().has("blind") ? null : { monitor: { x: 0, y: 0, w: innerWidth * devicePixelRatio, h: innerHeight * devicePixelRatio }, wallpaper: { path: null, mode: 4, color: "#101418" }, custom: { type: "scene", id: q().get("scene") ?? "dunes", moving: false, height: 1080 } },
   weather: { at: Date.now(), temp: 21.4, code: 2, day: true, days: [{ date: "", code: 2, max: 24, min: 12 }] } });
 
 const sampleArt = (): Art => ({ title: "A fairly long song name that gets cut", artist: "Sample artist", url: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="#7c3aed"/><circle cx="160" cy="90" r="60" fill="#fbbf24"/></svg>') });

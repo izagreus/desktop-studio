@@ -104,7 +104,7 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
               if (dc || dr) s.pinGroup(f.groupId, { col: f.cells.x + dc, row: f.cells.y - 1 + dr });
             }}
             onPointerCancel={() => setDrag(null)}
-            style={{ ...(panelsMode ? panelCss(s.styleFor(f.groupId), f.color, Math.max(0.2, scale * (s.monitor?.dpi ?? 96) / 96), { w: f.cells.w * tileW + 6, h: f.cells.h * tileH + 6 }) : {}),
+            style={{ ...(s.features.groups ? panelCss(s.styleFor(f.groupId), f.color, Math.max(0.2, scale * (s.monitor?.dpi ?? 96) / 96), { w: f.cells.w * tileW + 6, h: f.cells.h * tileH + 6 }) : {}),
               left: vx(p.x + o.x) - 3 + off.x, top: vy(p.y + o.y) - 3 + off.y, width: f.cells.w * tileW + 6, height: f.cells.h * tileH + 6, ["--c" as string]: panelColor(s.styleFor(f.groupId), f.color),
               ["--tag" as string]: `${Math.round(Math.min(tileH * 0.42, 22))}px` }}>
             <span className="frame-label">{f.name}</span>
@@ -132,7 +132,7 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
         );
       })}
 
-      {s.grid && s.layout?.widgets?.map(({ widget, cells }) => {
+      {s.grid && s.features.widgets && s.layout?.widgets?.map(({ widget, cells }) => {
         const p = cellToPoint(s.grid!, { col: cells.x, row: cells.y });
         const id = "w:" + widget.id, mine = drag?.id === id, off = mine ? snapOff : { x: 0, y: 0 };
         const box = { w: cells.w * tileW * 0.97, h: cells.h * tileH * 0.97 };

@@ -3,10 +3,12 @@ import { updateApi } from "../platform/api";
 
 export type UpdateState = { phase: "idle" | "checking" | "latest" | "ready" | "installing" | "failed"; version?: string; note?: string };
 
-/** Looks for a new version shortly after start and every 6 hours. Offline is normal, so background checks stay silent. */
+/** Unless switched off, looks for a new version shortly after start and every 6 hours. Offline is normal, so background checks stay silent. */
 export function useUpdate() {
   const [u, setU] = useState<UpdateState>({ phase: "idle" });
   const [available, setAvailable] = useState(false);
+  const [auto, setAutoState] = useState(() => localStorage.getItem("desktop-studio.auto-update") !== "off");
+  const setAuto = (on: boolean) => { localStorage.setItem("desktop-studio.auto-update", on ? "on" : "off"); setAutoState(on); };
   useEffect(() => { void updateApi.supported().then(setAvailable).catch(() => {}); }, []);
   const check = useCallback(async (asked: boolean) => {
     if (asked) setU((p) => (p.phase === "ready" ? p : { phase: "checking" }));
@@ -18,16 +20,16 @@ export function useUpdate() {
     }
   }, []);
   useEffect(() => {
-    if (!available) return;
+    if (!available || !auto) return;
     const first = setTimeout(() => void check(false), 20000);
     const t = setInterval(() => void check(false), 6 * 3600 * 1000);
     return () => { clearTimeout(first); clearInterval(t); };
-  }, [available, check]);
+  }, [available, auto, check]);
   const install = async () => {
     const version = u.version;
     setU({ phase: "installing", version });
     try { await updateApi.install(); } catch (e) { setU({ phase: "ready", version, note: String(e) }); }
   };
-  return { ...u, available, check: () => void check(true), install: () => void install() };
+  return { ...u, available, auto, setAuto, check: () => void check(true), install: () => void install() };
 }
 export type Updates = ReturnType<typeof useUpdate>;

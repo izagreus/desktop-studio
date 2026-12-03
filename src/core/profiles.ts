@@ -3,11 +3,18 @@
 import type { LayoutOptions, Workspace } from "./types";
 import { normalizeWallpaper, type Wallpaper } from "./wallpapers";
 
+/** What is drawn on the desktop. Arranging icons has its own switch (pause), which is not part of a profile. */
+export interface Features { groups: boolean; widgets: boolean }
+export const ALL_ON: Features = { groups: true, widgets: true };
+/** Only an explicit "off" counts: settings files from before this existed have everything on. */
+export const normalizeFeatures = (v: unknown): Features => ({ groups: (v as any)?.groups !== false, widgets: (v as any)?.widgets !== false });
+
 export interface ProfileData {
+  features?: Features;
   workspace: Workspace;
   opts: Partial<LayoutOptions>;
   island: "off" | "notch" | "island";
-  islandLook?: { color: string; text: string; opacity: number };
+  islandLook?: { color: string; text: string; opacity: number; glass?: boolean };
   wallpaper: Wallpaper | null;
 }
 export interface Profile { id: string; name: string; data: ProfileData | null }

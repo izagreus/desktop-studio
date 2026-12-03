@@ -63,6 +63,8 @@ export const desktopLayer = {
   onEdit: async (cb: (c: EditChange) => void) => (await ev()).listen<EditChange>("edit-change", (e) => cb(e.payload)),
   /** A game, video or presentation fills the screen. */
   fullscreen: async () => (await core()).invoke<boolean>("fullscreen_app"),
+  /** Ctrl+Alt+E, everywhere in Windows. */
+  shortcut: async (enabled: boolean) => (await core()).invoke<void>("edit_shortcut", { enabled }),
   /** Profiles in the tray menu; a click there comes back through onProfile. */
   trayProfiles: async (profiles: { id: string; name: string; active: boolean }[]) => (await core()).invoke<void>("tray_profiles", { profiles }),
   onProfile: async (cb: (id: string) => void) => (await ev()).listen<string>("profile-switch", (e) => cb(e.payload)),
