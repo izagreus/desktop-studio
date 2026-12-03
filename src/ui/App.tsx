@@ -3,7 +3,6 @@ import { STYLE_PRESETS, type PanelStyle } from "../core/style";
 import type { LayoutOptions } from "../core/types";
 import { LANGS, t } from "../core/i18n";
 import { GLASS_TINT, island, showOf, type IslandShow } from "../platform/island";
-import { PRAYER_METHODS, isPrayerMethod } from "../core/prayer";
 import { Canvas } from "./Canvas";
 import { GroupsPanel } from "./GroupsPanel";
 import { Icon, Logo, Mini } from "./icons";
@@ -12,7 +11,7 @@ import { Toggle } from "./Toggle";
 import { useStudio, type Studio } from "./useStudio";
 import { WallpaperPanel } from "./WallpaperPanel";
 import { useUpdate, type Updates } from "./useUpdate";
-import { THEMES } from "./theme";
+import { THEMES, isBlack } from "./theme";
 
 type Arrange = { id: string; label: string; hint: string; patch: Partial<LayoutOptions> };
 const ARRANGE: Arrange[] = [
@@ -96,7 +95,7 @@ function Settings({ s, up, onClose }: { s: Studio; up: Updates; onClose: () => v
         <div className="theme-swatches" role="radiogroup" aria-label={t("App color")}>
           {THEMES.map((th) => (
             <button key={th.id} role="radio" aria-checked={s.theme === th.id} aria-label={t(th.label)} title={t(th.label)}
-              className={s.theme === th.id ? "on" : ""} style={{ ["--sw" as string]: `hsl(${th.hue} 85% 55%)` }} onClick={() => s.setTheme(th.id)} />
+              className={`${s.theme === th.id ? "on" : ""} ${isBlack(th.id) ? "black" : ""}`} style={{ ["--sw" as string]: isBlack(th.id) ? "#000" : `hsl(${th.hue} 85% 55%)` }} onClick={() => s.setTheme(th.id)} />
           ))}
         </div>
       </div>
@@ -219,6 +218,22 @@ export function App() {
   const [editTipHidden, setEditTipHidden] = useState(() => localStorage.getItem("desktop-studio.edit-tip") === "off");
   const hideEditTip = () => { localStorage.setItem("desktop-studio.edit-tip", "off"); setEditTipHidden(true); };
   const o = s.opts;
+  // The bar's two pop-ups: closed by a click outside the bar or Esc.
+  const [menu, setMenu] = useState<null | "layout" | "look">(null);
+  const barRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const out = (e: MouseEvent) => { if (!barRef.current?.contains(e.target as Node)) setMenu(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(null); };
+    document.addEventListener("mousedown", out);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", out); document.removeEventListener("keydown", esc); };
+  }, [menu]);
+  const arrange = ARRANGE.find((a) => a.id === arrangeId(o));
+  const spacing = SPACING.find((x) => x.id === (o.panelSpacing ?? "comfortable")) ?? SPACING[1];
+  const look = STYLE_PRESETS.find((p) => p.id === lookId(s.style));
+  const swatch = (id: string) => `${PRESET_SWATCH[id]}, linear-gradient(160deg, #3f8df0, #5a3fc0 55%, #16244a)`;
+  const openDrawer = (d: "style" | "wallpaper" | "notch") => { setMenu(null); setDrawer((v) => (v === d ? null : d)); };
 
   return (
     <div className="app">
@@ -276,30 +291,51 @@ export function App() {
         <GroupsPanel s={s} onStyle={(id) => { setScope(id); setDrawer("style"); }} />
         <section className="stage">
           <Canvas s={s} selected={selected} onSelect={setSelected} />
-          <footer className="bar">
-            <div className="bar-row">
-            <div className="bar-group" role="group" aria-label={t("Layout")}>
-              {ARRANGE.map((a) => (
-                <button key={a.id} title={t(a.hint)} className={`pick ${arrangeId(o) === a.id ? "on" : ""}`} aria-pressed={arrangeId(o) === a.id} onClick={() => s.setArrange(a.patch)}><Mini id={a.id} />{t(a.label)}</button>
-              ))}
+          <footer className="bar" ref={barRef}>
+            {/* Layout and look: the current choice shows, the rest opens above the bar. */}
+            <div className="bar-group">
+              <div className="anchor">
+                <button className={`pick choice ${menu === "layout" ? "on" : ""}`} aria-haspopup="true" aria-expanded={menu === "layout"} title={t("Layout")} onClick={() => setMenu((m) => (m === "layout" ? null : "layout"))}>
+                  <Mini id={arrange?.id ?? "left"} /><span>{t(arrange?.label ?? "Layout")} · {t(spacing.label)}</span><Icon name="down" size={13} />
+                </button>
+                {menu === "layout" && (
+                  <div className="bar-pop">
+                    <h3>{t("Layout")}</h3>
+                    <div className="bar-pop-grid" role="group" aria-label={t("Layout")}>
+                      {ARRANGE.map((a) => (
+                        <button key={a.id} title={t(a.hint)} className={`pick ${arrange?.id === a.id ? "on" : ""}`} aria-pressed={arrange?.id === a.id} onClick={() => s.setArrange(a.patch)}><Mini id={a.id} />{t(a.label)}</button>
+                      ))}
+                    </div>
+                    <h3>{t("Spacing")}</h3>
+                    <div className="bar-pop-grid" role="group" aria-label={t("Spacing")}>
+                      {SPACING.map((a) => (
+                        <button key={a.id} title={t(a.label)} className={`pick ${spacing.id === a.id ? "on" : ""}`} aria-pressed={spacing.id === a.id} onClick={() => s.setArrange({ panelSpacing: a.id })}><Mini id={a.id} />{t(a.label)}</button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div className="anchor">
+                <button className={`pick choice look ${menu === "look" ? "on" : ""}`} aria-haspopup="true" aria-expanded={menu === "look"} title={t("Look")} onClick={() => setMenu((m) => (m === "look" ? null : "look"))}>
+                  <i style={{ background: swatch(look?.id ?? "glass") }} /><span>{look ? t(look.label) : t("Look")}</span><Icon name="down" size={13} />
+                </button>
+                {menu === "look" && (
+                  <div className="bar-pop">
+                    <h3>{t("Look")}</h3>
+                    <div className="bar-pop-grid" role="group" aria-label={t("Look")}>
+                      {STYLE_PRESETS.map((p) => (
+                        <button key={p.id} title={t(p.label)} className={`pick look ${look?.id === p.id ? "on" : ""}`} aria-pressed={look?.id === p.id} onClick={() => s.setStyle(p.style)}><i style={{ background: swatch(p.id) }} />{t(p.label)}</button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
-            <div className="bar-group" role="group" aria-label={t("Spacing")}>
-              {SPACING.map((a) => (
-                <button key={a.id} title={t(a.label)} className={`pick ${(o.panelSpacing ?? "comfortable") === a.id ? "on" : ""}`} aria-pressed={(o.panelSpacing ?? "comfortable") === a.id} onClick={() => s.setArrange({ panelSpacing: a.id })}><Mini id={a.id} />{t(a.label)}</button>
-              ))}
-            </div>
-            </div>
-            <div className="bar-row">
-            <div className="bar-group" role="group" aria-label={t("Look")}>
-              {STYLE_PRESETS.map((p) => (
-                <button key={p.id} title={t(p.label)} className={`pick look ${lookId(s.style) === p.id ? "on" : ""}`} aria-pressed={lookId(s.style) === p.id} onClick={() => s.setStyle(p.style)}><i style={{ background: `${PRESET_SWATCH[p.id]}, linear-gradient(160deg, #3f8df0, #5a3fc0 55%, #16244a)` }} />{t(p.label)}</button>
-              ))}
-            </div>
+            {/* The three big parts of the app get the most room. */}
             <div className="bar-group more">
-              <button className={`pick ${drawer === "style" ? "on" : ""}`} aria-expanded={drawer === "style"} onClick={() => setDrawer((v) => (v === "style" ? null : "style"))}><Icon name="sliders" size={19} />{t("Customize")}</button>
-              <button className={`pick ${drawer === "wallpaper" ? "on" : ""}`} aria-expanded={drawer === "wallpaper"} onClick={() => setDrawer((v) => (v === "wallpaper" ? null : "wallpaper"))}><Icon name="image" size={19} />{t("Wallpaper")}</button>
-              {s.isLive && <button className={`pick ${drawer === "notch" ? "on" : ""}`} aria-expanded={drawer === "notch"} onClick={() => setDrawer((v) => (v === "notch" ? null : "notch"))}><Icon name="notch" size={19} />{t("Notch")}</button>}
-            </div>
+              <button className={`feature ${drawer === "style" ? "on" : ""}`} aria-expanded={drawer === "style"} onClick={() => openDrawer("style")}><Icon name="sliders" size={20} />{t("Customize")}</button>
+              <button className={`feature ${drawer === "wallpaper" ? "on" : ""}`} aria-expanded={drawer === "wallpaper"} onClick={() => openDrawer("wallpaper")}><Icon name="image" size={20} />{t("Wallpaper")}</button>
+              {s.isLive && <button className={`feature ${drawer === "notch" ? "on" : ""}`} aria-expanded={drawer === "notch"} onClick={() => openDrawer("notch")}><Icon name="notch" size={20} />{t("Notch")}</button>}
             </div>
           </footer>
         </section>
@@ -366,7 +402,6 @@ function NotchPanel({ s }: { s: Studio }) {
 function NotchExtras({ s }: { s: Studio }) {
   const show = showOf(s.islandLook);
   const set = (part: Partial<IslandShow>) => s.setIslandLook({ ...s.islandLook, show: { ...show, ...part } });
-  const city = (s.workspace?.widgets ?? []).some((w) => w.kind === "weather" && w.place);
   // A desktop PC has no battery: its switch is not shown at all.
   const [battery, setBattery] = useState(false);
   useEffect(() => { void island.status(true, false).then((v) => setBattery(!!v.battery)).catch(() => setBattery(false)); }, []);
@@ -375,14 +410,6 @@ function NotchExtras({ s }: { s: Studio }) {
       {battery && <Toggle on={show.battery} onChange={(battery) => set({ battery })} label={t("Battery")} hint={t("Charge level; shown at the top when low or when you plug in. Hidden on PCs without a battery")} />}
       <Toggle on={show.privacy} onChange={(privacy) => set({ privacy })} label={t("Microphone and camera")} hint={t("A dot while an app uses them, and a button to mute the microphone")} />
       <Toggle on={show.timer} onChange={(timer) => set({ timer })} label={t("Timer")} hint={t("5, 15 or 25 minutes from the notch; the time left shows at the top")} />
-      <Toggle on={show.prayer} onChange={(prayer) => set({ prayer })} label={t("Prayer times")} hint={city ? t("Worked out on this PC for your weather city. The next prayer shows at the top 15 minutes before") : t("Add a weather widget to pick your city first")} />
-      {show.prayer && city && (
-        <label className="notch-method">{t("Method")}
-          <select value={s.islandLook.prayerMethod ?? "mwl"} onChange={(e) => isPrayerMethod(e.target.value) && s.setIslandLook({ ...s.islandLook, prayerMethod: e.target.value })}>
-            {PRAYER_METHODS.map((m) => <option key={m.id} value={m.id}>{t(m.label)}</option>)}
-          </select>
-        </label>
-      )}
     </div>
   );
 }

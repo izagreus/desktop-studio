@@ -3,7 +3,8 @@ import { t } from "../core/i18n";
 import { UNSORTED } from "../core/layout";
 import type { DesktopItem, Group } from "../core/types";
 import { SWATCHES, type Studio } from "./useStudio";
-import { Icon } from "./icons";
+import { GroupGlyph, Icon } from "./icons";
+import { GROUP_ICON_IDS, groupIconOf, suggestGroupIcon } from "../core/groupIcons";
 import { WidgetsPanel } from "./WidgetsPanel";
 
 /**
@@ -48,13 +49,14 @@ export function GroupsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) =
 
   const row = (g: Group, members: DesktopItem[], fixed = false) => {
     const isOpen = open === g.id;
+    const icon = fixed ? null : groupIconOf(g);
     return (
       <li key={g.id} className={`grp ${isOpen ? "open" : ""} ${over === g.id ? "over" : ""}`} style={{ ["--c" as string]: g.color }}
         onDragOver={(e) => { e.preventDefault(); setOver(g.id); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null); }} onDrop={drop(g.id, null)}>
         <div className="grp-row" draggable={!fixed} onDragStart={(e) => e.dataTransfer.setData("text/group-id", g.id)}
           onClick={() => setOpen(isOpen ? null : g.id)}>
-          <button className="grp-dot" aria-label={`${t("Color")}: ${g.name}`} disabled={fixed}
-            onClick={(e) => { e.stopPropagation(); setPalette(palette === g.id ? null : g.id); setMenu(null); }} />
+          <button className={`grp-dot ${icon ? "has-icon" : ""}`} aria-label={`${t("Color and icon")}: ${g.name}`} title={t("Color and icon")} disabled={fixed}
+            onClick={(e) => { e.stopPropagation(); setPalette(palette === g.id ? null : g.id); setMenu(null); }}><GroupGlyph icon={icon} size={15} /></button>
           {editing === g.id ? (
             <input className="grp-name-input" autoFocus defaultValue={g.name} aria-label={t("Group name")} onClick={(e) => e.stopPropagation()}
               onBlur={(e) => { s.renameGroup(g.id, e.target.value); setEditing(null); }}
@@ -81,6 +83,13 @@ export function GroupsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) =
             <label className="sw any" title={t("Any color")}>
               <input type="color" value={g.color} onChange={(e) => s.recolorGroup(g.id, e.target.value)} aria-label={`${t("Any color")}: ${g.name}`} />
             </label>
+            <div className="grp-icons" role="group" aria-label={t("Icon")}>
+              <button className={`gi ${icon === null ? "on" : ""}`} title={t("No icon")} aria-label={t("No icon")} onClick={() => s.setGroupIcon(g.id, "none")}><i className="gi-dot" /></button>
+              {GROUP_ICON_IDS.map((id) => (
+                <button key={id} className={`gi ${icon === id ? "on" : ""} ${suggestGroupIcon(g.name) === id ? "tip" : ""}`} aria-label={id} title={suggestGroupIcon(g.name) === id ? t("Suggested for this name") : undefined}
+                  onClick={() => s.setGroupIcon(g.id, suggestGroupIcon(g.name) === id ? undefined : id)}><GroupGlyph icon={id} size={17} /></button>
+              ))}
+            </div>
           </div>
         )}
         {isOpen && (

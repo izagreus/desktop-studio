@@ -411,6 +411,7 @@ export function useStudio() {
 
   // ---------------- groups ----------------
   const updateGroups = (fn: (g: Group[]) => Group[]) => setWorkspace((ws) => (ws ? { ...ws, groups: fn(ws.groups.map((g) => ({ ...g }))) } : ws));
+  const setGroupIcon = (id: string, icon: string | undefined) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, icon } : g)));
   const renameGroup = (id: string, name: string) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, name: name.trim() || g.name } : g)));
   const recolorGroup = (id: string, color: string) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, color } : g)));
   const addGroup = () => {
@@ -473,7 +474,7 @@ export function useStudio() {
   const islandInfo = islandMode === "off" ? null : {
     backdrop,
     mode: islandMode, look: islandLook, lang: (clock ?? sky ?? widgets[0])?.lang ?? "en", hour12: !!clock?.hour12,
-    ...(sky?.place ? { weather: weather[weatherKey(sky.place)], place: sky.place.name, fahrenheit: sky.fahrenheit, coords: { lat: sky.place.lat, lon: sky.place.lon } } : {}),
+    ...(sky?.place ? { weather: weather[weatherKey(sky.place)], place: sky.place.name, fahrenheit: sky.fahrenheit } : {}),
   };
   const islandKey = JSON.stringify(islandInfo);
   useEffect(() => {
@@ -792,7 +793,7 @@ export function useStudio() {
     isLive, state, workspace, opts, monitor, grid, layout, plan, targetPositions, outOfPlace, status, busy, blocker, error: error ?? readError,
     setError: (m: string | null) => { setError(m); if (m === null) setReadError(null); },
     consent, askConsent, allow, notNow, paused, setPaused, arrange, undo, canUndo: undoCount > 0, restoreOriginal,
-    renameGroup, recolorGroup, addGroup, removeGroup, moveGroup, assignItem, resetGroups, resetSettings,
+    renameGroup, recolorGroup, setGroupIcon, addGroup, removeGroup, moveGroup, assignItem, resetGroups, resetSettings,
     setArrange, pinGroup, resizeGroup, tidyUp,
     style, styleFor, setStyle, setGroupStyle, resetGroupStyle,
     widgets, weather, addWidget, removeWidget, setWidget, placeWidget,

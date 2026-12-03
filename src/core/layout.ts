@@ -1,3 +1,4 @@
+import { groupIconOf } from "./groupIcons";
 import type { Cell, DesktopItem, DesktopState, Group, GroupFrame, LayoutOptions, LayoutResult, Rect, Workspace } from "./types";
 import type { MonitorGrid } from "./grid";
 import { widgetFrames } from "./widgets";
@@ -57,7 +58,7 @@ function placeBlock({ res, frameOf }: Ctx, b: Block, x: number, y: number) {
     const cell: Cell = b.colMajor ? { col: x + Math.floor(k / b.h), row: y + (k % b.h) } : { col: x + (k % b.w), row: y + Math.floor(k / b.w) };
     res.placements[it.id] = cell;
   });
-  res.frames.push({ groupId: b.group.id, name: b.group.name, color: b.group.color, cells: { x, y, w: b.w, h: b.h } });
+  res.frames.push({ groupId: b.group.id, name: b.group.name, color: b.group.color, icon: groupIconOf(b.group), cells: { x, y, w: b.w, h: b.h } });
 }
 
 function overflow(res: LayoutResult, b: Block) {

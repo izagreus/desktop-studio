@@ -2,6 +2,7 @@
 import type { GlassPanel, GlassScene } from "../core/glass";
 import { cornerRadius, panelColor, rgba, type PanelStyle } from "../core/style";
 import type { Rect } from "../core/types";
+import { GROUP_ICONS, isGroupIcon } from "../core/groupIcons";
 
 export interface Background {
   /** Decoded original wallpaper, or null for a solid colour / no access. */
@@ -87,18 +88,31 @@ function nameTag(ctx: OffscreenCanvasRenderingContext2D, base: OffscreenCanvas, 
   const padX = Math.round(12 * s);
   const textW = ctx.measureText(p.name).width;
   const h = p.label!.h;
-  const w = Math.min(padX * 2 + dot * 2 + Math.round(8 * s) + textW, p.rect.w);
+  const icon = isGroupIcon(p.icon) ? GROUP_ICONS[p.icon] : null;
+  const lead = icon ? Math.round(fontPx * 1.05) : dot * 2; // the icon, or the coloured dot, before the name
+  const w = Math.min(padX * 2 + lead + Math.round(8 * s) + textW, p.rect.w);
   const r = { x: p.label!.x, y: p.label!.y, w, h };
   glassShape(ctx, base, r, h / 2, s, panelColor(st, p.color), { ...st, opacity: Math.max(st.opacity, 0.6) }, 0.5);
   const cy = r.y + h / 2;
-  ctx.fillStyle = panelColor(st, p.color);
-  ctx.beginPath(); ctx.arc(r.x + padX + dot, cy, dot, 0, Math.PI * 2); ctx.fill();
+  if (icon) {
+    const k = lead / 24;
+    ctx.save();
+    ctx.translate(r.x + padX, cy - lead / 2);
+    ctx.scale(k, k);
+    ctx.strokeStyle = panelColor(st, p.color);
+    ctx.lineWidth = 2.2; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.stroke(new Path2D(icon));
+    ctx.restore();
+  } else {
+    ctx.fillStyle = panelColor(st, p.color);
+    ctx.beginPath(); ctx.arc(r.x + padX + dot, cy, dot, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.save();
   ctx.fillStyle = "#ffffff";
   ctx.shadowColor = "rgba(0,0,0,0.55)";
   ctx.shadowBlur = 4 * s;
   ctx.textBaseline = "middle";
-  const tx = r.x + padX + dot * 2 + Math.round(8 * s);
+  const tx = r.x + padX + lead + Math.round(8 * s);
   const maxW = r.x + r.w - padX - tx;
   let label = p.name;
   while (label.length > 1 && ctx.measureText(label).width > maxW) label = label.slice(0, -2) + "…";

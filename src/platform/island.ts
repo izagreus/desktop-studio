@@ -3,20 +3,19 @@ import type { Rect } from "../core/types";
 import type { Wallpaper } from "../core/wallpapers";
 import type { Weather } from "../core/widgets";
 import type { Lang } from "../core/i18n";
-import type { PrayerMethod } from "../core/prayer";
 
 export type IslandMode = "off" | "notch" | "island";
 /** What the island shows besides time, weather and music. Each one can be switched off. */
-export interface IslandShow { battery: boolean; privacy: boolean; prayer: boolean; timer: boolean }
-export const ISLAND_SHOW: IslandShow = { battery: true, privacy: true, prayer: true, timer: true };
+export interface IslandShow { battery: boolean; privacy: boolean; timer: boolean }
+export const ISLAND_SHOW: IslandShow = { battery: true, privacy: true, timer: true };
 /** glass: the wallpaper shows through blurred; opacity is then the strength of the colour over it. */
-export interface IslandLook { color: string; text: string; opacity: number; glass?: boolean; show?: IslandShow; prayerMethod?: PrayerMethod }
+export interface IslandLook { color: string; text: string; opacity: number; glass?: boolean; show?: IslandShow }
 export const ISLAND_LOOK: IslandLook = { color: "#0b0c0f", text: "#ffffff", opacity: 1 };
 export const showOf = (l: IslandLook): IslandShow => ({ ...ISLAND_SHOW, ...l.show });
 export const GLASS_TINT = 0.35;
 /** What is behind the window, for the glass. Null when another app (Wallpaper Engine) draws it: that can't be blurred. */
 export interface Backdrop { monitor: Rect; wallpaper: { path: string | null; mode: number; color: string }; custom: Wallpaper | null }
-export interface IslandInfo { backdrop?: Backdrop | null; mode: "notch" | "island"; look: IslandLook; lang: Lang; hour12: boolean; weather?: Weather; place?: string; fahrenheit?: boolean; coords?: { lat: number; lon: number } }
+export interface IslandInfo { backdrop?: Backdrop | null; mode: "notch" | "island"; look: IslandLook; lang: Lang; hour12: boolean; weather?: Weather; place?: string; fahrenheit?: boolean }
 /** From Windows: battery (null without one), apps using the microphone / camera now, the microphone's mute. */
 export interface IslandStatus { battery: { percent: number; charging: boolean; plugged: boolean } | null; mic: string[]; camera: string[]; micMuted: boolean | null }
 export interface Media { title: string; artist: string; playing: boolean }
@@ -29,7 +28,6 @@ async function on<T>(name: string, cb: (v: T) => void) { return isTauri() ? (awa
 const q = () => new URLSearchParams(location.search);
 const sample = (): IslandInfo => ({ mode: q().get("mode") === "notch" ? "notch" : "island", look: q().has("glass") ? { ...ISLAND_LOOK, glass: true, opacity: GLASS_TINT } : ISLAND_LOOK, lang: q().get("lang") === "ar" ? "ar" : "en", hour12: true, place: "Baghdad",
   backdrop: q().has("blind") ? null : { monitor: { x: 0, y: 0, w: innerWidth * devicePixelRatio, h: innerHeight * devicePixelRatio }, wallpaper: { path: null, mode: 4, color: "#101418" }, custom: { type: "scene", id: q().get("scene") ?? "dunes", moving: false, height: 1080 } },
-  coords: { lat: 33.31, lon: 44.36 },
   weather: { at: Date.now(), temp: 21.4, code: 2, day: true, days: [{ date: "", code: 2, max: 24, min: 12 }] } });
 
 const sampleArt = (): Art => ({ title: "A fairly long song name that gets cut", artist: "Sample artist", url: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="#7c3aed"/><circle cx="160" cy="90" r="60" fill="#fbbf24"/></svg>') });

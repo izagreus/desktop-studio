@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import { degrees, skyOf } from "../core/widgets";
 import { t as tr } from "../core/i18n";
 import { island, showOf, type Art, type IslandInfo, type IslandStatus, type Media } from "../platform/island";
-import { hhmm, nextPrayer } from "../core/prayer";
 import { rgba } from "../core/style";
 import { IslandGlass } from "./IslandGlass";
 import { clockParts, SkyIcon, useNow } from "./WidgetFace";
@@ -11,13 +10,12 @@ import { clockParts, SkyIcon, useNow } from "./WidgetFace";
 /** Room beside the shape for the notch's curved shoulders. */
 const EAR = 14;
 /** Notch: a wide black piece hanging from the screen edge, empty in the middle. Island: a small pill floating below it. */
-/** extra: height of the rows under the song while open (prayer times, tools). wide: something extra shows while closed. */
+/** extra: height of the rows under the song while open (tools). wide: something extra shows while closed. */
 function shapeOf(mode: "notch" | "island", open: boolean, media: Media | null, weather: boolean, cover: boolean, extra = 0, wide = 0) {
   if (mode === "notch") return open ? { w: 440, h: (media ? (cover ? 128 : media.artist ? 122 : 116) : 70) + extra, top: 0 } : { w: 290 + wide, h: 32, top: 0 };
   return open ? { w: 320, h: (weather || !media ? 74 : 54) + (media ? (cover ? 108 : media.artist ? 80 : 64) : 0) + extra, top: 10 } : { w: (media?.playing ? (cover ? 250 : 230) : weather ? 138 : 84) + wide, h: 38, top: 10 };
 }
 
-const PRAYER_LABEL = { fajr: "Fajr", sunrise: "Sunrise", dhuhr: "Dhuhr", asr: "Asr", maghrib: "Maghrib", isha: "Isha" } as const;
 const TIMER_KEY = "desktop-studio.timer";
 const left = (ms: number) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
@@ -108,17 +106,16 @@ ${media.artist}` : "";
   const coverUrl = art && media && art.title === media.title && art.artist === media.artist ? art.url : null;
 
   const mode = info?.mode ?? "island";
-  const pray = show?.prayer && info?.coords ? nextPrayer(now, info.coords.lat, info.coords.lon, info.look.prayerMethod ?? "mwl") : null;
   const timerOn = !!show?.timer;
   const bat = show?.battery ? status?.battery ?? null : null;
   const mic = show?.privacy ? status?.mic ?? [] : [], cam = show?.privacy ? status?.camera ?? [] : [];
   const micKnown = !!show?.privacy && status?.micMuted !== null && status?.micMuted !== undefined;
-  // While closed, one small thing at most: the timer, a prayer that is near, low or charging battery.
-  const soon = pray && ((pray.next && pray.next.inMinutes <= 15) || pray.now) ? pray : null;
+  // While closed, one small thing at most: the timer, low or charging battery.
   const batAlert = bat && ((bat.percent <= 20 && !bat.plugged) || plugFlash) ? bat : null;
-  const badge = ring ? "ring" : timerEnd ? "timer" : soon ? "prayer" : batAlert ? "battery" : null;
+  const badge = ring ? "ring" : timerEnd ? "timer" : batAlert ? "battery" : null;
   const tools = timerOn || micKnown || !!bat;
-  const extra = (open && pray && pray.today.length ? 34 : 0) + (open && tools ? 40 : 0);
+  // The notch's grid puts an 8 px gap before the row, the island's column does not: measured row height.
+  const extra = open && tools ? (mode === "notch" ? 46 : 40) : 0;
   const shape = shapeOf(mode, open, media, !!info?.weather, !!coverUrl, extra, badge ? 64 : 0);
   // The window is cut to the shape (clicks beside it reach the desktop): wider before the animation, tight again after it.
   const win = useRef({ w: 0, h: 0 });
@@ -157,16 +154,9 @@ ${media.artist}` : "";
     </div>
   );
   const dots = (mic.length > 0 || cam.length > 0) && <span className="isl-dots" title={[...mic.map((a) => `${tr("Microphone", undefined, info.lang)}: ${a}`), ...cam.map((a) => `${tr("Camera", undefined, info.lang)}: ${a}`)].join("\n")}>{mic.length > 0 && <i className="mic" />}{cam.length > 0 && <i className="cam" />}</span>;
-  const pname = (p: keyof typeof PRAYER_LABEL) => tr(PRAYER_LABEL[p], undefined, info.lang);
   const badgeEl = badge === "ring" ? <span className="isl-badge ring"><Icon d="timer" />{tr("Time's up", undefined, info.lang)}</span>
     : badge === "timer" ? <span className="isl-badge"><Icon d="timer" /><bdi dir="ltr">{left(timerEnd! - now.getTime())}</bdi></span>
-    : badge === "prayer" ? <span className="isl-badge pray">{soon!.now ? pname(soon!.now.name) : <>{pname(soon!.next!.name)} <bdi dir="ltr">{soon!.next!.inMinutes}m</bdi></>}</span>
     : badge === "battery" ? <span className={`isl-badge ${batAlert!.plugged ? "charge" : "low"}`}>{batAlert!.plugged && <Icon d="bolt" />}<bdi dir="ltr">{batAlert!.percent}%</bdi></span> : null;
-  const prayRow = open && pray && pray.today.length > 0 && (
-    <div className="isl-pray">
-      {pray.today.map((p) => <span key={p.name} className={pray.next?.name === p.name && pray.next.at < 1440 ? "next" : pray.now?.name === p.name ? "now" : ""}><small>{pname(p.name)}</small><bdi dir="ltr">{hhmm(p.at, info.hour12)}</bdi></span>)}
-    </div>
-  );
   const toolRow = open && tools && (
     <div className="isl-tools">
       {bat && <span className={`isl-bat ${bat.percent <= 20 && !bat.plugged ? "low" : ""}`} title={bat.plugged ? tr("Charging", undefined, info.lang) : ""}><i style={{ ["--p" as string]: `${bat.percent}%` }} />{bat.plugged && <Icon d="bolt" />}<bdi dir="ltr">{bat.percent}%</bdi></span>}
@@ -186,8 +176,8 @@ ${media.artist}` : "";
       <div className="isl-in" key={mode + open}>
         {!open && mode === "notch" && <><span className="isl-side">{dots}{time}</span><span className="isl-side end">{badgeEl}{bars}{bars && cover}{!badgeEl && (sky || (!bars && day))}</span></>}
         {!open && mode === "island" && <>{dots}{media?.playing && cover}{time}{badgeEl ?? (media?.playing ? <span className="isl-song"><em dir="auto">{media.title}</em></span> : sky)}{bars}</>}
-        {open && mode === "notch" && <><div className="isl-col">{time}{date}</div><div className="isl-col end">{sky}{place}{quiet}</div>{song}{prayRow}{toolRow}</>}
-        {open && mode === "island" && <><div className="isl-row">{dots}{time}{date}{sky}</div>{place}{quiet}{song}{prayRow}{toolRow}</>}
+        {open && mode === "notch" && <><div className="isl-col">{time}{date}</div><div className="isl-col end">{sky}{place}{quiet}</div>{song}{toolRow}</>}
+        {open && mode === "island" && <><div className="isl-row">{dots}{time}{date}{sky}</div>{place}{quiet}{song}{toolRow}</>}
       </div>
     </div>
   );

@@ -8,6 +8,7 @@ import { clampCell, weatherKey } from "../core/widgets";
 import type { Studio } from "./useStudio";
 import { WallpaperView } from "./WallpaperView";
 import { WidgetFace } from "./WidgetFace";
+import { GroupGlyph } from "./icons";
 
 const KIND_GLYPH: Record<DesktopItem["kind"], string> = {
   system: "◆", shortcut: "↗", internetShortcut: "◎", application: "▣", folder: "▭", file: "≡",
@@ -117,7 +118,7 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
             onPointerCancel={() => setDrag(null)}
             style={{ ...(s.features.groups ? panelCss(s.styleFor(f.groupId), f.color, Math.max(0.2, scale * (s.monitor?.dpi ?? 96) / 96), { w: box.width, h: box.height }) : {}), ...box, ["--c" as string]: panelColor(s.styleFor(f.groupId), f.color),
               ["--tag" as string]: `${Math.round(Math.min(tileH * 0.42, 22))}px` }}>
-            {(!panelsMode || s.style.labels) && <span className="frame-label">{f.name}</span>}
+            {(!panelsMode || s.style.labels) && <span className={`frame-label ${f.icon ? "with-icon" : ""}`}><GroupGlyph icon={f.icon} />{f.name}</span>}
             {panelsMode && (
               <span className="resize-handle" title={t("Drag to resize: wider spreads icons into rows, narrower stacks them in a column")}
                 onPointerDown={(e) => {

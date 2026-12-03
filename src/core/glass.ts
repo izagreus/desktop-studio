@@ -7,6 +7,8 @@ export interface GlassPanel {
   groupId: string;
   name: string;
   color: string;
+  /** Icon beside the name (groupIcons.ts), or none: the coloured dot. */
+  icon?: string | null;
   /** Panel rectangle in monitor-local physical pixels (0,0 = monitor top-left). */
   rect: Rect;
   /** Name tag rectangle above the panel, or null when the row above is not free (never drawn over icons). */
@@ -103,9 +105,9 @@ export function glassScene(state: DesktopState, grid: MonitorGrid, layout: Layou
     const rect = groupRect(state, grid, f.cells);
     let rowAboveFree = f.cells.y > 0;
     for (let c = f.cells.x; c < f.cells.x + f.cells.w && rowAboveFree; c++) if (occupied.has(`${c},${f.cells.y - 1}`)) rowAboveFree = false;
-    const textW = Math.round((f.name.length * 8.6 + 34) * s); // approximate; renderer measures real text
+    const textW = Math.round((f.name.length * 8.6 + (f.icon ? 40 : 34)) * s); // approximate; renderer measures real text
     const label = rowAboveFree ? { x: rect.x, y: rect.y - tagGap - tagH, w: Math.min(textW, rect.w), h: tagH } : null;
-    return { groupId: f.groupId, name: f.name, color: f.color, rect, label, labelAbove: rowAboveFree };
+    return { groupId: f.groupId, name: f.name, color: f.color, icon: f.icon, rect, label, labelAbove: rowAboveFree };
   });
   return { monitorId: m.id, width: m.bounds.w, height: m.bounds.h, scale: s, panels };
 }

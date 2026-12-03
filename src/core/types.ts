@@ -63,6 +63,8 @@ export interface Group {
   style?: import("./style").GroupStyle;
   /** Panels layout: icons per row the user resized this group to (1 = single column). Unset = layout default. */
   width?: number;
+  /** Icon beside the name (see groupIcons.ts): unset = suggested from the name, "none" = the plain dot. */
+  icon?: string;
 }
 
 export interface Workspace {
@@ -102,7 +104,7 @@ export interface LayoutOptions {
   includeHidden: boolean;
 }
 
-export interface GroupFrame { groupId: string; name: string; color: string; cells: Rect /* in cells */ }
+export interface GroupFrame { groupId: string; name: string; color: string; icon?: string | null; cells: Rect /* in cells */ }
 
 export interface LayoutResult {
   placements: Record<string, Cell>;

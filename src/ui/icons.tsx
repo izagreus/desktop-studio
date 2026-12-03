@@ -1,5 +1,6 @@
 // Line icons for the app window, drawn on a 24 px grid. One look everywhere instead of font symbols.
 import type { ReactNode } from "react";
+import { GROUP_ICONS, isGroupIcon } from "../core/groupIcons";
 
 const PATHS = {
   undo: <path d="M8.5 5 4.5 9l4 4M5 9h9a5 5 0 0 1 0 10h-3.5" />,
@@ -57,5 +58,13 @@ export function Mini({ id }: { id: string }) {
       <rect x=".6" y=".6" width="30.8" height="17.3" rx="3" fill="none" stroke="currentColor" strokeWidth="1.2" opacity=".45" />
       {MINI[id]?.map(([x, y, w, h], i) => <rect key={i} x={x} y={y} width={w} height={h} rx="1.2" fill="currentColor" />)}
     </svg>
+  );
+}
+
+/** A group’s own icon (groupIcons.ts), drawn in the text colour. Nothing for an unknown id. */
+export function GroupGlyph({ icon, size = "1em" }: { icon?: string | null; size?: number | string }) {
+  if (!isGroupIcon(icon)) return null;
+  return (
+    <svg className="g-glyph" viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={GROUP_ICONS[icon]} /></svg>
   );
 }

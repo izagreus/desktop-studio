@@ -6,6 +6,7 @@ import { panelColor, panelCss } from "../core/style";
 import { desktopLayer, widgetKey, type LayerScene } from "../platform/desktopLayer";
 import { WallpaperView } from "./WallpaperView";
 import { WidgetFace } from "./WidgetFace";
+import { GroupGlyph } from "./icons";
 
 function useScene() {
   const [scene, setSceneState] = useState<LayerScene | null>(null);
@@ -126,8 +127,8 @@ function Panels({ scene, k, edit, live = {} }: { scene: LayerScene; k: number; e
         );
       })}
       {st.labels && !edit && scene.panels.filter((p) => p.label).map((p) => (
-        <div key={p.groupId + "-tag"} className="dl-tag" style={{ left: p.label!.x * k, top: p.label!.y * k, transform: `translate(${shift(p.groupId).dx}px, ${shift(p.groupId).dy}px)`, height: p.label!.h * k, ["--c" as string]: panelColor(p.style ?? st, p.color), fontSize: p.label!.h * k * 0.5 }}>
-          {p.name}
+        <div key={p.groupId + "-tag"} className={`dl-tag ${p.icon ? "with-icon" : ""}`} style={{ left: p.label!.x * k, top: p.label!.y * k, transform: `translate(${shift(p.groupId).dx}px, ${shift(p.groupId).dy}px)`, height: p.label!.h * k, ["--c" as string]: panelColor(p.style ?? st, p.color), fontSize: p.label!.h * k * 0.5 }}>
+          <GroupGlyph icon={p.icon} />{p.name}
         </div>
       ))}
     </>
@@ -327,7 +328,7 @@ export function EditView() {
         <span className="edit-hint">{tr("Drag a group or widget to move it · drag its right edge to resize")}</span>
         <button className="edit-done" onClick={() => void desktopLayer.closeEdit()}>{tr("Done")} <kbd>Esc</kbd></button>
       </div>
-      {[...scene.panels, ...(scene.widgets ?? []).map((w) => ({ groupId: widgetKey(w.widget.id), name: "", color: w.widget.color, rect: w.rect, label: null, labelAbove: false, style: w.style }))].map((p) => {
+      {[...scene.panels, ...(scene.widgets ?? []).map((w) => ({ groupId: widgetKey(w.widget.id), name: "", color: w.widget.color, icon: null, rect: w.rect, label: null, labelAbove: false, style: w.style }))].map((p) => {
         const f = frames.get(p.groupId);
         if (!f) return null;
         const c = panelColor(p.style ?? scene.style, p.color);
@@ -357,10 +358,10 @@ export function EditView() {
               style={{ left, top, width: bw, height: bh, transform: `translate(${offX}px, ${offY}px)` }}>
               <div className="edit-size" onPointerDown={start(p.groupId, "size")} title={tr("Drag to resize")} />
             </div>
-            {!f.sizes && <div className={`edit-tag ${lab ? "" : "inside"}`} title={tr("Drag to move")} onPointerDown={start(p.groupId, "move")}
+            {!f.sizes && <div className={`edit-tag ${lab ? "" : "inside"} ${p.icon ? "with-icon" : ""}`} title={tr("Drag to move")} onPointerDown={start(p.groupId, "move")}
               style={{ left: tagLeft, top: tagTop, height: tagH, fontSize: tagH * 0.5,
                 transform: `translate(${offX}px, ${offY}px)` }}>
-              {p.name}
+              {lab && <GroupGlyph icon={p.icon} />}{p.name}
             </div>}
           </div>
         );
