@@ -278,6 +278,9 @@ html.desktop-view, html.desktop-view body { background: transparent; overflow: h
 .notch-card.on { border-color: var(--accent); background: var(--accent-soft); }
 .notch-card small { color: var(--text-2); font-size: 11px; line-height: 1.3; }
 .notch-pic { width: 100%; max-width: 110px; }
+.notch-extras { display: grid; gap: 2px; border-top: 1px solid var(--line, rgba(127,127,127,.2)); padding-top: 8px; }
+.notch-method { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; font-size: 13px; }
+.notch-method select { max-width: 60%; padding: 4px 6px; border-radius: 8px; border: 1px solid var(--line-strong, rgba(127,127,127,.35)); background: var(--card, transparent); color: inherit; font: inherit; }
 .np-screen { fill: color-mix(in srgb, var(--text) 8%, transparent); stroke: color-mix(in srgb, var(--text) 30%, transparent); }
 .np-shape { fill: #0b0d14; }
 .notch-card.on .np-shape { fill: var(--accent); }

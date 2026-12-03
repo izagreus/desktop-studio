@@ -473,7 +473,7 @@ export function useStudio() {
   const islandInfo = islandMode === "off" ? null : {
     backdrop,
     mode: islandMode, look: islandLook, lang: (clock ?? sky ?? widgets[0])?.lang ?? "en", hour12: !!clock?.hour12,
-    ...(sky?.place ? { weather: weather[weatherKey(sky.place)], place: sky.place.name, fahrenheit: sky.fahrenheit } : {}),
+    ...(sky?.place ? { weather: weather[weatherKey(sky.place)], place: sky.place.name, fahrenheit: sky.fahrenheit, coords: { lat: sky.place.lat, lon: sky.place.lon } } : {}),
   };
   const islandKey = JSON.stringify(islandInfo);
   useEffect(() => {

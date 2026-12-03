@@ -5,6 +5,7 @@ mod desktop_layer;
 mod audio;
 mod island;
 mod clean;
+mod status;
 mod store_package;
 mod updates;
 pub mod store;
@@ -391,6 +392,8 @@ pub fn run() {
             edit_shortcut,
             clean_shortcut,
             clean_toggle,
+            status::island_status,
+            status::mic_mute,
             scan_desktop,
             set_desktop_positions,
             list_snapshots,

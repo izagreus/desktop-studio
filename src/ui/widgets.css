@@ -144,6 +144,30 @@
 .isl.island .isl-media.with-art { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px 12px; text-align: start; }
 .isl.island .with-art .isl-text { justify-content: center; }
 .isl.island .with-art .isl-btns { grid-column: 1 / -1; }
+/* microphone / camera in use: the same dots phones use */
+.isl-dots { display: inline-flex; gap: 3px; flex: none; }
+.isl-dots i { width: 6px; height: 6px; border-radius: 50%; box-shadow: 0 0 6px currentColor; }
+.isl-dots .mic { background: #fb923c; color: #fb923c; } .isl-dots .cam { background: #4ade80; color: #4ade80; }
+.isl-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; animation: isl-in .3s ease-out both; }
+.isl-badge svg { width: 13px; fill: currentColor; }
+.isl-badge.pray { color: #fcd34d; } .isl-badge.low { color: #f87171; } .isl-badge.charge { color: #4ade80; } .isl-badge.ring { color: #fbbf24; }
+.isl.ringing { animation: isl-ring 1.2s ease-in-out 3; }
+@keyframes isl-ring { 50% { box-shadow: 0 0 0 3px rgba(251, 191, 36, .55), 0 0 22px rgba(251, 191, 36, .5); } }
+.isl-pray { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 6px; margin-top: 8px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent); font-size: 12px; }
+.isl-pray span { display: flex; flex-direction: column; align-items: center; line-height: 1.2; opacity: .7; }
+.isl-pray small { font-size: 10px; opacity: .8; }
+.isl-pray .next { opacity: 1; color: #fcd34d; font-weight: 600; } .isl-pray .now { opacity: 1; color: #4ade80; font-weight: 600; }
+.isl-tools { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 34px; margin-top: 4px; }
+.isl-tool { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 30px; height: 28px; padding: 0 8px; border: 0; border-radius: 14px; background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.isl-tool:hover { background: color-mix(in srgb, currentColor 22%, transparent); }
+.isl-tool svg { width: 15px; fill: currentColor; }
+.isl-tool.off { color: #f87171; } .isl-tool.live:not(.off) { color: #fb923c; }
+.isl-timers { display: inline-flex; align-items: center; gap: 4px; } .isl-timers > svg { width: 15px; fill: currentColor; opacity: .7; }
+.isl-bat { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
+.isl-bat i { position: relative; width: 22px; height: 11px; border: 1.5px solid currentColor; border-radius: 3px; opacity: .85; }
+.isl-bat i::before { content: ""; position: absolute; inset: 1px; width: calc(var(--p) - 2px); max-width: calc(100% - 2px); border-radius: 1px; background: currentColor; }
+.isl-bat svg { width: 12px; fill: #4ade80; } .isl-bat.low { color: #f87171; }
+.isl.island.open .isl-pray, .isl.island.open .isl-tools { margin-left: -4px; margin-right: -4px; }
 @media (prefers-reduced-motion: reduce) { .isl-art { animation: none; } .isl, .isl-in { transition: none; animation: none; } }
 .isl-set { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 10px; }
 .isl-look { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 0 10px 10px; color: var(--text-2); font-size: 12px; }

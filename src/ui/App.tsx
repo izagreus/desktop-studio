@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { STYLE_PRESETS, type PanelStyle } from "../core/style";
 import type { LayoutOptions } from "../core/types";
 import { LANGS, t } from "../core/i18n";
-import { GLASS_TINT } from "../platform/island";
+import { GLASS_TINT, island, showOf, type IslandShow } from "../platform/island";
+import { PRAYER_METHODS, isPrayerMethod } from "../core/prayer";
 import { Canvas } from "./Canvas";
 import { GroupsPanel } from "./GroupsPanel";
 import { Icon, Logo, Mini } from "./icons";
@@ -355,7 +356,33 @@ function NotchPanel({ s }: { s: Studio }) {
           <label>{s.islandLook.glass ? t("Tint") : t("Opacity")}<input type="range" min={s.islandLook.glass ? 0 : 0.1} max={1} step={0.01} value={s.islandLook.opacity} onChange={(e) => s.setIslandLook({ ...s.islandLook, opacity: +e.target.value })} /></label>
         </div>
       )}
+      {s.islandMode !== "off" && <NotchExtras s={s} />}
       {s.islandMode !== "off" && <p className="note">{t("Hover over it on the desktop to see more. Groups keep a gap around it.")}</p>}
+    </div>
+  );
+}
+
+/** What the notch shows besides time, weather and music: each with its own switch. */
+function NotchExtras({ s }: { s: Studio }) {
+  const show = showOf(s.islandLook);
+  const set = (part: Partial<IslandShow>) => s.setIslandLook({ ...s.islandLook, show: { ...show, ...part } });
+  const city = (s.workspace?.widgets ?? []).some((w) => w.kind === "weather" && w.place);
+  // A desktop PC has no battery: its switch is not shown at all.
+  const [battery, setBattery] = useState(false);
+  useEffect(() => { void island.status(true, false).then((v) => setBattery(!!v.battery)).catch(() => setBattery(false)); }, []);
+  return (
+    <div className="notch-extras">
+      {battery && <Toggle on={show.battery} onChange={(battery) => set({ battery })} label={t("Battery")} hint={t("Charge level; shown at the top when low or when you plug in. Hidden on PCs without a battery")} />}
+      <Toggle on={show.privacy} onChange={(privacy) => set({ privacy })} label={t("Microphone and camera")} hint={t("A dot while an app uses them, and a button to mute the microphone")} />
+      <Toggle on={show.timer} onChange={(timer) => set({ timer })} label={t("Timer")} hint={t("5, 15 or 25 minutes from the notch; the time left shows at the top")} />
+      <Toggle on={show.prayer} onChange={(prayer) => set({ prayer })} label={t("Prayer times")} hint={city ? t("Worked out on this PC for your weather city. The next prayer shows at the top 15 minutes before") : t("Add a weather widget to pick your city first")} />
+      {show.prayer && city && (
+        <label className="notch-method">{t("Method")}
+          <select value={s.islandLook.prayerMethod ?? "mwl"} onChange={(e) => isPrayerMethod(e.target.value) && s.setIslandLook({ ...s.islandLook, prayerMethod: e.target.value })}>
+            {PRAYER_METHODS.map((m) => <option key={m.id} value={m.id}>{t(m.label)}</option>)}
+          </select>
+        </label>
+      )}
     </div>
   );
 }
