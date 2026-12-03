@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { carryRenames, mergeNewItems, suggestWorkspace } from "../core/categorize";
 import { History } from "../core/engine";
-import { glassScene, widgetRect } from "../core/glass";
+import { glassScene, widgetEdges, widgetRect } from "../core/glass";
 import { monitorGrid } from "../core/grid";
 import { normalizeWallpaper, type Wallpaper } from "../core/wallpapers";
 import { ALL_ON, normalizeFeatures, type Features, addProfile as withProfile, cleanName, mapWaiting, NO_PROFILES, normalizeProfiles, switchTo, type ProfileData } from "../core/profiles";
@@ -13,7 +13,7 @@ import { planFromLayout, planFromSnapshot } from "../core/plan";
 import { newId } from "../core/snapshots";
 import { groupStyle, normalizeStyle, type GroupStyle, type PanelStyle } from "../core/style";
 import type { DesktopState, Group, LayoutOptions, Plan, Point, Workspace } from "../core/types";
-import { freeWidgetCell, widgetFits, WIDGET_SIZES, weatherKey, type Widget, type WidgetKind, type WidgetSize } from "../core/widgets";
+import { clampCell, freeWidgetCell, widgetFits, WIDGET_SIZES, weatherKey, type Widget, type WidgetKind, type WidgetSize } from "../core/widgets";
 import { useWeather } from "../platform/weather";
 import { island, ISLAND_LOOK, type IslandLook, type IslandMode } from "../platform/island";
 import { autostartApi, platform, wallpaperApi, type WallInfo } from "../platform/api";
@@ -477,11 +477,14 @@ export function useStudio() {
     if (Object.keys(patch).every((k) => k === "color" || k === "text")) setWorkspace((ws) => (ws ? { ...ws, widgets: fn(ws.widgets ?? []) } : ws));
     else updateWidgets(fn);
   };
+  const planned = layout;
   const placeWidget = (id: string, to: { cell?: { col: number; row: number }; size?: WidgetSize }): boolean => {
-    const f = layout?.widgets?.find((x) => x.widget.id === id);
-    if (!f || !layout || !grid) return false;
+    const f = planned?.widgets?.find((x) => x.widget.id === id);
+    if (!f || !planned || !grid) return false;
+    // While icons are not arranged, the planned groups are not on the desktop: they must not block a widget.
+    const layout = (paused || !consent) && !lastScene.current?.panels.length ? { ...planned, frames: [] } : planned;
     const size = to.size ?? f.widget.size, now = { col: f.cells.x, row: f.cells.y };
-    let cell = to.cell ?? now;
+    let cell = to.cell ? clampCell(to.cell, WIDGET_SIZES[f.widget.kind][size], grid) : now;
     if (!widgetFits(f.widget, cell, size, layout, grid, opts)) {
       if (to.cell) return false;
       // Growing next to the screen edge or a group: try the spots that still cover the old one, then any free one.
@@ -570,6 +573,7 @@ export function useStudio() {
   const widgetScene = useMemo(() => {
     if (!isLive || !state || !grid || !layout?.widgets) return { widgets: [], frames: [] };
     return {
+      widgetEdges: widgetEdges(state, grid),
       widgets: layout.widgets.map((f) => ({ widget: f.widget, rect: widgetRect(state, grid, f.cells), style: styleFor(widgetKey(f.widget.id)), weather: f.widget.place && weather[weatherKey(f.widget.place)] })),
       frames: layout.widgets.map((f) => ({ groupId: widgetKey(f.widget.id), name: f.widget.kind, ...f.cells, sizes: WIDGET_SIZES[f.widget.kind] })),
     };
@@ -583,7 +587,7 @@ export function useStudio() {
     // What can be dragged on the desktop. Dragging a group moves its icons, so not while arranging is off.
     frames: b.frames.filter((f) => (f.sizes ? features.widgets : features.groups && !paused)),
   });
-  const withWidgets = <T extends Omit<LayerScene, "style">>(b: T): T => ({ ...b, widgets: widgetScene.widgets, frames: [...b.frames, ...widgetScene.frames] });
+  const withWidgets = <T extends Omit<LayerScene, "style">>(b: T): T => ({ ...b, widgets: widgetScene.widgets, widgetEdges: widgetScene.widgetEdges, frames: [...b.frames, ...widgetScene.frames] });
 
   useEffect(() => {
     if (!desktopLayer.available()) return;

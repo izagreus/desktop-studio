@@ -1,5 +1,6 @@
 // Windows that live on the desktop itself: the widget layer (behind the icons) and the edit overlay.
 import { useEffect, useRef, useState } from "react";
+import { edgeNudge } from "../core/glass";
 import { panelColor, panelCss } from "../core/style";
 import { desktopLayer, widgetKey, type LayerScene } from "../platform/desktopLayer";
 import { WallpaperView } from "./WallpaperView";
@@ -96,7 +97,8 @@ function Panels({ scene, k, edit, live = {} }: { scene: LayerScene; k: number; e
   const shift = (id: string) => {
     const d = live[id], f = scene.frames.find((x) => x.groupId === id);
     if (!d || !f) return { dx: 0, dy: 0, dw: 0, dh: 0 };
-    return { dx: (d.x - f.x) * scene.spacing.x * k, dy: (d.y - f.y) * scene.spacing.y * k, dw: (d.w - f.w) * scene.spacing.x * k, dh: (d.h - f.h) * scene.spacing.y * k };
+    const a = edgeNudge(f.sizes && scene.widgetEdges, f), b = edgeNudge(f.sizes && scene.widgetEdges, d);
+    return { dx: ((d.x - f.x) * scene.spacing.x + b.x - a.x) * k, dy: ((d.y - f.y) * scene.spacing.y + b.y - a.y) * k, dw: (d.w - f.w) * scene.spacing.x * k, dh: (d.h - f.h) * scene.spacing.y * k };
   };
   const look = (scene.scale ?? 1) * k; // style sizes are defined at 100 % scale
   return (
@@ -215,10 +217,15 @@ export function EditView() {
   const frames = new Map(scene.frames.map((f) => [f.groupId, f]));
   const lo = g ? g.margin : 0, hi = g ? g.cols - g.margin : 9999, rows = g?.rows ?? 9999, gap = g?.gap ?? 1;
 
+  // Widgets may use the whole grid, up to the screen edge.
+  const we = scene.widgetEdges;
+  const area = (widget: boolean) => (widget && we ? { lo: 0, hi: we.cols, rows: we.rows } : { lo, hi, rows });
+
   /** Where the dragged group would land, in icon cells. */
   const targetOf = (d: Drag): Cells | null => {
     const f = frames.get(d.id);
     if (!f) return null;
+    const { lo, hi, rows } = area(!!f.sizes);
     if (d.mode === "move") {
       const x = Math.min(Math.max(lo, f.x + Math.round(d.dx / sx)), hi - f.w);
       const y = Math.min(Math.max(f.sizes ? 0 : 1, f.y + Math.round(d.dy / sy)), rows - f.h);
@@ -227,7 +234,7 @@ export function EditView() {
     if (f.sizes) { // a widget: the size closest to where the edge was dragged
       const want = f.w + d.dx / sx;
       const best = Object.values(f.sizes).reduce((a, b) => (Math.abs(b.w - want) < Math.abs(a.w - want) ? b : a));
-      return { x: f.x, y: f.y, ...best };
+      return { x: Math.max(lo, Math.min(f.x, hi - best.w)), y: Math.max(0, Math.min(f.y, rows - best.h)), ...best }; // at the edge it grows inwards
     }
     const n = scene.members?.[d.id]?.length ?? f.w * f.h;
     const w = Math.max(1, Math.min(n, hi - f.x, f.w + Math.round(d.dx / sx)));
@@ -236,6 +243,7 @@ export function EditView() {
   /** Would this spot overlap another group (name row included, plus the side gap)? */
   const clashes = (id: string, t: Cells) => {
     const mine = frames.get(id)?.sizes;
+    const { lo, hi, rows } = area(!!mine);
     if (t.x < lo || t.x + t.w > hi || t.y + t.h > rows) return true;
     return scene.frames.some((o) => {
       const side = mine && o.sizes ? 0 : gap; // widgets may touch each other
@@ -248,13 +256,12 @@ export function EditView() {
   /** Move the group's real icons to the target cells; one request at a time, newest wins. */
   const moveIcons = (id: string, t: Cells) => {
     const ids = scene.members?.[id] ?? [];
-    if (!g) return;
     const key = `${id}:${t.x},${t.y},${t.w}`;
     if (key === queue.current.lastKey) return;
     queue.current.lastKey = key;
-    const moves = ids.map((iid, i) => ({ id: iid, to: point(t.x + (i % t.w), t.y + Math.floor(i / t.w)) }));
     void desktopLayer.sendDrag({ groupId: id, ...t }); // the glass panel behind the icons moves in the same step
-    if (!ids.length) return;
+    if (!g || !ids.length) return;
+    const moves = ids.map((iid, i) => ({ id: iid, to: point(t.x + (i % t.w), t.y + Math.floor(i / t.w)) }));
     const job = () => desktopLayer.moveIcons(moves).catch(() => 0);
     const pump = (j: () => Promise<unknown>) => {
       const q = queue.current;
@@ -300,7 +307,7 @@ export function EditView() {
       const size = (Object.keys(f.sizes) as (keyof typeof f.sizes)[]).find((s) => f.sizes![s].w === t.w && f.sizes![s].h === t.h);
       if ((t.x === f.x && t.y === f.y && t.w === f.w && t.h === f.h) || clashes(d.id, t)) { void desktopLayer.sendDrag({ groupId: d.id, reset: true }); return; }
       setHold((h) => ({ ...h, [d.id]: { cells: t, until: Date.now() + 5000 } }));
-      void desktopLayer.sendEdit(d.mode === "move" ? { groupId: d.id, pin: { col: t.x, row: t.y } } : { groupId: d.id, size });
+      void desktopLayer.sendEdit(d.mode === "move" ? { groupId: d.id, pin: { col: t.x, row: t.y } } : { groupId: d.id, pin: { col: t.x, row: t.y }, size });
       return;
     }
     const unchanged = t.x === f.x && t.y === f.y && t.w === f.w;
@@ -329,8 +336,8 @@ export function EditView() {
         const t = mine ? targetOf(drag!) : null;
         const bad = !!(t && clashes(p.groupId, t));
         // Moves in whole cells, at the same moment as the real icons (they can only sit on grid cells).
-        const offX = mine && drag!.mode === "move" && t ? (t.x - f.x) * sx : held ? (held.x - f.x) * sx : 0;
-        const offY = mine && drag!.mode === "move" && t ? (t.y - f.y) * sy : held ? (held.y - f.y) * sy : 0;
+        const to = t ?? held ?? f, e = f.sizes && we, n0 = edgeNudge(e, f), n1 = edgeNudge(e, to);
+        const offX = (to.x - f.x) * sx + (n1.x - n0.x) * k, offY = (to.y - f.y) * sy + (n1.y - n0.y) * k;
         const wCells = mine && drag!.mode === "size" && t ? t.w : held ? held.w : f.w;
         const hCells = mine && drag!.mode === "size" && t ? t.h : held ? held.h : f.h;
         const bw = p.rect.w * k + (wCells - f.w) * sx, bh = p.rect.h * k + (hCells - f.h) * sy;

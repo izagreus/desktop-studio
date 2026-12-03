@@ -39,8 +39,29 @@ export function cellsRect(state: DesktopState, grid: MonitorGrid, cells: Rect): 
   return { x: left, y: top, w: Math.round(x + cells.w * grid.spacing.x + pad) - left, h: bottom - top };
 }
 
-/** A widget stays inside its cells, with a gap all round, because widgets may sit right next to each other. */
+/** How far a widget in the first or last column or row moves to sit right at the screen edge (physical px). */
+export interface WidgetEdges { cols: number; rows: number; left: number; top: number; right: number; bottom: number }
+
+/** The icon grid rarely ends exactly at the screen edge; without this a strip of up to one icon stays empty there. */
+export function widgetEdges(state: DesktopState, grid: MonitorGrid): WidgetEdges {
+  const m = grid.monitor, gap = Math.round((8 * m.dpi) / 96), r = innerRect(state, grid, { x: 0, y: 0, w: grid.cols, h: grid.rows });
+  const x = m.work.x - m.bounds.x, y = m.work.y - m.bounds.y;
+  return { cols: grid.cols, rows: grid.rows, left: x + gap - r.x, top: y + gap - r.y, right: x + m.work.w - gap - r.x - r.w, bottom: y + m.work.h - gap - r.y - r.h };
+}
+
+export function edgeNudge(e: WidgetEdges | undefined, c: Rect): { x: number; y: number } {
+  if (!e) return { x: 0, y: 0 };
+  const at = (start: boolean, end: boolean, a: number, b: number) => (start === end ? 0 : start ? a : b);
+  return { x: at(c.x === 0, c.x + c.w === e.cols, e.left, e.right), y: at(c.y === 0, c.y + c.h === e.rows, e.top, e.bottom) };
+}
+
 export function widgetRect(state: DesktopState, grid: MonitorGrid, cells: Rect): Rect {
+  const r = innerRect(state, grid, cells), n = edgeNudge(widgetEdges(state, grid), cells);
+  return { ...r, x: r.x + n.x, y: r.y + n.y };
+}
+
+/** A widget stays inside its cells, with a gap all round, because widgets may sit right next to each other. */
+function innerRect(state: DesktopState, grid: MonitorGrid, cells: Rect): Rect {
   const s = grid.monitor.dpi / 96, inset = Math.round(12 * s), r = cellsRect(state, grid, cells);
   return { x: r.x + inset, y: r.y + Math.round(9 * s), w: r.w - inset * 2, h: r.h - Math.round(18 * s) };
 }

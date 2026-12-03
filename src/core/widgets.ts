@@ -62,16 +62,21 @@ const hit = (a: Rect, b: Rect, gap = 0) => a.x < b.x + b.w + gap && b.x < a.x + 
 /** Widgets on this grid, pulled back on screen when the resolution changed. One that can't fit anywhere is left out. */
 export function widgetFrames(ws: Workspace, grid: MonitorGrid, opts: LayoutOptions): WidgetFrame[] {
   const { lo, hi } = usableColumns(grid, opts);
+  // The empty column at the sides is for icon labels: a widget may be dropped right at the screen edge.
   const out: WidgetFrame[] = [];
   for (const widget of ws.widgets ?? []) {
     const size = WIDGET_SIZES[widget.kind]?.[widget.size];
-    if (!size || size.w > hi - lo || size.h > grid.rows) continue;
-    const want = { x: Math.min(Math.max(lo, widget.cell.col), hi - size.w), y: Math.min(Math.max(0, widget.cell.row), grid.rows - size.h), ...size };
+    if (!size || size.w > grid.cols || size.h > grid.rows) continue;
+    const c = clampCell(widget.cell, size, grid), want = { x: c.col, y: c.row, ...size };
     const cells = out.some((o) => hit(o.cells, want)) ? scan(size, lo, hi, grid.rows, out.map((o) => o.cells)) : want;
     if (cells) out.push({ widget, cells });
   }
   return out;
 }
+
+export const clampCell = (c: Cell, size: { w: number; h: number }, grid: { cols: number; rows: number }): Cell => ({
+  col: Math.min(Math.max(0, c.col), grid.cols - size.w), row: Math.min(Math.max(0, c.row), grid.rows - size.h),
+});
 
 /** First free spot, starting at the top right (groups usually start on the left). */
 function scan(size: { w: number; h: number }, lo: number, hi: number, rows: number, taken: Rect[]): Rect | null {
@@ -100,9 +105,9 @@ export function freeWidgetCell(kind: WidgetKind, size: WidgetSize, layout: Layou
 
 /** Can this widget sit at `cell` in `size` without touching a group or another widget? */
 export function widgetFits(w: Widget, cell: Cell, size: WidgetSize, layout: LayoutResult, grid: MonitorGrid, opts: LayoutOptions): boolean {
-  const { lo, hi, gap } = usableColumns(grid, opts);
+  const { gap } = usableColumns(grid, opts);
   const r = { x: cell.col, y: cell.row, ...WIDGET_SIZES[w.kind][size] };
-  if (r.x < lo || r.y < 0 || r.x + r.w > hi || r.y + r.h > grid.rows) return false;
+  if (r.x < 0 || r.y < 0 || r.x + r.w > grid.cols || r.y + r.h > grid.rows) return false;
   return !layout.frames.some((f) => hit({ x: f.cells.x, y: f.cells.y - 1, w: f.cells.w, h: f.cells.h + 1 }, r, gap))
     && !(layout.widgets ?? []).some((f) => f.widget.id !== w.id && hit(f.cells, r));
 }

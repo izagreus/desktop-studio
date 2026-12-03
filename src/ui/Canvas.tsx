@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { edgeNudge, widgetEdges } from "../core/glass";
 import { cellToPoint } from "../core/grid";
 import { panelColor, panelCss } from "../core/style";
 import { UNSORTED } from "../core/layout";
@@ -56,6 +57,7 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
   const glyph = Math.max(8, Math.min(tileW * 0.5, 34));
   const groupOf = (id: string) => s.workspace!.groups.find((g) => g.id === s.workspace!.assignments[id]) ?? UNSORTED;
   const positions = mode === "after" ? s.targetPositions : Object.fromEntries(cur.items.map((i) => [i.id, i.position]));
+  const edges = s.grid ? widgetEdges(cur, s.grid) : undefined;
   const panelsMode = true;
   // While dragging a group, show it snapped to whole grid cells.
   const snapOff = drag ? { x: Math.round(drag.dx / tileW) * tileW, y: Math.round(drag.dy / tileH) * tileH } : { x: 0, y: 0 };
@@ -134,7 +136,9 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
 
       {s.grid && s.features.widgets && s.layout?.widgets?.map(({ widget, cells }) => {
         const p = cellToPoint(s.grid!, { col: cells.x, row: cells.y });
-        const id = "w:" + widget.id, mine = drag?.id === id, off = mine ? snapOff : { x: 0, y: 0 };
+        const id = "w:" + widget.id, mine = drag?.id === id;
+        const n = edgeNudge(edges, mine ? { ...cells, x: cells.x + Math.round(drag!.dx / tileW), y: cells.y + Math.round(drag!.dy / tileH) } : cells);
+        const off = { x: (mine ? snapOff.x : 0) + n.x * scale, y: (mine ? snapOff.y : 0) + n.y * scale };
         const box = { w: cells.w * tileW * 0.97, h: cells.h * tileH * 0.97 };
         return (
           <div key={id} className={`pv-widget ${mine ? "dragging" : ""}`} title="Drag to move" onClick={(e) => e.stopPropagation()}

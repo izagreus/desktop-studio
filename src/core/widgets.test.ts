@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { singleMonitor4k } from "../fixtures";
 import { suggestWorkspace } from "./categorize";
+import { widgetRect } from "./glass";
 import { monitorGrid } from "./grid";
 import { computeLayout, DEFAULT_LAYOUT } from "./layout";
 import { stateFromScan } from "./scan";
@@ -32,6 +33,21 @@ describe("placement", () => {
     expect(f).toHaveLength(2); expect(over(f[0].cells, f[1].cells)).toBe(false);
     for (const x of f) { expect(x.cells.x + x.cells.w).toBeLessThanOrEqual(grid.cols); expect(x.cells.y + x.cells.h).toBeLessThanOrEqual(grid.rows); }
     expect(widgetFrames({ ...suggestWorkspace([]), widgets: [w("a", 0, 0, { size: "l" })] }, { ...grid, cols: 3 }, opts)).toHaveLength(0);
+  });
+});
+
+describe("screen edge", () => {
+  it("a widget in a corner cell sits right at the edges of the work area", () => {
+    const m = grid.monitor, gap = Math.round((8 * m.dpi) / 96), x = m.work.x - m.bounds.x, y = m.work.y - m.bounds.y;
+    const a = widgetRect(state, grid, { x: 0, y: 0, w: 3, h: 2 }), b = widgetRect(state, grid, { x: grid.cols - 3, y: grid.rows - 2, w: 3, h: 2 });
+    expect([a.x - x, a.y - y]).toEqual([gap, gap]);
+    expect([x + m.work.w - b.x - b.w, y + m.work.h - b.y - b.h]).toEqual([gap, gap]);
+  });
+  it("widgets may use the outer columns, and groups still stay clear of them", () => {
+    const ws = { ...suggestWorkspace(state.items), widgets: [w("a", 0, 0), w("b", grid.cols - 3, 0)] };
+    const l = computeLayout(state.items, ws, grid, opts);
+    expect(l.widgets!.map((f) => f.cells.x)).toEqual([0, grid.cols - 3]);
+    for (const f of l.frames) for (const x of l.widgets!) expect(over({ ...f.cells, y: f.cells.y - 1, h: f.cells.h + 1 }, x.cells)).toBe(false);
   });
 });
 

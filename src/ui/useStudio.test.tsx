@@ -164,6 +164,16 @@ describe("widgets", () => {
     await act(async () => cur.removeWidget(id)); await run(4000);
     expect(cur.widgets).toHaveLength(0); expect(pos()).toBe(before); expect(oop()).toBe(0);
   });
+  it("a drop past the screen edge lands at the edge, and unarranged groups do not block it", async () => {
+    localStorage.clear(); h.layer = true; await mount(); await run(4000); // no permission: icons are not arranged
+    const before = pos();
+    let id = ""; await act(async () => { id = cur.addWidget("clock")!; }); await run(1000);
+    await act(async () => { h.edit({ groupId: "w:" + id, pin: { col: 999, row: 0 } }); }); await run(1000);
+    const c = cur.layout!.widgets![0].cells; expect(c.x + c.w).toBe(cur.grid!.cols);
+    const g = cur.layout!.frames[0].cells;
+    await act(async () => { expect(cur.placeWidget(id, { cell: { col: g.x, row: g.y } })).toBe(true); });
+    expect(pos()).toBe(before);
+  });
   it("refuses a spot on a group", async () => {
     await mount(); await run(4000);
     let id = ""; await act(async () => { id = cur.addWidget("calendar")!; });
