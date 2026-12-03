@@ -17,7 +17,7 @@ const h = vi.hoisted(() => {
     getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, String(v)),
     removeItem: (k: string) => void m.delete(k), clear: () => m.clear(),
   } });
-  return { adapter: null as any, store: null as any, load: null as any, saved: [] as any[], layer: false, scenes: [] as any[], edit: null as any, island: [] as any[], tray: null as any, pick: null as any };
+  return { adapter: null as any, store: null as any, load: null as any, saved: [] as any[], layer: false, scenes: [] as any[], edit: null as any, island: [] as any[], shows: [] as any[], restored: null as any, tray: null as any, pick: null as any };
 });
 vi.mock("../platform/api", () => ({
   platform: {
@@ -31,7 +31,7 @@ vi.mock("../platform/api", () => ({
 }));
 vi.mock("../platform/desktopLayer", () => {
   const off = async () => () => {};
-  return { widgetKey: (id: string) => `w:${id}`, desktopLayer: { available: () => h.layer, show: async () => {}, hide: async () => {}, update: async (s: any) => { h.scenes.push(s); }, closeEdit: async () => {}, openEdit: async () => {}, onEdit: async (cb: any) => { h.edit = cb; return () => {}; }, trayProfiles: async (p: any) => { h.tray = p; }, onProfile: async (cb: any) => { h.pick = cb; return () => {}; }, onEditToggle: off, onEditState: off, onRestored: off, onFailed: off } };
+  return { widgetKey: (id: string) => `w:${id}`, desktopLayer: { available: () => h.layer, show: async (b: any) => { h.shows.push(b); }, hide: async () => {}, update: async (s: any) => { h.scenes.push(s); }, closeEdit: async () => {}, openEdit: async () => {}, onEdit: async (cb: any) => { h.edit = cb; return () => {}; }, trayProfiles: async (p: any) => { h.tray = p; }, onProfile: async (cb: any) => { h.pick = cb; return () => {}; }, onEditToggle: off, onEditState: off, onRestored: async (cb: any) => { h.restored = cb; return () => {}; }, onFailed: off } };
 });
 vi.mock("../platform/island", () => ({ ISLAND_LOOK: { color: "#0b0c0f", text: "#ffffff", opacity: 1 }, island: { set: async (i: any) => { h.island.push(i); }, onError: async () => () => {} } }));
 import { useStudio } from "./useStudio";
@@ -46,7 +46,7 @@ const addFile = (name: string, x: number, y: number) => raw().items.push({ ...ra
 const oop = () => cur.outOfPlace;
 
 beforeEach(() => {
-  vi.useFakeTimers(); errors = []; h.saved = []; h.scenes = []; h.island = []; h.layer = false;
+  vi.useFakeTimers(); errors = []; h.saved = []; h.scenes = []; h.shows = []; h.island = []; h.layer = false;
   localStorage.clear(); localStorage.setItem("desktop-studio.consent", "yes");
   const s = stateFromScan(structuredClone(singleMonitor4k), "explorer");
   h.adapter = new MockDesktopAdapter(s); h.store = new MemorySnapshotStore();
@@ -290,9 +290,32 @@ describe("profiles", () => {
     expect(cur.profiles.active).toBe("main"); expect(pos()).toBe(before);
     await act(async () => cur.setPaused(false)); await run(4000); expect(pos()).not.toBe(before); expect(oop()).toBe(0);
   });
+  it("a tray click while icons are moving is done afterwards", async () => {
+    h.layer = true; await two(); await act(async () => cur.setArrange({ panelArrange: "board" })); await run(4000);
+    const orig = h.adapter.setPositions.bind(h.adapter);
+    h.adapter.setPositions = async (m: any) => { await new Promise((r) => setTimeout(r, 2000)); return orig(m); };
+    await act(async () => cur.setArrange({ panelArrange: "center" })); await run(500); expect(cur.busy).toBe(true);
+    await act(async () => h.pick("main")); expect(cur.profiles.active).not.toBe("main");
+    await run(12000); expect(cur.profiles.active).toBe("main"); expect(cur.opts.panelArrange).toBe("stack"); expect(oop()).toBe(0);
+  });
   it("survives a damaged list in the file", async () => {
     const load = h.load; h.load = async () => ({ ...(await load()), prefs: { consent: true, paused: false, profiles: { active: "x", list: [null, { id: "bad", name: "Bad", data: {} }, 5] } } });
     await mount(); await run(4000);
     expect(cur.profiles).toEqual({ active: "x", list: [{ id: "x", name: "Main", data: null }] }); expect(cur.error).toBeNull();
+  });
+});
+
+describe("desktop layer", () => {
+  it("is made again when the resolution changes, and only then", async () => {
+    h.layer = true; await mount(); await run(6000); expect(h.shows).toHaveLength(1);
+    const m = (raw() as any).monitors[0]; m.bounds = { ...m.bounds, w: 2560, h: 1440 }; m.work = { ...m.work, w: 2560, h: 1390 };
+    await run(8000); expect(h.shows).toHaveLength(2); expect(h.shows[1]).toMatchObject({ w: 2560, h: 1440 });
+    await run(8000); expect(h.shows).toHaveLength(2);
+  });
+  it("keeps each group's own style after Explorer restarts", async () => {
+    h.layer = true; await mount(); await run(4000); const id = cur.workspace!.groups[0].id;
+    await act(async () => cur.setGroupStyle(id, { opacity: 0.11 })); await run(500);
+    await act(async () => h.restored());
+    expect(h.scenes.at(-1).panels.find((p: any) => p.groupId === id).style.opacity).toBe(0.11);
   });
 });

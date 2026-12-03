@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CLOCK_FACES, type Widget, type WidgetKind, type WidgetSize } from "../core/widgets";
 import { widgetKey } from "../platform/desktopLayer";
 import { searchPlaces } from "../platform/weather";
+import { Icon } from "./icons";
 import { SWATCHES, type Studio } from "./useStudio";
 
 const KINDS: { id: WidgetKind; label: string }[] = [{ id: "clock", label: "Clock" }, { id: "calendar", label: "Calendar" }, { id: "weather", label: "Weather" }];
@@ -12,16 +13,6 @@ function Seg<T extends string>({ label, value, options, onPick }: { label: strin
     <div className="seg small" role="group" aria-label={label}>
       {options.map((o) => <button key={o.id} className={o.id === value ? "on" : ""} aria-pressed={o.id === value} onClick={() => onPick(o.id)}>{o.label}</button>)}
     </div>
-  );
-}
-
-function KindIcon({ kind }: { kind: WidgetKind }) {
-  return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      {kind === "clock" ? <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>
-        : kind === "calendar" ? <><rect x="4" y="5.5" width="16" height="14.5" rx="2.5" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /></>
-        : <><path d="M8 19h8.5a3.8 3.8 0 0 0 .4-7.6A5.6 5.6 0 0 0 6.2 12.6 3.3 3.3 0 0 0 8 19Z" /><path d="M9.5 4.5v-1M5.2 6.3l-.7-.7M3.5 10.500h-1" /></>}
-    </svg>
   );
 }
 
@@ -64,9 +55,10 @@ export function WidgetsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) 
         <h2>Widgets</h2>
         {adding ? (
           <div className="wid-kinds">
-            {KINDS.map((k) => <button key={k.id} className="btn" onClick={() => { setAdding(false); setOpen(s.addWidget(k.id)); }}><KindIcon kind={k.id} />{k.label}</button>)}
+            {KINDS.map((k) => <button key={k.id} className="btn" onClick={() => { setAdding(false); setOpen(s.addWidget(k.id)); }}><Icon name={k.id} size={20} />{k.label}</button>)}
           </div>
-        ) : <button className="btn wid-new" onClick={() => setAdding(true)}>＋ Add widget</button>}
+        ) : <button className="btn wid-new" onClick={() => setAdding(true)}><Icon name="plus" size={17} />Add widget</button>}
+        {adding && <button className="link wid-cancel" onClick={() => setAdding(false)}>Cancel</button>}
       </div>
       {s.widgets.length > 0 && (
         <ul className="wid-list">
@@ -77,7 +69,7 @@ export function WidgetsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) 
             return (
               <li key={w.id} className={`grp ${isOpen ? "open" : ""}`} style={{ ["--c" as string]: w.color }}>
                 <button className="grp-row wid-row" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : w.id)}>
-                  <span className="grp-dot" /><span className="grp-name">{label}{w.place ? ` · ${w.place.name}` : ""}</span>
+                  <span className="grp-dot kind-dot"><Icon name={w.kind} size={16} /></span><span className="grp-name">{label}{w.place ? ` · ${w.place.name}` : ""}</span>
                 </button>
                 {isOpen && (
                   <div className="wid-set">

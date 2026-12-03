@@ -32,7 +32,7 @@ export function StylePanel({ s, scope, setScope }: { s: Studio; scope: string; s
     <div className="drawer-body style-panel">
       <div className="field">Editing
         <div className="scope">
-          <button className={`scope-chip ${scope === "all" ? "on" : ""}`} onClick={() => setScope("all")}>All groups</button>
+          <button className={`scope-chip ${group ? "" : "on"}`} onClick={() => setScope("all")}>All groups</button>
           {parts.map((g) => (
             <button key={g.id} className={`scope-chip ${scope === g.id ? "on" : ""}`} onClick={() => setScope(g.id)}
               style={{ ["--c" as string]: g.color }} title={g.style && Object.keys(g.style).length ? "Has its own style" : "Follows All groups"}>
@@ -46,7 +46,7 @@ export function StylePanel({ s, scope, setScope }: { s: Studio; scope: string; s
             : "Changes apply to every group that hasn't been given its own value."}
         </span>
         {group && custom.size > 0 && (
-          <button className="btn subtle" onClick={() => s.resetGroupStyle(group.id)}>Reset “{group.name}” to All groups</button>
+          <button className="btn small" onClick={() => s.resetGroupStyle(group.id)}>Reset “{group.name}” to All groups</button>
         )}
       </div>
 

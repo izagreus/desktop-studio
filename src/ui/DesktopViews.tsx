@@ -21,12 +21,13 @@ function useWallpaper(path: string | null | undefined) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     if (!path) { setUrl(null); return; }
-    let u: string | null = null;
+    let u: string | null = null, gone = false;
     void import("@tauri-apps/api/core").then(({ invoke }) => invoke<ArrayBuffer>("wallpaper_image", { path })).then((buf) => {
+      if (gone) return; // a newer wallpaper was asked for meanwhile
       u = URL.createObjectURL(new Blob([buf]));
       setUrl(u);
-    }).catch(() => setUrl(null));
-    return () => { if (u) URL.revokeObjectURL(u); };
+    }).catch(() => { if (!gone) setUrl(null); });
+    return () => { gone = true; if (u) URL.revokeObjectURL(u); };
   }, [path]);
   return url;
 }
@@ -280,6 +281,14 @@ export function EditView() {
     const t = targetOf(next);
     if (t && !clashes(d.id, t)) moveIcons(d.id, t);
   };
+  /** Windows took the mouse away in the middle of a drag: everything goes back. */
+  const cancel = () => {
+    const d = dragRef.current, f = d && frames.get(d.id);
+    setDrag(null);
+    if (!d || !f) return;
+    if (!f.sizes) moveIcons(d.id, f);
+    void desktopLayer.sendDrag({ groupId: d.id, reset: true });
+  };
   const finish = () => {
     const d = dragRef.current;
     setDrag(null);
@@ -305,7 +314,7 @@ export function EditView() {
   };
 
   return (
-    <div className={`edit-root ${drag ? "dragging" : ""}`} onPointerMove={move} onPointerUp={finish} onPointerCancel={() => setDrag(null)}>
+    <div className={`edit-root ${drag ? "dragging" : ""}`} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel}>
       <div className="edit-banner">
         <span className="edit-dot" /> <b>Editing desktop</b>
         <span className="edit-hint">Drag a group or widget to move it · drag its right edge to resize</span>

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { STYLE_PRESETS } from "../core/style";
+import { STYLE_PRESETS, type PanelStyle } from "../core/style";
 import type { LayoutOptions } from "../core/types";
 import { Canvas } from "./Canvas";
 import { GroupsPanel } from "./GroupsPanel";
+import { Icon, Logo, Mini } from "./icons";
 import { StylePanel } from "./StylePanel";
+import { Toggle } from "./Toggle";
 import { useStudio, type Studio } from "./useStudio";
 import { WallpaperPanel } from "./WallpaperPanel";
 import { useUpdate, type Updates } from "./useUpdate";
@@ -30,6 +32,11 @@ const PRESET_SWATCH: Record<string, string> = {
   color: "linear-gradient(140deg, #3d8bff, #c678dd)",
 };
 
+/** The preset that matches the shared look, if any. */
+function lookId(st: PanelStyle) {
+  return STYLE_PRESETS.find((p) => (Object.keys(p.style) as (keyof PanelStyle)[]).every((k) => p.style[k] === st[k]))?.id;
+}
+
 function arrangeId(o: LayoutOptions) {
   const a = o.panelArrange ?? "stack";
   return a === "stack" ? (o.anchor === "right" ? "right" : "left") : a;
@@ -52,16 +59,6 @@ function StatusPill({ s }: { s: Studio }) {
       {s.status === "paused" && <button className="link" onClick={() => s.setPaused(false)}>Resume</button>}
       {s.status === "needs-arrange" && !s.blocker && <button className="link" onClick={s.arrange}>Arrange</button>}
     </div>
-  );
-}
-
-function Toggle({ on, onChange, label, hint, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; hint?: string; disabled?: boolean }) {
-  return (
-    <label className={`toggle ${disabled ? "disabled" : ""}`}>
-      <span className="toggle-text"><b>{label}</b>{hint && <small>{hint}</small>}</span>
-      <input type="checkbox" checked={on} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
-      <span className="switch" aria-hidden />
-    </label>
   );
 }
 
@@ -135,7 +132,7 @@ function ConsentDialog({ s }: { s: Studio }) {
   return (
     <div className="scrim" role="dialog" aria-modal="true" aria-labelledby="consent-title">
       <div className="dialog">
-        <div className="dialog-icon">▦</div>
+        <Logo size={44} />
         <h2 id="consent-title">Let Desktop Studio arrange your desktop?</h2>
         <p>From now on, changes you make here move your desktop icons right away. You only need to allow this once.</p>
         <ul>
@@ -170,7 +167,7 @@ function ProfileMenu({ s }: { s: Studio }) {
   return (
     <div className="anchor" ref={box}>
       <button className={`btn ghost ${open ? "on" : ""}`} aria-expanded={open} title="Switch between whole desktop set-ups" onClick={() => setOpen((v) => !v)}>
-        <span className="prof-now" dir="auto">{list.find((p) => p.id === active)?.name ?? "Profiles"}</span> ▾
+        <Icon name="profiles" size={17} /><span className="prof-now" dir="auto">{list.find((p) => p.id === active)?.name ?? "Profiles"}</span><Icon name="down" size={14} />
       </button>
       {open && (
         <div className="popover profiles" role="dialog" aria-label="Profiles">
@@ -184,10 +181,10 @@ function ProfileMenu({ s }: { s: Studio }) {
           ) : (
             <div className={`prof ${p.id === active ? "on" : ""}`} key={p.id}>
               {p.id === active
-                ? <><span className="prof-dot" aria-label="Active">✓</span><input key={p.name} dir="auto" aria-label="Profile name" title="Click to rename" maxLength={30} defaultValue={p.name}
+                ? <><span className="prof-dot" aria-label="Active"><Icon name="check" size={16} /></span><input key={p.name} dir="auto" aria-label="Profile name" title="Click to rename" maxLength={30} defaultValue={p.name}
                     onBlur={(e) => s.renameProfile(p.id, e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} /></>
                 : <><button className="prof-go" disabled={stuck} onClick={() => { s.switchProfile(p.id); setOpen(false); }}><span className="prof-dot" /><span dir="auto">{p.name}</span></button>
-                  <button className="icon-btn" aria-label={`Remove ${p.name}`} title="Remove" onClick={() => setSure(p.id)}>✕</button></>}
+                  <button className="icon-btn" aria-label={`Remove ${p.name}`} title="Remove" onClick={() => setSure(p.id)}><Icon name="close" size={15} /></button></>}
             </div>
           ))}
           {name === null
@@ -215,18 +212,18 @@ export function App() {
   return (
     <div className="app">
       <header className="top">
-        <div className="brand"><span className="logo" aria-hidden>▦</span>Desktop Studio</div>
+        <div className="brand"><Logo size={30} />Desktop Studio</div>
         <StatusPill s={s} />
         <span className="grow" />
         <ProfileMenu s={s} />
-        <button className="btn ghost" disabled={!s.canUndo || s.busy} onClick={s.undo} title="Undo the last change">↶ Undo</button>
+        <button className="btn ghost" disabled={!s.canUndo || s.busy} onClick={s.undo} title="Undo the last change"><Icon name="undo" size={17} />Undo</button>
         {s.isLive && (
           <button className="btn primary" onClick={() => void (s.editing ? s.closeEdit() : s.openEdit())} title="Drag and resize groups right on your desktop (Ctrl+Alt+E)">
-            {s.editing ? "Done editing" : "Edit on desktop"}
+            <Icon name={s.editing ? "check" : "edit"} size={17} />{s.editing ? "Done editing" : "Edit on desktop"}
           </button>
         )}
         <div className="anchor">
-          <button className={`icon-btn ${settings ? "on" : ""}`} aria-label="Settings" title="Settings" onClick={() => setSettings((v) => !v)}>⚙</button>
+          <button className={`icon-btn ${settings ? "on" : ""}`} aria-label="Settings" title="Settings" onClick={() => setSettings((v) => !v)}><Icon name="settings" size={20} /></button>
           {settings && <Settings s={s} up={up} onClose={() => setSettings(false)} />}
         </div>
       </header>
@@ -241,7 +238,7 @@ export function App() {
 
       {(up.phase === "ready" || up.phase === "installing") && (
         <div className="toast startup-note" role="status">
-          <span>Version {up.version} is ready. Your groups and settings are kept.</span>
+          <span>{up.note ? `The update could not be installed (${up.note}). Try again, or download it from the website.` : `Version ${up.version} is ready. Your groups and settings are kept.`}</span>
           <button className="btn primary small" disabled={up.phase === "installing"} onClick={up.install}>{up.phase === "installing" ? "Installing…" : "Update now"}</button>
         </div>
       )}
@@ -260,33 +257,28 @@ export function App() {
         <section className="stage">
           <Canvas s={s} selected={selected} onSelect={setSelected} />
           <footer className="bar">
-            <div className="bar-group">
-              <span className="bar-label">Layout</span>
-              <div className="seg" role="group" aria-label="Layout">
-                {ARRANGE.map((a) => (
-                  <button key={a.id} title={a.hint} className={arrangeId(o) === a.id ? "on" : ""} onClick={() => s.setArrange(a.patch)}>{a.label}</button>
-                ))}
-              </div>
+            <div className="bar-row">
+            <div className="bar-group" role="group" aria-label="Layout">
+              {ARRANGE.map((a) => (
+                <button key={a.id} title={a.hint} className={`pick ${arrangeId(o) === a.id ? "on" : ""}`} aria-pressed={arrangeId(o) === a.id} onClick={() => s.setArrange(a.patch)}><Mini id={a.id} />{a.label}</button>
+              ))}
             </div>
-            <div className="bar-group">
-              <span className="bar-label">Spacing</span>
-              <div className="seg" role="group" aria-label="Spacing">
-                {SPACING.map((a) => (
-                  <button key={a.id} className={(o.panelSpacing ?? "comfortable") === a.id ? "on" : ""} onClick={() => s.setArrange({ panelSpacing: a.id })}>{a.label}</button>
-                ))}
-              </div>
+            <div className="bar-group" role="group" aria-label="Spacing">
+              {SPACING.map((a) => (
+                <button key={a.id} title={`${a.label} spacing`} className={`pick ${(o.panelSpacing ?? "comfortable") === a.id ? "on" : ""}`} aria-pressed={(o.panelSpacing ?? "comfortable") === a.id} onClick={() => s.setArrange({ panelSpacing: a.id })}><Mini id={a.id} />{a.label}</button>
+              ))}
             </div>
-            <div className="bar-group">
-              <span className="bar-label">Look</span>
-              <div className="looks">
-                {STYLE_PRESETS.map((p) => (
-                  <button key={p.id} className="look" title={p.label} aria-label={p.label} onClick={() => s.setStyle(p.style)}>
-                    <i style={{ background: PRESET_SWATCH[p.id] }} />
-                  </button>
-                ))}
-                <button className={`btn ghost small ${drawer === "style" ? "on" : ""}`} onClick={() => setDrawer((v) => (v === "style" ? null : "style"))}>Customize</button>
-                <button className={`btn ghost small ${drawer === "wallpaper" ? "on" : ""}`} onClick={() => setDrawer((v) => (v === "wallpaper" ? null : "wallpaper"))}>Wallpaper</button>
-              </div>
+            </div>
+            <div className="bar-row">
+            <div className="bar-group" role="group" aria-label="Look">
+              {STYLE_PRESETS.map((p) => (
+                <button key={p.id} title={`${p.label} look`} className={`pick look ${lookId(s.style) === p.id ? "on" : ""}`} aria-pressed={lookId(s.style) === p.id} onClick={() => s.setStyle(p.style)}><i style={{ background: `${PRESET_SWATCH[p.id]}, linear-gradient(160deg, #3f8df0, #5a3fc0 55%, #16244a)` }} />{p.label}</button>
+              ))}
+            </div>
+            <div className="bar-group more">
+              <button className={`pick ${drawer === "style" ? "on" : ""}`} aria-expanded={drawer === "style"} onClick={() => setDrawer((v) => (v === "style" ? null : "style"))}><Icon name="sliders" size={19} />Customize</button>
+              <button className={`pick ${drawer === "wallpaper" ? "on" : ""}`} aria-expanded={drawer === "wallpaper"} onClick={() => setDrawer((v) => (v === "wallpaper" ? null : "wallpaper"))}><Icon name="image" size={19} />Wallpaper</button>
+            </div>
             </div>
           </footer>
         </section>
@@ -294,7 +286,7 @@ export function App() {
           <aside className="drawer" aria-label={drawer === "style" ? "Customize" : "Wallpaper"}>
             <div className="drawer-head">
               <h2>{drawer === "style" ? "Customize" : "Wallpaper"}</h2>
-              <button className="icon-btn" aria-label="Close" onClick={() => setDrawer(null)}>✕</button>
+              <button className="icon-btn" aria-label="Close" onClick={() => setDrawer(null)}><Icon name="close" /></button>
             </div>
             {drawer === "style" ? <StylePanel s={s} scope={scope} setScope={setScope} /> : <WallpaperPanel s={s} />}
           </aside>

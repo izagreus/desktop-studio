@@ -26,7 +26,7 @@ export function useUpdate() {
   const install = async () => {
     const version = u.version;
     setU({ phase: "installing", version });
-    try { await updateApi.install(); } catch (e) { setU({ phase: "failed", note: String(e) }); }
+    try { await updateApi.install(); } catch (e) { setU({ phase: "ready", version, note: String(e) }); }
   };
   return { ...u, available, check: () => void check(true), install: () => void install() };
 }

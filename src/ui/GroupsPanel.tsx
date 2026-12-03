@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { UNSORTED } from "../core/layout";
 import type { DesktopItem, Group } from "../core/types";
 import { SWATCHES, type Studio } from "./useStudio";
+import { Icon } from "./icons";
 import { WidgetsPanel } from "./WidgetsPanel";
 
 /**
@@ -14,6 +15,14 @@ export function GroupsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) =
   const [palette, setPalette] = useState<string | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  const list = useRef<HTMLUListElement>(null);
+  // A click anywhere else closes the small menu and the colours.
+  useEffect(() => {
+    if (!menu && !palette) return;
+    const off = (e: MouseEvent) => { if (!(e.target as Element).closest?.(".grp-menu, .grp-palette, .grp-more, .grp-dot")) { setMenu(null); setPalette(null); } };
+    window.addEventListener("mousedown", off);
+    return () => window.removeEventListener("mousedown", off);
+  }, [menu, palette]);
   if (!s.workspace || !s.state) return <aside className="groups"><div className="groups-empty">Reading your desktop…</div></aside>;
   const ws = s.workspace;
   const items = s.state.items;
@@ -32,7 +41,7 @@ export function GroupsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) =
     setOver(null);
     const itemId = e.dataTransfer.getData("text/item-id");
     const gid = e.dataTransfer.getData("text/group-id");
-    if (itemId) s.assignItem(itemId, groupId, beforeItem);
+    if (itemId) { if (itemId !== beforeItem) s.assignItem(itemId, groupId, beforeItem); }
     else if (gid && gid !== groupId && groupId !== UNSORTED.id) s.moveGroup(gid, groupId);
   };
 
@@ -40,7 +49,7 @@ export function GroupsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) =
     const isOpen = open === g.id;
     return (
       <li key={g.id} className={`grp ${isOpen ? "open" : ""} ${over === g.id ? "over" : ""}`} style={{ ["--c" as string]: g.color }}
-        onDragOver={(e) => { e.preventDefault(); setOver(g.id); }} onDragLeave={() => setOver(null)} onDrop={drop(g.id, null)}>
+        onDragOver={(e) => { e.preventDefault(); setOver(g.id); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null); }} onDrop={drop(g.id, null)}>
         <div className="grp-row" draggable={!fixed} onDragStart={(e) => e.dataTransfer.setData("text/group-id", g.id)}
           onClick={() => setOpen(isOpen ? null : g.id)}>
           <button className="grp-dot" aria-label={`Colour of ${g.name}`} disabled={fixed}
@@ -54,7 +63,7 @@ export function GroupsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) =
           )}
           <span className="grp-count">{members.length}</span>
           {!fixed && (
-            <button className="grp-more" aria-label={`More for ${g.name}`} onClick={(e) => { e.stopPropagation(); setMenu(menu === g.id ? null : g.id); setPalette(null); }}>⋯</button>
+            <button className="grp-more" aria-label={`More for ${g.name}`} onClick={(e) => { e.stopPropagation(); setMenu(menu === g.id ? null : g.id); setPalette(null); }}><Icon name="more" size={16} /></button>
           )}
         </div>
         {menu === g.id && (
@@ -93,9 +102,9 @@ export function GroupsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) =
     <aside className="groups">
       <div className="groups-head">
         <h2>Groups</h2>
-        <button className="icon-btn" title="New group" aria-label="New group" onClick={() => { const id = s.addGroup(); setEditing(id); setOpen(id); }}>＋</button>
+        <button className="icon-btn" title="New group" aria-label="New group" onClick={() => { const id = s.addGroup(); setEditing(id); setOpen(id); setTimeout(() => list.current?.querySelector(".grp-name-input")?.scrollIntoView({ block: "nearest" })); }}><Icon name="plus" /></button>
       </div>
-      <ul className="grp-list">
+      <ul className="grp-list" ref={list}>
         {groups.map((g) => row(g, membersOf(g)))}
         {unsorted.length > 0 && row(UNSORTED, unsorted, true)}
       </ul>

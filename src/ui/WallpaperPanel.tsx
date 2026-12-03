@@ -1,7 +1,8 @@
 // Wallpaper drawer: the Windows one, built-in scenes, and the user's own pictures and videos.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SCENE_HEIGHTS, SCENES, WALL_SITES, type WallFile, type WallLibrary, type Wallpaper } from "../core/wallpapers";
+import { normalizeWallpaper, SCENE_HEIGHTS, SCENES, WALL_SITES, type WallFile, type WallLibrary, type Wallpaper } from "../core/wallpapers";
 import { fileUrl, walls } from "../platform/walls";
+import { Toggle } from "./Toggle";
 import type { Studio } from "./useStudio";
 import { sceneThumb } from "./WallpaperView";
 
@@ -30,6 +31,13 @@ function FileThumb({ file, on, screen, pick, forget }: { file: WallFile; on: boo
   );
 }
 
+/** The last wallpaper used, so that switching the wallpaper off and on again brings it back. */
+const LAST = "last-wallpaper";
+function lastWallpaper(): Wallpaper {
+  try { const w = normalizeWallpaper(JSON.parse(localStorage.getItem(LAST) ?? "null")); if (w) return w; } catch { /* damaged: use the first scene */ }
+  return { type: "scene", id: SCENES[0].id, moving: true, height: 1080 };
+}
+
 export function WallpaperPanel({ s }: { s: Studio }) {
   const w = s.wallpaper;
   const [lib, setLib] = useState<WallLibrary>({ folder: null, files: [] });
@@ -44,10 +52,16 @@ export function WallpaperPanel({ s }: { s: Studio }) {
   const screen = s.monitor ? Math.max(s.monitor.bounds.w, s.monitor.bounds.h) : 0;
   const set = (x: Wallpaper | null) => s.setWallpaper(x);
   const scene = w?.type === "scene" ? w : null;
+  useEffect(() => { if (w) localStorage.setItem(LAST, JSON.stringify(w)); }, [w]);
+  const power = (
+    <Toggle on={!!w} onChange={(on) => set(on ? lastWallpaper() : null)} label="Use a Desktop Studio wallpaper"
+      hint={w ? "Off = your own wallpaper shows again" : s.weActive ? "Off: Wallpaper Engine stays as it is" : "Off: your own Windows wallpaper stays as it is"} />
+  );
+  if (!w) return <div className="drawer-body wp">{power}<small>Optional. Groups, widgets and the island work the same without it.</small></div>;
   return (
     <div className="drawer-body wp">
       {s.isLive && !s.widgetsOn && <p className="note">Wallpapers need “Live panels behind icons”. <button className="link" onClick={() => void s.setWidgetsOn(true)}>Turn on</button></p>}
-      <button className={`btn wp-none ${w ? "" : "on"}`} aria-pressed={!w} onClick={() => set(null)}>My Windows wallpaper</button>
+      {power}
 
       <h3>Built in</h3>
       <div className="wp-grid">

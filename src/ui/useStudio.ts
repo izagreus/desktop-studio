@@ -315,8 +315,11 @@ export function useStudio() {
     setUndoCount(undoStack.current.length);
   };
   /** One Undo step. The icons move through the same checked apply as every other change. */
+  const wanted = useRef<string | null>(null); // picked in the tray while icons were still moving
+  useEffect(() => { const id = wanted.current; if (!busy && id) { wanted.current = null; switchProfile(id); } });
   const switchProfile = (id: string) => {
-    if (!workspace || busy || editing) return;
+    if (busy) { wanted.current = id; return; }
+    if (!workspace || editing) return;
     const r = switchTo(profiles, id, liveData(workspace));
     if (!r) return;
     setProfiles(r.profiles);
@@ -546,6 +549,8 @@ export function useStudio() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLive, state, grid, layout, weather, workspace]);
+  /** The complete scene: every panel with its own style, plus the wallpaper. */
+  const dressed = (b: Omit<LayerScene, "style">): LayerScene => ({ ...b, transparent: weActive && !wallpaper, custom: wallpaper, style, panels: b.panels.map((p) => ({ ...p, style: styleFor(p.groupId) })) });
   const withWidgets = <T extends Omit<LayerScene, "style">>(b: T): T => ({ ...b, widgets: widgetScene.widgets, frames: [...b.frames, ...widgetScene.frames] });
 
   useEffect(() => {
@@ -558,18 +563,20 @@ export function useStudio() {
     }
     const groups = lastScene.current ?? (grid ? { monitor: grid.monitor.bounds, panels: [], frames: [], spacing: grid.spacing, wallpaper: originalWallpaper(wallInfo, grid) } : null);
     const base = groups && withWidgets(groups as Omit<LayerScene, "style">);
-    if (base) void desktopLayer.update({ ...base, transparent: weActive && !wallpaper, custom: wallpaper, style, panels: base.panels.map((p) => ({ ...p, style: styleFor(p.groupId) })) }).catch(() => {});
+    if (base) void desktopLayer.update(dressed(base)).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appliedScene, widgetScene, style, grid, wallInfo, state, workspace, weActive, wallpaper]);
 
+  const shown = useRef<string | null>(null); // what the layer was last created for
+  const layerKey = JSON.stringify([weActive, grid?.monitor.bounds]);
   const setWidgetsOn = async (on: boolean) => {
     setWidgetError(null);
     pref.set("widgets", on ? "on" : "off");
     if (!on) { setWidgetsOnState(false); await desktopLayer.hide().catch(() => {}); return; }
     if (!grid) return;
+    shown.current = layerKey;
     try {
       await desktopLayer.show(grid.monitor.bounds, weActive);
-      shownTransparent.current = weActive;
       setWidgetsOnState(true);
     } catch (e) {
       setWidgetsOnState(false);
@@ -577,13 +584,12 @@ export function useStudio() {
     }
   };
   const layerBooted = useRef(false);
-  const shownTransparent = useRef<boolean | null>(null);
-  // Wallpaper Engine started or stopped: re-create the layer in the matching mode.
+  // Wallpaper Engine started or stopped, another resolution, or another screen chosen: re-create the layer to match.
   useEffect(() => {
-    if (!widgetsOn || !layerBooted.current || shownTransparent.current === null || shownTransparent.current === weActive) return;
+    if (!widgetsOn || !layerBooted.current || shown.current === null || !grid || shown.current === layerKey) return;
     void setWidgetsOn(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [weActive, widgetsOn]);
+  }, [layerKey, widgetsOn]);
   useEffect(() => {
     if (layerBooted.current || !widgetsOn || !grid || !isLive) return;
     layerBooted.current = true;
@@ -599,12 +605,8 @@ export function useStudio() {
     await desktopLayer.openEdit(grid.monitor.bounds).catch((e) => setError(String(e)));
   };
   const closeEdit = () => desktopLayer.closeEdit().catch(() => {});
-  const styleRef = useRef(style);
-  styleRef.current = style;
-  const wallRef = useRef({ we: weActive, wallpaper });
-  wallRef.current = { we: weActive, wallpaper };
-  const ref = useRef({ openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets, switchProfile });
-  ref.current = { openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets, switchProfile };
+  const ref = useRef({ openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets, dressed, switchProfile });
+  ref.current = { openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets, dressed, switchProfile };
   useEffect(() => {
     if (!desktopLayer.available()) return;
     const offs = [
@@ -622,7 +624,7 @@ export function useStudio() {
       desktopLayer.onEditState(setEditing),
       desktopLayer.onRestored(() => {
         setWidgetError(null);
-        if (lastScene.current) void desktopLayer.update({ ...ref.current.withWidgets(lastScene.current), transparent: wallRef.current.we && !wallRef.current.wallpaper, custom: wallRef.current.wallpaper, style: styleRef.current }).catch(() => {});
+        if (lastScene.current) void desktopLayer.update(ref.current.dressed(ref.current.withWidgets(lastScene.current))).catch(() => {});
       }),
       desktopLayer.onFailed((reason) => {
         setWidgetsOnState(false);

@@ -23,7 +23,7 @@ Desktop Studio sorts the icons on your Windows desktop into glass groups that yo
 - Choose color, transparency, image and corners, per group or for all.
 - Add a clock (five faces), a calendar with the Hijri date, or your city's weather (data by Open-Meteo.com).
 - Optional notch or floating island with time, weather, the song's cover and media buttons, and bars that move with the sound. It stays on the desktop, under your open apps.
-- Change the wallpaper from the app: six built-in scenes, still or moving up to 4K, or your own pictures and videos. Movement pauses while a game or a maximised window covers the desktop.
+- Optional wallpapers, off until you turn them on: six built-in scenes, still or moving up to 4K, or your own pictures and videos. Movement pauses while a game or a maximised window covers the desktop.
 - Save profiles, for example Gaming and Work, and switch the whole desktop set-up from the app or the tray.
 - Reset the look and layout to the defaults with one button.
 - Works with Wallpaper Engine.
@@ -31,7 +31,7 @@ Desktop Studio sorts the icons on your Windows desktop into glass groups that yo
 
 "Auto arrange icons" must be off on your desktop. The live panels behind the icons are experimental. If your Windows version does not support them, groups are drawn into the wallpaper.
 
-**Screenshots:** `1-desktop-v017.png`, `2-notch-color-v017.png`, `3-app-v016.png`, `4-customize-v016.png` and `5-wallpapers-v016.png` in `store/screenshots/`, in this order (2880 to 3200 px wide). They are rendered from the app's real interface with made-up icons, weather and song; no personal files. The other files there show older looks; do not upload them.
+**Screenshots:** `1-desktop-v017.png`, `2-notch-color-v017.png`, `3-app-v019.png`, `4-customize-v019.png`, `5-wallpapers-v019.png` and `6-profiles-v019.png` in `store/screenshots/`, in this order (2880 to 3200 px wide). They are rendered from the app's real interface with made-up icons, weather and song; no personal files. The other files there show older looks; do not upload them.
 
 ## Why runFullTrust (Submission options)
 Desktop Studio is a Win32 desktop app. It reads and sets the positions of the user's desktop icons through the Windows Shell interfaces IShellWindows and IFolderView2, and shows decorative panels behind the icons. These APIs are not available in an app container. It does not need administrator rights and does not move, rename, delete or change files on the desktop. Icons are moved only after the user allows it once in the app.

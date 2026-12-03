@@ -60,9 +60,10 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
   // While dragging a group, show it snapped to whole grid cells.
   const snapOff = drag ? { x: Math.round(drag.dx / tileW) * tileW, y: Math.round(drag.dy / tileH) * tileH } : { x: 0, y: 0 };
 
-  const onDrop = (groupId: string) => (e: React.DragEvent) => {
+  /** On a group, or on one of its icons (then it lands in front of that icon). */
+  const onDrop = (groupId: string, before: string | null = null) => (e: React.DragEvent) => {
     const id = e.dataTransfer.getData("text/item-id");
-    if (id) { e.preventDefault(); s.assignItem(id, groupId); }
+    if (id) { e.preventDefault(); if (id !== before) s.assignItem(id, groupId, before); }
   };
 
   return (
@@ -166,6 +167,7 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
         return (
           <button key={it.id} className={`tile ${selected === it.id ? "selected" : ""} ${it.hidden ? "hidden-item" : ""} ${moved ? "moved" : ""} ${off.x || off.y ? "dragging" : ""}`}
             draggable onDragStart={(e) => e.dataTransfer.setData("text/item-id", it.id)}
+            onDragOver={(e) => e.preventDefault()} onDrop={g.id === UNSORTED.id ? undefined : onDrop(g.id, it.id)}
             title={`${it.name}\n${it.parsingPath}\nGroup: ${g.name}`}
             onClick={(e) => { e.stopPropagation(); onSelect(it.id); }}
             style={{ width: tileW, height: tileH, transform: `translate(${vx(p.x + o.x) + off.x}px, ${vy(p.y + o.y) + off.y}px)`, ["--c" as string]: g.color }}>
