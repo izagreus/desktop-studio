@@ -453,7 +453,7 @@ describe("panels layout + glass", () => {
       w.groups.find((g) => g.id === "media")!.pin = { col: 31, row: 12 }; // overlaps the clamped Games panel
     });
     const games = layout.frames.find((f) => f.groupId === "games")!;
-    expect(games.cells.x + games.cells.w).toBe(33); // one free column kept at the right edge
+    expect(games.cells.x + games.cells.w).toBe(34); // dropped by hand: right at the edge
     expect(games.cells.y + games.cells.h).toBe(16);
     expect(layout.warnings.some((w) => w.includes("Media"))).toBe(true);
     expect(cellCollisions(layout.placements)).toEqual([]);
@@ -564,11 +564,9 @@ describe("moving one group leaves the others in place", () => {
 });
 
 describe("screen edges", () => {
-  it("panels never use the first or last column, so labels never touch the edge", () => {
+  it("automatic panels never use the first or last column, so labels never touch the edge", () => {
     const s = single();
     const ws = suggestWorkspace(s.items);
-    ws.groups[0].pin = { col: 0, row: 0 };
-    ws.groups[1].pin = { col: 99, row: 0 };
     const grid = monitorGrid(s, s.monitors[0]);
     const layout = computeLayout(s.items, ws, grid, { ...DEFAULT_LAYOUT, kind: "panels", panelWidth: 3 });
     expect(layout.overflow).toEqual([]);

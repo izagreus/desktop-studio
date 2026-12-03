@@ -232,9 +232,10 @@ function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: Lay
   });
   // Footprint = name row + icon rows (+ the spacing rows below, which only matter for clashes).
   const taken: Footprint[] = (ctx.res.widgets ?? []).map((f) => ({ ...f.cells }));
-  const fits = (x: number, y: number, b: PBlock) => x >= lo && y >= 0 && x + b.w <= hi && y + b.h + 1 <= g.rows;
-  const free = (x: number, y: number, b: PBlock) =>
-    fits(x, y, b) && !taken.some((t) => clash(t, { x, y, w: b.w, h: b.h + 1 + vgap }, gap));
+  // A group the user dropped may sit right at the screen edge; the empty side columns are for automatic places only.
+  const fits = (x: number, y: number, b: PBlock, all = false) => x >= (all ? 0 : lo) && y >= 0 && x + b.w <= (all ? g.cols : hi) && y + b.h + 1 <= g.rows;
+  const free = (x: number, y: number, b: PBlock, all = false) =>
+    fits(x, y, b, all) && !taken.some((t) => clash(t, { x, y, w: b.w, h: b.h + 1 + vgap }, gap));
   const place = (b: PBlock, x: number, y: number) => {
     taken.push({ x, y, w: b.w, h: b.h + 1 + vgap });
     placeBlock(ctx, b, x, y + 1);
@@ -243,9 +244,9 @@ function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: Lay
   for (const b of blocks) {
     if (b.h + 1 > g.rows || b.w > hi - lo) { overflow(ctx.res, b); continue; }
     if (b.group.pin) {
-      const x = Math.min(Math.max(lo, b.group.pin.col), hi - b.w);
+      const x = Math.min(Math.max(0, b.group.pin.col), g.cols - b.w);
       const y = Math.min(Math.max(0, b.group.pin.row), g.rows - b.h - 1);
-      if (free(x, y, b)) { place(b, x, y); continue; }
+      if (free(x, y, b, true)) { place(b, x, y); continue; }
       ctx.res.warnings.push(`“${b.group.name}” overlaps another group where it was dropped, so it was placed automatically.`);
     }
     auto.push(b);

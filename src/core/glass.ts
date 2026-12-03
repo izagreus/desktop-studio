@@ -32,33 +32,57 @@ export function cellsRect(state: DesktopState, grid: MonitorGrid, cells: Rect): 
   const p = cellToPoint(grid, { col: cells.x, row: cells.y });
   const x = p.x + state.view.origin.x - m.bounds.x + iconPx / 2 - grid.spacing.x / 2;
   const y = p.y + state.view.origin.y - m.bounds.y - Math.round(4 * s);
-  const left = Math.max(Math.round(4 * s), Math.round(x - pad));
+  const left = Math.round(x - pad);
   // Keep the whole panel on screen: first-row panels would otherwise start a few px above the top edge.
   const top = Math.max(Math.round(3 * s), Math.round(y - pad));
   const bottom = Math.round(y - pad + cells.h * grid.spacing.y - 6 * s + pad * 2);
   return { x: left, y: top, w: Math.round(x + cells.w * grid.spacing.x + pad) - left, h: bottom - top };
 }
 
-/** How far a widget in the first or last column or row moves to sit right at the screen edge (physical px). */
-export interface WidgetEdges { cols: number; rows: number; left: number; top: number; right: number; bottom: number }
-
-/** The icon grid rarely ends exactly at the screen edge; without this a strip of up to one icon stays empty there. */
-export function widgetEdges(state: DesktopState, grid: MonitorGrid): WidgetEdges {
-  const m = grid.monitor, gap = Math.round((8 * m.dpi) / 96), r = innerRect(state, grid, { x: 0, y: 0, w: grid.cols, h: grid.rows });
-  const x = m.work.x - m.bounds.x, y = m.work.y - m.bounds.y;
-  return { cols: grid.cols, rows: grid.rows, left: x + gap - r.x, top: y + gap - r.y, right: x + m.work.w - gap - r.x - r.w, bottom: y + m.work.h - gap - r.y - r.h };
+/**
+ * How things in the first and last column or row meet the screen edge (physical px). The icon grid rarely ends exactly
+ * at the edge; without this a strip of up to one icon stays empty there.
+ */
+export interface ScreenEdges {
+  cols: number; rows: number;
+  /** Widgets move by this much. */
+  left: number; top: number; right: number; bottom: number;
+  /** Groups hold real icons, which can't leave the grid: their panel grows outwards by this much (negative = is cut),
+   *  and by the same amount (at most `grow`) on the other side, so the icons stay in the middle. */
+  panelLeft: number; panelRight: number; grow: number;
 }
 
-export function edgeNudge(e: WidgetEdges | undefined, c: Rect): { x: number; y: number } {
-  if (!e) return { x: 0, y: 0 };
-  const at = (start: boolean, end: boolean, a: number, b: number) => (start === end ? 0 : start ? a : b);
-  return { x: at(c.x === 0, c.x + c.w === e.cols, e.left, e.right), y: at(c.y === 0, c.y + c.h === e.rows, e.top, e.bottom) };
+export function screenEdges(state: DesktopState, grid: MonitorGrid): ScreenEdges {
+  const m = grid.monitor, gap = Math.round((8 * m.dpi) / 96), all = { x: 0, y: 0, w: grid.cols, h: grid.rows };
+  const r = innerRect(state, grid, all), p = cellsRect(state, grid, all);
+  const x0 = m.work.x - m.bounds.x + gap, y0 = m.work.y - m.bounds.y + gap, x1 = x0 + m.work.w - gap * 2, y1 = y0 + m.work.h - gap * 2;
+  return {
+    cols: grid.cols, rows: grid.rows, left: x0 - r.x, top: y0 - r.y, right: x1 - r.x - r.w, bottom: y1 - r.y - r.h,
+    panelLeft: p.x - x0, panelRight: x1 - p.x - p.w, grow: Math.round(grid.spacing.x * 0.6),
+  };
 }
 
-export function widgetRect(state: DesktopState, grid: MonitorGrid, cells: Rect): Rect {
-  const r = innerRect(state, grid, cells), n = edgeNudge(widgetEdges(state, grid), cells);
-  return { ...r, x: r.x + n.x, y: r.y + n.y };
+/** What the screen edge changes for a widget or group in these cells. */
+export function edgeFit(e: ScreenEdges | undefined, c: Rect, widget: boolean): { x: number; y: number; w: number } {
+  if (!e) return { x: 0, y: 0, w: 0 };
+  const first = c.x === 0, last = c.x + c.w === e.cols;
+  if (widget) {
+    const at = (start: boolean, end: boolean, a: number, b: number) => (start === end ? 0 : start ? a : b);
+    return { x: at(first, last, e.left, e.right), y: at(c.y === 0, c.y + c.h === e.rows, e.top, e.bottom), w: 0 };
+  }
+  const other = (v: number) => Math.min(e.grow, Math.max(0, v));
+  const l = first ? e.panelLeft : last ? other(e.panelRight) : 0, r = last ? e.panelRight : first ? other(e.panelLeft) : 0;
+  return { x: -l, y: 0, w: l + r };
 }
+
+const fitted = (r: Rect, n: { x: number; y: number; w: number }): Rect => ({ x: r.x + n.x, y: r.y + n.y, w: r.w + n.w, h: r.h });
+
+export const widgetRect = (state: DesktopState, grid: MonitorGrid, cells: Rect): Rect =>
+  fitted(innerRect(state, grid, cells), edgeFit(screenEdges(state, grid), cells, true));
+
+/** The panel behind a group's icons. */
+export const groupRect = (state: DesktopState, grid: MonitorGrid, cells: Rect): Rect =>
+  fitted(cellsRect(state, grid, cells), edgeFit(screenEdges(state, grid), cells, false));
 
 /** A widget stays inside its cells, with a gap all round, because widgets may sit right next to each other. */
 function innerRect(state: DesktopState, grid: MonitorGrid, cells: Rect): Rect {
@@ -76,7 +100,7 @@ export function glassScene(state: DesktopState, grid: MonitorGrid, layout: Layou
   // label is centred under it, up to one cell wide. So each item's visual box is centred on the icon:
   // [x + icon/2 - spacing/2, x + icon/2 + spacing/2]. Vertically it starts a hair above the icon.
   const panels = layout.frames.map((f) => {
-    const rect = cellsRect(state, grid, f.cells);
+    const rect = groupRect(state, grid, f.cells);
     let rowAboveFree = f.cells.y > 0;
     for (let c = f.cells.x; c < f.cells.x + f.cells.w && rowAboveFree; c++) if (occupied.has(`${c},${f.cells.y - 1}`)) rowAboveFree = false;
     const textW = Math.round((f.name.length * 8.6 + 34) * s); // approximate; renderer measures real text

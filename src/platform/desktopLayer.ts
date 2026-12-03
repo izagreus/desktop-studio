@@ -1,5 +1,5 @@
 // Bridge to the experimental desktop widget layer and the edit overlay (Tauri only).
-import type { GlassPanel, WidgetEdges } from "../core/glass";
+import type { GlassPanel, ScreenEdges } from "../core/glass";
 import type { PanelStyle } from "../core/style";
 import type { Rect } from "../core/types";
 import type { Wallpaper } from "./../core/wallpapers";
@@ -14,8 +14,8 @@ export interface LayerScene {
   /** Widgets are in here too, with groupId "w:<id>" and the sizes they can take. */
   frames: { groupId: string; name: string; x: number; y: number; w: number; h: number; sizes?: Record<WidgetSize, { w: number; h: number }> }[];
   widgets?: { widget: Widget; rect: Rect; style: PanelStyle; weather?: Weather }[];
-  /** Where widgets may go (the whole grid), and how they meet the screen edges. */
-  widgetEdges?: WidgetEdges;
+  /** The size of the grid, and how things meet the screen edges. */
+  edges?: ScreenEdges;
   spacing: { x: number; y: number };
   /** DPI scale of the monitor (1 = 100 %). */
   scale?: number;

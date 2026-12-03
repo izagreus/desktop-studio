@@ -1,6 +1,6 @@
 // Windows that live on the desktop itself: the widget layer (behind the icons) and the edit overlay.
 import { useEffect, useRef, useState } from "react";
-import { edgeNudge } from "../core/glass";
+import { edgeFit } from "../core/glass";
 import { panelColor, panelCss } from "../core/style";
 import { desktopLayer, widgetKey, type LayerScene } from "../platform/desktopLayer";
 import { WallpaperView } from "./WallpaperView";
@@ -97,8 +97,8 @@ function Panels({ scene, k, edit, live = {} }: { scene: LayerScene; k: number; e
   const shift = (id: string) => {
     const d = live[id], f = scene.frames.find((x) => x.groupId === id);
     if (!d || !f) return { dx: 0, dy: 0, dw: 0, dh: 0 };
-    const a = edgeNudge(f.sizes && scene.widgetEdges, f), b = edgeNudge(f.sizes && scene.widgetEdges, d);
-    return { dx: ((d.x - f.x) * scene.spacing.x + b.x - a.x) * k, dy: ((d.y - f.y) * scene.spacing.y + b.y - a.y) * k, dw: (d.w - f.w) * scene.spacing.x * k, dh: (d.h - f.h) * scene.spacing.y * k };
+    const a = edgeFit(scene.edges, f, !!f.sizes), b = edgeFit(scene.edges, d, !!f.sizes);
+    return { dx: ((d.x - f.x) * scene.spacing.x + b.x - a.x) * k, dy: ((d.y - f.y) * scene.spacing.y + b.y - a.y) * k, dw: ((d.w - f.w) * scene.spacing.x + b.w - a.w) * k, dh: (d.h - f.h) * scene.spacing.y * k };
   };
   const look = (scene.scale ?? 1) * k; // style sizes are defined at 100 % scale
   return (
@@ -215,17 +215,12 @@ export function EditView() {
   const sx = sp.x * k, sy = sp.y * k;
   const g = scene.grid;
   const frames = new Map(scene.frames.map((f) => [f.groupId, f]));
-  const lo = g ? g.margin : 0, hi = g ? g.cols - g.margin : 9999, rows = g?.rows ?? 9999, gap = g?.gap ?? 1;
-
-  // Widgets may use the whole grid, up to the screen edge.
-  const we = scene.widgetEdges;
-  const area = (widget: boolean) => (widget && we ? { lo: 0, hi: we.cols, rows: we.rows } : { lo, hi, rows });
+  const lo = 0, hi = scene.edges?.cols ?? g?.cols ?? 9999, rows = scene.edges?.rows ?? g?.rows ?? 9999, gap = g?.gap ?? 1;
 
   /** Where the dragged group would land, in icon cells. */
   const targetOf = (d: Drag): Cells | null => {
     const f = frames.get(d.id);
     if (!f) return null;
-    const { lo, hi, rows } = area(!!f.sizes);
     if (d.mode === "move") {
       const x = Math.min(Math.max(lo, f.x + Math.round(d.dx / sx)), hi - f.w);
       const y = Math.min(Math.max(f.sizes ? 0 : 1, f.y + Math.round(d.dy / sy)), rows - f.h);
@@ -237,13 +232,12 @@ export function EditView() {
       return { x: Math.max(lo, Math.min(f.x, hi - best.w)), y: Math.max(0, Math.min(f.y, rows - best.h)), ...best }; // at the edge it grows inwards
     }
     const n = scene.members?.[d.id]?.length ?? f.w * f.h;
-    const w = Math.max(1, Math.min(n, hi - f.x, f.w + Math.round(d.dx / sx)));
+    const w = Math.max(1, Math.min(n, Math.max(hi - (g?.margin ?? 0), f.x + f.w) - f.x, f.w + Math.round(d.dx / sx)));
     return { x: f.x, y: f.y, w, h: Math.ceil(n / w) };
   };
   /** Would this spot overlap another group (name row included, plus the side gap)? */
   const clashes = (id: string, t: Cells) => {
     const mine = frames.get(id)?.sizes;
-    const { lo, hi, rows } = area(!!mine);
     if (t.x < lo || t.x + t.w > hi || t.y + t.h > rows) return true;
     return scene.frames.some((o) => {
       const side = mine && o.sizes ? 0 : gap; // widgets may touch each other
@@ -336,11 +330,11 @@ export function EditView() {
         const t = mine ? targetOf(drag!) : null;
         const bad = !!(t && clashes(p.groupId, t));
         // Moves in whole cells, at the same moment as the real icons (they can only sit on grid cells).
-        const to = t ?? held ?? f, e = f.sizes && we, n0 = edgeNudge(e, f), n1 = edgeNudge(e, to);
+        const to = t ?? held ?? f, n0 = edgeFit(scene.edges, f, !!f.sizes), n1 = edgeFit(scene.edges, to, !!f.sizes);
         const offX = (to.x - f.x) * sx + (n1.x - n0.x) * k, offY = (to.y - f.y) * sy + (n1.y - n0.y) * k;
         const wCells = mine && drag!.mode === "size" && t ? t.w : held ? held.w : f.w;
         const hCells = mine && drag!.mode === "size" && t ? t.h : held ? held.h : f.h;
-        const bw = p.rect.w * k + (wCells - f.w) * sx, bh = p.rect.h * k + (hCells - f.h) * sy;
+        const bw = p.rect.w * k + (wCells - f.w) * sx + (n1.w - n0.w) * k, bh = p.rect.h * k + (hCells - f.h) * sy;
         const left = p.rect.x * k, top = p.rect.y * k;
         // Same box and font as the live layer's tag (.dl-tag) so the edit handle sits exactly on top of it
         // instead of showing as a second, differently sized label.

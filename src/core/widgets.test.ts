@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { singleMonitor4k } from "../fixtures";
 import { suggestWorkspace } from "./categorize";
-import { widgetRect } from "./glass";
+import { groupRect, widgetRect } from "./glass";
 import { monitorGrid } from "./grid";
 import { computeLayout, DEFAULT_LAYOUT } from "./layout";
 import { stateFromScan } from "./scan";
@@ -42,6 +42,15 @@ describe("screen edge", () => {
     const a = widgetRect(state, grid, { x: 0, y: 0, w: 3, h: 2 }), b = widgetRect(state, grid, { x: grid.cols - 3, y: grid.rows - 2, w: 3, h: 2 });
     expect([a.x - x, a.y - y]).toEqual([gap, gap]);
     expect([x + m.work.w - b.x - b.w, y + m.work.h - b.y - b.h]).toEqual([gap, gap]);
+  });
+  it("a group dropped at the side stays there, its panel reaches the edge and its icons stay inside", () => {
+    const m = grid.monitor, gap = Math.round((8 * m.dpi) / 96), ws = suggestWorkspace(state.items), id = computeLayout(state.items, ws, grid, opts).frames[0].groupId;
+    for (const col of [0, 999]) {
+      const l = computeLayout(state.items, { ...ws, groups: ws.groups.map((g) => (g.id === id ? { ...g, pin: { col, row: 0 } } : g)) }, grid, opts);
+      const f = l.frames.find((x) => x.groupId === id)!, r = groupRect(state, grid, f.cells);
+      if (col) { expect(f.cells.x + f.cells.w).toBe(grid.cols); expect(m.bounds.w - r.x - r.w).toBe(gap); } else { expect(f.cells.x).toBe(0); expect(r.x).toBe(gap); }
+      expect(l.warnings.filter((x) => x.includes("overlaps"))).toEqual([]);
+    }
   });
   it("widgets may use the outer columns, and groups still stay clear of them", () => {
     const ws = { ...suggestWorkspace(state.items), widgets: [w("a", 0, 0), w("b", grid.cols - 3, 0)] };

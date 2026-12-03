@@ -1,10 +1,9 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { edgeNudge, widgetEdges } from "../core/glass";
-import { cellToPoint } from "../core/grid";
+import { groupRect, widgetRect } from "../core/glass";
 import { panelColor, panelCss } from "../core/style";
 import { UNSORTED } from "../core/layout";
-import type { DesktopItem } from "../core/types";
-import { weatherKey } from "../core/widgets";
+import type { DesktopItem, Rect } from "../core/types";
+import { clampCell, weatherKey } from "../core/widgets";
 import type { Studio } from "./useStudio";
 import { WallpaperView } from "./WallpaperView";
 import { WidgetFace } from "./WidgetFace";
@@ -57,10 +56,21 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
   const glyph = Math.max(8, Math.min(tileW * 0.5, 34));
   const groupOf = (id: string) => s.workspace!.groups.find((g) => g.id === s.workspace!.assignments[id]) ?? UNSORTED;
   const positions = mode === "after" ? s.targetPositions : Object.fromEntries(cur.items.map((i) => [i.id, i.position]));
-  const edges = s.grid ? widgetEdges(cur, s.grid) : undefined;
   const panelsMode = true;
   // While dragging a group, show it snapped to whole grid cells.
-  const snapOff = drag ? { x: Math.round(drag.dx / tileW) * tileW, y: Math.round(drag.dy / tileH) * tileH } : { x: 0, y: 0 };
+  const moveBy = drag ? { col: Math.round(drag.dx / tileW), row: Math.round(drag.dy / tileH) } : { col: 0, row: 0 };
+  /** Where a group or widget is drawn: the same box as on the real desktop. */
+  const place = (cells: Rect, mine: boolean, widget: boolean) => {
+    const to = mine ? clampCell({ col: cells.x + moveBy.col, row: cells.y + moveBy.row }, cells, s.grid!) : { col: cells.x, row: cells.y };
+    const r = (widget ? widgetRect : groupRect)(cur, s.grid!, { ...cells, x: to.col, y: to.row }), b = s.grid!.monitor.bounds;
+    return { left: vx(b.x + r.x), top: vy(b.y + r.y), width: r.w * scale, height: r.h * scale };
+  };
+  // Windows gives the top left of the icon picture; its name is centred under it, one cell wide.
+  const iconPx = Math.round((cur.view.iconSize || 32) * (s.monitor?.dpi ?? 96) / 96);
+  const tileX = ((iconPx - sp.x) / 2) * scale, tileY = -4 * ((s.monitor?.dpi ?? 96) / 96) * scale;
+  const dragged = drag && s.layout?.frames.find((f) => f.groupId === drag.id)?.cells;
+  const stop = dragged && s.grid ? clampCell({ col: dragged.x + moveBy.col, row: dragged.y + moveBy.row }, dragged, s.grid) : null;
+  const snapOff = dragged && stop ? { x: (stop.col - dragged.x) * tileW, y: (stop.row - dragged.y) * tileH } : { x: 0, y: 0 };
 
   /** On a group, or on one of its icons (then it lands in front of that icon). */
   const onDrop = (groupId: string, before: string | null = null) => (e: React.DragEvent) => {
@@ -84,9 +94,7 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
       })}
 
       {s.grid && s.layout?.frames.map((f) => {
-        const p = cellToPoint(s.grid!, { col: f.cells.x, row: f.cells.y });
-        const mine = drag?.id === f.groupId;
-        const off = mine ? snapOff : { x: 0, y: 0 };
+        const mine = drag?.id === f.groupId, box = place(f.cells, mine, false);
         return (
           <div key={f.groupId} className={`frame ${panelsMode ? "panel" : ""} ${mine ? "dragging" : ""}`}
             title={panelsMode ? `${f.name} · drag to move the whole group · drop an icon here to add it` : `${f.name} · drop an icon here to move it into this group`}
@@ -106,8 +114,7 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
               if (dc || dr) s.pinGroup(f.groupId, { col: f.cells.x + dc, row: f.cells.y - 1 + dr });
             }}
             onPointerCancel={() => setDrag(null)}
-            style={{ ...(s.features.groups ? panelCss(s.styleFor(f.groupId), f.color, Math.max(0.2, scale * (s.monitor?.dpi ?? 96) / 96), { w: f.cells.w * tileW + 6, h: f.cells.h * tileH + 6 }) : {}),
-              left: vx(p.x + o.x) - 3 + off.x, top: vy(p.y + o.y) - 3 + off.y, width: f.cells.w * tileW + 6, height: f.cells.h * tileH + 6, ["--c" as string]: panelColor(s.styleFor(f.groupId), f.color),
+            style={{ ...(s.features.groups ? panelCss(s.styleFor(f.groupId), f.color, Math.max(0.2, scale * (s.monitor?.dpi ?? 96) / 96), { w: box.width, h: box.height }) : {}), ...box, ["--c" as string]: panelColor(s.styleFor(f.groupId), f.color),
               ["--tag" as string]: `${Math.round(Math.min(tileH * 0.42, 22))}px` }}>
             <span className="frame-label">{f.name}</span>
             {panelsMode && (
@@ -135,11 +142,7 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
       })}
 
       {s.grid && s.features.widgets && s.layout?.widgets?.map(({ widget, cells }) => {
-        const p = cellToPoint(s.grid!, { col: cells.x, row: cells.y });
-        const id = "w:" + widget.id, mine = drag?.id === id;
-        const n = edgeNudge(edges, mine ? { ...cells, x: cells.x + Math.round(drag!.dx / tileW), y: cells.y + Math.round(drag!.dy / tileH) } : cells);
-        const off = { x: (mine ? snapOff.x : 0) + n.x * scale, y: (mine ? snapOff.y : 0) + n.y * scale };
-        const box = { w: cells.w * tileW * 0.97, h: cells.h * tileH * 0.97 };
+        const id = "w:" + widget.id, mine = drag?.id === id, box = place(cells, mine, true);
         return (
           <div key={id} className={`pv-widget ${mine ? "dragging" : ""}`} title="Drag to move" onClick={(e) => e.stopPropagation()}
             onPointerDown={(e) => {
@@ -156,8 +159,7 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
               if (dc || dr) s.placeWidget(widget.id, { cell: { col: cells.x + dc, row: cells.y + dr } });
             }}
             onPointerCancel={() => setDrag(null)}
-            style={{ ...(widget.plain ? {} : panelCss(s.styleFor(id), widget.color, Math.max(0.2, scale * (s.monitor?.dpi ?? 96) / 96), box)),
-              left: vx(p.x + o.x) + (cells.w * tileW - box.w) / 2 + off.x, top: vy(p.y + o.y) + (cells.h * tileH - box.h) / 2 + off.y, width: box.w, height: box.h }}>
+            style={{ ...(widget.plain ? {} : panelCss(s.styleFor(id), widget.color, Math.max(0.2, scale * (s.monitor?.dpi ?? 96) / 96), { w: box.width, h: box.height })), ...box }}>
             <WidgetFace w={widget} weather={widget.place && s.weather[weatherKey(widget.place)]} />
           </div>
         );
@@ -174,7 +176,7 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
             onDragOver={(e) => e.preventDefault()} onDrop={g.id === UNSORTED.id ? undefined : onDrop(g.id, it.id)}
             title={`${it.name}\n${it.parsingPath}\nGroup: ${g.name}`}
             onClick={(e) => { e.stopPropagation(); onSelect(it.id); }}
-            style={{ width: tileW, height: tileH, transform: `translate(${vx(p.x + o.x) + off.x}px, ${vy(p.y + o.y) + off.y}px)`, ["--c" as string]: g.color }}>
+            style={{ width: tileW, height: tileH, transform: `translate(${vx(p.x + o.x) + tileX + off.x}px, ${vy(p.y + o.y) + tileY + off.y}px)`, ["--c" as string]: g.color }}>
             <span className="glyph" style={{ width: glyph, height: glyph, fontSize: Math.max(6, Math.min(glyph * 0.42, 13)) }}>
               {glyph >= 14 && initials(it.name)}
               {glyph >= 22 && <i className="kind">{KIND_GLYPH[it.kind]}</i>}

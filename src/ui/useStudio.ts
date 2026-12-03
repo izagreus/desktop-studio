@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { carryRenames, mergeNewItems, suggestWorkspace } from "../core/categorize";
 import { History } from "../core/engine";
-import { glassScene, widgetEdges, widgetRect } from "../core/glass";
+import { glassScene, screenEdges, widgetRect } from "../core/glass";
 import { monitorGrid } from "../core/grid";
 import { normalizeWallpaper, type Wallpaper } from "../core/wallpapers";
 import { ALL_ON, normalizeFeatures, type Features, addProfile as withProfile, cleanName, mapWaiting, NO_PROFILES, normalizeProfiles, switchTo, type ProfileData } from "../core/profiles";
@@ -573,7 +573,7 @@ export function useStudio() {
   const widgetScene = useMemo(() => {
     if (!isLive || !state || !grid || !layout?.widgets) return { widgets: [], frames: [] };
     return {
-      widgetEdges: widgetEdges(state, grid),
+      edges: screenEdges(state, grid),
       widgets: layout.widgets.map((f) => ({ widget: f.widget, rect: widgetRect(state, grid, f.cells), style: styleFor(widgetKey(f.widget.id)), weather: f.widget.place && weather[weatherKey(f.widget.place)] })),
       frames: layout.widgets.map((f) => ({ groupId: widgetKey(f.widget.id), name: f.widget.kind, ...f.cells, sizes: WIDGET_SIZES[f.widget.kind] })),
     };
@@ -587,7 +587,7 @@ export function useStudio() {
     // What can be dragged on the desktop. Dragging a group moves its icons, so not while arranging is off.
     frames: b.frames.filter((f) => (f.sizes ? features.widgets : features.groups && !paused)),
   });
-  const withWidgets = <T extends Omit<LayerScene, "style">>(b: T): T => ({ ...b, widgets: widgetScene.widgets, widgetEdges: widgetScene.widgetEdges, frames: [...b.frames, ...widgetScene.frames] });
+  const withWidgets = <T extends Omit<LayerScene, "style">>(b: T): T => ({ ...b, widgets: widgetScene.widgets, edges: widgetScene.edges, frames: [...b.frames, ...widgetScene.frames] });
 
   useEffect(() => {
     if (!desktopLayer.available()) return;
