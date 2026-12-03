@@ -1,4 +1,4 @@
-import type { Cell, DesktopItem, Group, GroupFrame, LayoutOptions, LayoutResult, Rect, Workspace } from "./types";
+import type { Cell, DesktopItem, DesktopState, Group, GroupFrame, LayoutOptions, LayoutResult, Rect, Workspace } from "./types";
 import type { MonitorGrid } from "./grid";
 import { widgetFrames } from "./widgets";
 
@@ -218,7 +218,7 @@ function arrange(kind: NonNullable<LayoutOptions["panelArrange"]>, blocks: PBloc
  * chosen arrangement (stack / spread / board / center / edges). Panels never overlap and keep the spacing
  * preset's gaps; anything the arrangement cannot place falls back to the first free spot.
  */
-function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: LayoutOptions, ctx: Ctx, head: number) {
+function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: LayoutOptions, ctx: Ctx, head: number, avoid: Rect[]) {
   // Explorer's first/last column sits right at the screen edge, so long labels would touch it. Keep an
   // empty column on both sides (when the screen is wide enough).
   const m = g.cols >= 8 ? Math.max(0, o.edgeMargin ?? 1) : 0;
@@ -233,7 +233,7 @@ function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: Lay
     return { group, items, w: bw, h: Math.ceil(items.length / bw), colMajor: false };
   });
   // Footprint = name row + icon rows (+ the spacing rows below, which only matter for clashes).
-  const taken: Footprint[] = (ctx.res.widgets ?? []).map((f) => ({ ...f.cells }));
+  const taken: Footprint[] = [...(ctx.res.widgets ?? []).map((f) => ({ ...f.cells })), ...avoid];
   // A group the user dropped may sit right at the screen edge; the empty side columns are for automatic places only.
   const fits = (x: number, y: number, b: PBlock, all = false) => x >= (all ? 0 : lo) && y >= 0 && x + b.w <= (all ? g.cols : hi) && y + b.h + head <= g.rows;
   const free = (x: number, y: number, b: PBlock, all = false) =>
@@ -279,7 +279,24 @@ function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: Lay
   }
 }
 
-export function computeLayout(items: DesktopItem[], ws: Workspace, grid: MonitorGrid, opts: LayoutOptions): LayoutResult {
+/**
+ * Cells under the notch / island at the top centre of the main screen, with one free cell around it, so groups
+ * keep a gap from it. Null when the grid is on another monitor.
+ */
+export function islandArea(state: DesktopState, grid: MonitorGrid, size = { w: 318, h: 50 }): Rect | null {
+  const m = grid.monitor;
+  if (!m.primary) return null;
+  const k = m.dpi / 96, w = size.w * k, h = size.h * k;
+  const left = m.bounds.x + (m.bounds.w - w) / 2 - state.view.origin.x, top = m.bounds.y - state.view.origin.y;
+  const col0 = Math.floor((left - grid.origin.x) / grid.spacing.x) - grid.colStart;
+  const col1 = Math.ceil((left + w - grid.origin.x) / grid.spacing.x) - grid.colStart; // first column past it
+  const row1 = Math.ceil((top + h - grid.origin.y) / grid.spacing.y) - grid.rowStart; // first row below it
+  const x = Math.max(0, col0 - 1), xe = Math.min(grid.cols, col1 + 1), ye = Math.min(grid.rows, Math.max(0, row1) + 1);
+  return ye > 0 && xe > x ? { x, y: 0, w: xe - x, h: ye } : null;
+}
+
+/** `avoid`: cells no group may use (the notch / island). */
+export function computeLayout(items: DesktopItem[], ws: Workspace, grid: MonitorGrid, opts: LayoutOptions, avoid: Rect[] = []): LayoutResult {
   const res: LayoutResult = { placements: {}, frames: [], overflow: [], warnings: [] };
   if (grid.cols <= 0 || grid.rows <= 0) {
     res.warnings.push("Monitor work area has no usable grid cells.");
@@ -288,7 +305,7 @@ export function computeLayout(items: DesktopItem[], ws: Workspace, grid: Monitor
   const groups = orderedGroups(items, ws, opts);
   const ctx: Ctx = { res, frameOf: new Map() };
   if (opts.kind === "panels") res.widgets = widgetFrames(ws, grid, opts);
-  if (opts.kind === "panels") panels(groups, grid, opts, ctx, ws.style?.labels === false ? 0 : 1);
+  if (opts.kind === "panels") panels(groups, grid, opts, ctx, ws.style?.labels === false ? 0 : 1, avoid);
   else if (opts.kind === "columns") columns(groups, grid, opts, ctx);
   else if (opts.kind === "zones") zones(groups, grid, opts, ctx);
   else dock(groups, grid, opts, ctx);

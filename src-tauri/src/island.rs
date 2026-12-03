@@ -259,6 +259,18 @@ fn watch(app: AppHandle) {
                 })
         });
         if let Some(w) = w {
+            // Clean screen (Ctrl+Alt+H): stay hidden until it ends; clean::restore shows the window again.
+            if crate::clean::active(&app) {
+                if w.is_visible().unwrap_or(false) {
+                    let _ = w.hide();
+                }
+                std::thread::sleep(std::time::Duration::from_millis(250));
+                continue;
+            }
+            // Never minimised on purpose (no minimise button); "Show desktop" can do it, so bring it back.
+            if w.is_minimized().unwrap_or(false) {
+                let _ = w.unminimize();
+            }
             let rest = fullscreen();
             if !w.is_visible().unwrap_or(false) {
                 let _ = w.show();

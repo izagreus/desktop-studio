@@ -31,7 +31,7 @@ vi.mock("../platform/api", () => ({
 }));
 vi.mock("../platform/desktopLayer", () => {
   const off = async () => () => {};
-  return { widgetKey: (id: string) => `w:${id}`, desktopLayer: { available: () => h.layer, show: async (b: any) => { h.shows.push(b); }, hide: async () => {}, update: async (s: any) => { h.scenes.push(s); }, closeEdit: async () => {}, openEdit: async () => {}, onEdit: async (cb: any) => { h.edit = cb; return () => {}; }, trayProfiles: async (p: any) => { h.tray = p; }, shortcut: async (on: boolean) => { h.keys.push(on); }, onProfile: async (cb: any) => { h.pick = cb; return () => {}; }, onEditToggle: off, onEditState: off, onRestored: async (cb: any) => { h.restored = cb; return () => {}; }, onFailed: off } };
+  return { widgetKey: (id: string) => `w:${id}`, desktopLayer: { available: () => h.layer, show: async (b: any) => { h.shows.push(b); }, hide: async () => {}, update: async (s: any) => { h.scenes.push(s); }, closeEdit: async () => {}, openEdit: async () => {}, onEdit: async (cb: any) => { h.edit = cb; return () => {}; }, trayProfiles: async (p: any) => { h.tray = p; }, shortcut: async (on: boolean) => { h.keys.push(on); }, onProfile: async (cb: any) => { h.pick = cb; return () => {}; }, onEditToggle: off, onEditState: off, onClean: off, cleanShortcut: async () => {}, cleanToggle: async () => {}, onRestored: async (cb: any) => { h.restored = cb; return () => {}; }, onFailed: off } };
 });
 vi.mock("../platform/island", () => ({ ISLAND_LOOK: { color: "#0b0c0f", text: "#ffffff", opacity: 1 }, island: { set: async (i: any) => { h.island.push(i); }, onError: async () => () => {} } }));
 import { useStudio } from "./useStudio";

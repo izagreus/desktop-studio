@@ -11,6 +11,7 @@ import { Toggle } from "./Toggle";
 import { useStudio, type Studio } from "./useStudio";
 import { WallpaperPanel } from "./WallpaperPanel";
 import { useUpdate, type Updates } from "./useUpdate";
+import { THEMES } from "./theme";
 
 type Arrange = { id: string; label: string; hint: string; patch: Partial<LayoutOptions> };
 const ARRANGE: Arrange[] = [
@@ -90,34 +91,25 @@ function Settings({ s, up, onClose }: { s: Studio; up: Updates; onClose: () => v
           {LANGS.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
         </select>
       </label>
+      <div className="theme-row"><span className="toggle-text"><b>{t("App color")}</b></span>
+        <div className="theme-swatches" role="radiogroup" aria-label={t("App color")}>
+          {THEMES.map((th) => (
+            <button key={th.id} role="radio" aria-checked={s.theme === th.id} aria-label={t(th.label)} title={t(th.label)}
+              className={s.theme === th.id ? "on" : ""} style={{ ["--sw" as string]: `hsl(${th.hue} 85% 55%)` }} onClick={() => s.setTheme(th.id)} />
+          ))}
+        </div>
+      </div>
       {s.autostart !== null && <Toggle on={!!s.autostart} onChange={(v) => void s.setAutostart(v)} label={t("Start with Windows")} hint={t("Needed to keep your organized desktop after a restart")} />}
       {s.isLive && <Toggle on={!s.paused} onChange={(v) => s.setPaused(!v)} label={t("Arrange icons")} hint={t("Off = your icons stay where you put them")} />}
       {s.isLive && <Toggle on={s.features.groups} onChange={(groups) => s.setFeature({ groups })} label={t("Group panels")} hint={t("The glass and names behind your icons")} />}
       {s.isLive && <Toggle on={s.features.widgets} onChange={(widgets) => s.setFeature({ widgets })} label={t("Widgets")} hint={t("Clock, calendar and weather")} />}
       {s.isLive && <Toggle on={s.widgetsOn} onChange={(v) => void s.setWidgetsOn(v)} label={t("Live layer behind icons")}
         hint={s.weActive ? t("Working with Wallpaper Engine (clear glass over your live wallpaper)") : t("Needed for widgets and wallpapers. Off = panels are drawn into the Windows wallpaper")} />}
-      {s.isLive && (
-        <div className="isl-set">
-          <span className="toggle-text"><b>{t("Top of the screen")}</b><small>{t("Time, weather and music. On the desktop, behind open apps")}</small></span>
-          <div className="seg small" role="group" aria-label={t("Top of the screen")}>
-            {(["off", "notch", "island"] as const).map((m) => <button key={m} className={s.islandMode === m ? "on" : ""} aria-pressed={s.islandMode === m} onClick={() => s.setIslandMode(m)}>{t(m[0].toUpperCase() + m.slice(1))}</button>)}
-          </div>
-        </div>
-      )}
-      {s.isLive && s.islandMode !== "off" && (
-        <div className="isl-look">
-          <div className="seg small" role="group" aria-label={t("Material")}>
-            {[false, true].map((g) => <button key={String(g)} className={!!s.islandLook.glass === g ? "on" : ""} aria-pressed={!!s.islandLook.glass === g}
-              onClick={() => { if (!!s.islandLook.glass !== g) s.setIslandLook({ ...s.islandLook, glass: g, opacity: g ? GLASS_TINT : 1 }); }}>{g ? t("Glass") : t("Solid")}</button>)}
-          </div>
-          <label><input type="color" value={s.islandLook.color} onChange={(e) => s.setIslandLook({ ...s.islandLook, color: e.target.value })} />{t("Color")}</label>
-          <label><input type="color" value={s.islandLook.text} onChange={(e) => s.setIslandLook({ ...s.islandLook, text: e.target.value })} />{t("Text")}</label>
-          <label>{s.islandLook.glass ? t("Tint") : t("Opacity")}<input type="range" min={s.islandLook.glass ? 0 : 0.1} max={1} step={0.01} value={s.islandLook.opacity} onChange={(e) => s.setIslandLook({ ...s.islandLook, opacity: +e.target.value })} /></label>
-        </div>
-      )}
       {s.widgetError && <p className="note">{s.widgetError}</p>}
       <div className="sep" />
-      {s.isLive && <Toggle on={s.shortcut} onChange={s.setShortcut} label="Ctrl+Alt+E" hint={t("Edit the desktop from anywhere")} />}
+      {s.isLive && <Toggle on={s.shortcut} onChange={s.setShortcut} label={t("Edit shortcut")} hint={t("Ctrl+Alt+E opens desktop editing from anywhere in Windows")} />}
+      {s.isLive && <Toggle on={s.cleanKeys} onChange={s.setCleanKeys} label={t("Clean screen shortcut")} hint={t("Ctrl+Alt+H hides icons, taskbar, groups, widgets and the island. Press it again to bring them back.")} />}
+      {s.isLive && s.cleanKeys && <button className="menu-btn" onClick={s.toggleClean}>{s.cleanOn ? t("Show everything again") : t("Clean screen now")}<small>Ctrl+Alt+H</small></button>}
       {up.available && <Toggle on={up.auto} onChange={up.setAuto} label={t("Find updates automatically")} />}
       {up.available && <button className="menu-btn" disabled={up.phase === "checking" || up.phase === "installing"} onClick={up.check}>{t("Check for updates")}<small>{up.phase === "idle" && !up.auto ? t("Only when you press this") : t(UPDATE_TEXT[up.phase])}{up.phase === "latest" && up.version ? ` (${up.version})` : ""}</small></button>}
       <button className="menu-btn" onClick={() => { s.tidyUp(); onClose(); }}>{t("Tidy up")}<small>{t("Forget moved and resized groups")}</small></button>
@@ -218,11 +210,13 @@ function ProfileMenu({ s }: { s: Studio }) {
 export function App() {
   const s = useStudio();
   const up = useUpdate();
-  const [drawer, setDrawer] = useState<null | "style" | "wallpaper">(null);
+  const [drawer, setDrawer] = useState<null | "style" | "wallpaper" | "notch">(null);
   const [scope, setScope] = useState("all"); // what Customize edits: all groups, one group or one widget
   const [settings, setSettings] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [startupHidden, setStartupHidden] = useState(() => localStorage.getItem("desktop-studio.startup-note") === "off");
+  const [editTipHidden, setEditTipHidden] = useState(() => localStorage.getItem("desktop-studio.edit-tip") === "off");
+  const hideEditTip = () => { localStorage.setItem("desktop-studio.edit-tip", "off"); setEditTipHidden(true); };
   const o = s.opts;
 
   return (
@@ -236,6 +230,7 @@ export function App() {
         {s.isLive && (
           <button className="btn primary" onClick={() => void (s.editing ? s.closeEdit() : s.openEdit())} title={t("Drag and resize groups right on your desktop (Ctrl+Alt+E)")}>
             <Icon name={s.editing ? "check" : "edit"} size={17} />{s.editing ? t("Done editing") : t("Edit on desktop")}
+            {!s.editing && s.shortcut && <kbd className="kbd">Ctrl+Alt+E</kbd>}
           </button>
         )}
         <div className="anchor">
@@ -244,6 +239,14 @@ export function App() {
         </div>
       </header>
 
+      {s.isLive && s.shortcut && !editTipHidden && !s.editing && (
+        <div className="toast edit-tip" role="status">
+          <Icon name="edit" size={17} />
+          <span>{t("Tip: press")} <kbd className="kbd">Ctrl+Alt+E</kbd> {t("anywhere in Windows to move and resize your groups right on the desktop. Press Esc when you are done.")}</span>
+          <button className="btn primary small" onClick={() => { hideEditTip(); void s.openEdit(); }}>{t("Try it")}</button>
+          <button className="link" onClick={hideEditTip}>{t("Got it")}</button>
+        </div>
+      )}
       {s.isLive && s.autostart === false && !startupHidden && (
         <div className="toast startup-note" role="status">
           <span>{t("To keep your desktop organized after you restart the computer, Desktop Studio has to start with Windows. Without it, the groups and panels disappear until you open the app again.")}</span>
@@ -294,22 +297,65 @@ export function App() {
             <div className="bar-group more">
               <button className={`pick ${drawer === "style" ? "on" : ""}`} aria-expanded={drawer === "style"} onClick={() => setDrawer((v) => (v === "style" ? null : "style"))}><Icon name="sliders" size={19} />{t("Customize")}</button>
               <button className={`pick ${drawer === "wallpaper" ? "on" : ""}`} aria-expanded={drawer === "wallpaper"} onClick={() => setDrawer((v) => (v === "wallpaper" ? null : "wallpaper"))}><Icon name="image" size={19} />{t("Wallpaper")}</button>
+              {s.isLive && <button className={`pick ${drawer === "notch" ? "on" : ""}`} aria-expanded={drawer === "notch"} onClick={() => setDrawer((v) => (v === "notch" ? null : "notch"))}><Icon name="notch" size={19} />{t("Notch")}</button>}
             </div>
             </div>
           </footer>
         </section>
         {drawer && (
-          <aside className="drawer" aria-label={drawer === "style" ? t("Customize") : t("Wallpaper")}>
+          <aside className="drawer" aria-label={drawer === "style" ? t("Customize") : drawer === "notch" ? t("Notch and island") : t("Wallpaper")}>
             <div className="drawer-head">
-              <h2>{drawer === "style" ? t("Customize") : t("Wallpaper")}</h2>
+              <h2>{drawer === "style" ? t("Customize") : drawer === "notch" ? t("Notch and island") : t("Wallpaper")}</h2>
               <button className="icon-btn" aria-label={t("Close")} onClick={() => setDrawer(null)}><Icon name="close" /></button>
             </div>
-            {drawer === "style" ? <StylePanel s={s} scope={scope} setScope={setScope} /> : <WallpaperPanel s={s} />}
+            {drawer === "style" ? <StylePanel s={s} scope={scope} setScope={setScope} /> : drawer === "notch" ? <NotchPanel s={s} /> : <WallpaperPanel s={s} />}
           </aside>
         )}
       </main>
 
       {s.askConsent && <ConsentDialog s={s} />}
+    </div>
+  );
+}
+
+/** A small picture of the top of the screen for each choice, so "notch" and "island" need no explaining. */
+function NotchPic({ mode }: { mode: "off" | "notch" | "island" }) {
+  return (
+    <svg viewBox="0 0 120 56" aria-hidden className="notch-pic">
+      <rect x="1" y="1" width="118" height="54" rx="7" className="np-screen" />
+      {mode === "notch" && <path d="M40 1h40v9a7 7 0 0 1-7 7H47a7 7 0 0 1-7-7Z" className="np-shape" />}
+      {mode === "island" && <rect x="40" y="6" width="40" height="13" rx="6.5" className="np-shape" />}
+      {mode !== "off" && <><rect x="46" y="9" width="12" height="3" rx="1.5" className="np-text" /><circle cx="72" cy="10.5" r="2" className="np-text" /></>}
+      {mode === "off" && <path d="M48 28h24" className="np-off" />}
+    </svg>
+  );
+}
+
+function NotchPanel({ s }: { s: Studio }) {
+  return (
+    <div className="notch-panel">
+      <p className="note">{t("Time, weather and the song that is playing, at the top of your screen. It sits on the desktop, behind open apps.")}</p>
+      <div className="notch-cards" role="radiogroup" aria-label={t("Notch and island")}>
+        {(["off", "notch", "island"] as const).map((m) => (
+          <button key={m} role="radio" aria-checked={s.islandMode === m} className={`notch-card ${s.islandMode === m ? "on" : ""}`} onClick={() => s.setIslandMode(m)}>
+            <NotchPic mode={m} />
+            <b>{t(m === "off" ? "Off" : m === "notch" ? "Notch" : "Island")}</b>
+            <small>{t(m === "off" ? "Nothing at the top" : m === "notch" ? "Joined to the top edge" : "Floating, with a gap")}</small>
+          </button>
+        ))}
+      </div>
+      {s.islandMode !== "off" && (
+        <div className="isl-look">
+          <div className="seg small" role="group" aria-label={t("Material")}>
+            {[false, true].map((g) => <button key={String(g)} className={!!s.islandLook.glass === g ? "on" : ""} aria-pressed={!!s.islandLook.glass === g}
+              onClick={() => { if (!!s.islandLook.glass !== g) s.setIslandLook({ ...s.islandLook, glass: g, opacity: g ? GLASS_TINT : 1 }); }}>{g ? t("Glass") : t("Solid")}</button>)}
+          </div>
+          <label><input type="color" value={s.islandLook.color} onChange={(e) => s.setIslandLook({ ...s.islandLook, color: e.target.value })} />{t("Color")}</label>
+          <label><input type="color" value={s.islandLook.text} onChange={(e) => s.setIslandLook({ ...s.islandLook, text: e.target.value })} />{t("Text")}</label>
+          <label>{s.islandLook.glass ? t("Tint") : t("Opacity")}<input type="range" min={s.islandLook.glass ? 0 : 0.1} max={1} step={0.01} value={s.islandLook.opacity} onChange={(e) => s.setIslandLook({ ...s.islandLook, opacity: +e.target.value })} /></label>
+        </div>
+      )}
+      {s.islandMode !== "off" && <p className="note">{t("Hover over it on the desktop to see more. Groups keep a gap around it.")}</p>}
     </div>
   );
 }

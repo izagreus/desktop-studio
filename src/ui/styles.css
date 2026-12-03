@@ -1,6 +1,8 @@
-/* Desktop Studio shell: floating glass cards on a deep navy (or soft daylight) backdrop, one blue accent. Follows the Windows theme. */
+/* Desktop Studio shell: floating glass cards on a deep navy (or soft daylight) backdrop, one accent color (blue unless another theme is picked). Follows the Windows light/dark setting. */
 :root {
-  --bg: radial-gradient(900px 520px at 88% -12%, #cfe0ff 0%, transparent 70%), radial-gradient(760px 560px at -8% 108%, #dcd9ff 0%, transparent 70%), #edf1f8;
+  /* Accent hue, set by the app color theme (theme.ts). Blue by default. */
+  --h: 218; --h2: 248;
+  --bg: radial-gradient(900px 520px at 88% -12%, hsl(var(--h) 100% 90%) 0%, transparent 70%), radial-gradient(760px 560px at -8% 108%, hsl(var(--h2) 100% 93%) 0%, transparent 70%), #edf1f8;
   --panel: rgba(255, 255, 255, 0.78);
   --card: #ffffff;
   --pop: #ffffff;
@@ -11,10 +13,10 @@
   --text: #101828;
   --text-2: #4a556b;
   --text-3: #66718a;
-  --accent: #1d5fe0;
-  --fill: linear-gradient(180deg, #3580f6, #2166e4);
+  --accent: hsl(var(--h) 77% 46%);
+  --fill: linear-gradient(180deg, hsl(var(--h) 90% 58%), hsl(var(--h) 77% 48%));
   --accent-ink: #ffffff;
-  --accent-soft: rgba(45, 116, 245, 0.13);
+  --accent-soft: hsl(var(--h) 91% 57% / 0.13);
   --ok: #138a4b;
   --warn: #b26b00;
   --danger: #c4321f;
@@ -25,7 +27,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: radial-gradient(980px 560px at 86% -14%, rgba(46, 110, 255, 0.34) 0%, transparent 70%), radial-gradient(820px 600px at -8% 112%, rgba(92, 70, 235, 0.26) 0%, transparent 70%), #080d1a;
+    --bg: radial-gradient(980px 560px at 86% -14%, hsl(var(--h) 100% 59% / 0.34) 0%, transparent 70%), radial-gradient(820px 600px at -8% 112%, hsl(var(--h2) 80% 60% / 0.26) 0%, transparent 70%), #080d1a;
     --panel: rgba(140, 172, 255, 0.07);
     --card: rgba(150, 180, 255, 0.09);
     --pop: #141d33;
@@ -34,8 +36,8 @@
     --line: rgba(160, 190, 255, 0.12);
     --line-strong: rgba(160, 190, 255, 0.22);
     --text: #eef3ff; --text-2: #b3bfd8; --text-3: #8593b1;
-    --accent: #79adff;
-    --accent-soft: rgba(61, 139, 255, 0.2);
+    --accent: hsl(var(--h) 100% 74%);
+    --accent-soft: hsl(var(--h) 100% 62% / 0.2);
     --ok: #46d68c; --warn: #f6bd5c; --danger: #ff8d7e;
     --lift: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 32px rgba(0, 0, 0, 0.24);
     --shadow-lg: 0 28px 70px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.35);
@@ -89,7 +91,7 @@ svg { flex: none; }
 @keyframes pulse { 50% { opacity: .3; } }
 
 .toast { flex: none; display: flex; align-items: center; justify-content: center; gap: 4px; margin: 0 14px 10px; padding: 9px 16px; border-radius: 12px; background: color-mix(in srgb, var(--warn) 15%, transparent); border: 1px solid color-mix(in srgb, var(--warn) 32%, transparent); font-size: 12px; }
-.startup-note { gap: 12px; background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 32%, transparent); }
+.startup-note, .edit-tip { gap: 12px; background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 32%, transparent); }
 
 .main { flex: 1; display: flex; gap: 14px; padding: 0 14px 14px; min-height: 0; }
 
@@ -268,6 +270,23 @@ html.desktop-view, html.desktop-view body { background: transparent; overflow: h
 .edit-tag { position: absolute; box-sizing: border-box; display: flex; align-items: center; gap: .5em; padding: 0 .9em 0 .75em; border-radius: 99px; cursor: grab; white-space: nowrap; color: #fff; font-weight: 600; background: color-mix(in srgb, var(--c) 72%, #0b0d14); border: 1px solid rgba(255, 255, 255, .35); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); transition: transform .11s cubic-bezier(.2,.8,.2,1); will-change: transform; }
 .edit-tag::before { content: ""; width: .55em; height: .55em; border-radius: 50%; background: #fff; flex: none; }
 .edit-tag:active { cursor: grabbing; }
+/* notch drawer */
+.notch-panel { display: grid; gap: 14px; }
+.notch-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.notch-card { display: grid; justify-items: center; gap: 4px; padding: 8px 6px 10px; border-radius: 14px; border: 1.5px solid var(--line, rgba(127,127,127,.25)); background: none; color: var(--text); cursor: pointer; text-align: center; }
+.notch-card:hover { background: var(--hover); }
+.notch-card.on { border-color: var(--accent); background: var(--accent-soft); }
+.notch-card small { color: var(--text-2); font-size: 11px; line-height: 1.3; }
+.notch-pic { width: 100%; max-width: 110px; }
+.np-screen { fill: color-mix(in srgb, var(--text) 8%, transparent); stroke: color-mix(in srgb, var(--text) 30%, transparent); }
+.np-shape { fill: #0b0d14; }
+.notch-card.on .np-shape { fill: var(--accent); }
+.np-text { fill: #fff; opacity: .85; }
+.np-off { stroke: color-mix(in srgb, var(--text) 35%, transparent); stroke-width: 2; stroke-linecap: round; }
+/* Names hidden: a move handle inside the group, with a grip instead of the dot. */
+.edit-tag.inside { opacity: .92; }
+.edit-tag.inside::before { width: .7em; height: 1em; border-radius: 0; background: radial-gradient(circle, #fff 1.4px, transparent 1.6px) 0 0 / 50% 33.3%; }
+.edit-panel:hover + .edit-tag.inside, .edit-tag.inside:hover { opacity: 1; }
 
 /* wallpapers */
 .wp-fill { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -308,6 +327,12 @@ html.desktop-view, html.desktop-view body { background: transparent; overflow: h
 .prof-new { display: flex; gap: 8px; padding: 8px 10px; }
 
 /* Language picker at the top of Settings */
+.theme-row { display: flex; align-items: center; gap: 12px; padding: 4px 10px 10px; }
+.theme-swatches { display: flex; gap: 8px; margin-inline-start: auto; }
+.theme-swatches button { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; background: var(--sw) content-box; padding: 2px; cursor: pointer; }
+.theme-swatches button.on { border-color: var(--sw); }
+.kbd { font: 600 11px/1 "Segoe UI", sans-serif; padding: 3px 6px; border-radius: 5px; background: rgba(255, 255, 255, .2); border: 1px solid rgba(255, 255, 255, .25); white-space: nowrap; }
+.toast .kbd { background: var(--card); border-color: var(--line-strong); color: var(--text); }
 .lang-row { display: flex; align-items: center; gap: 12px; padding: 10px; }
 .lang-row select { background: var(--well); border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 10px; min-width: 150px; cursor: pointer; }
 .lang-row select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

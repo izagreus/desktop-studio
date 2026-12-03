@@ -325,6 +325,12 @@ async fn show_inner(app: &AppHandle, bounds: Bounds, transparent: bool) -> Resul
 pub async fn layer_show(app: AppHandle, state: tauri::State<'_, LayerState>, bounds: Bounds, transparent: Option<bool>) -> Result<(), String> {
     let transparent = transparent.unwrap_or(false);
     let progman = show_inner(&app, bounds, transparent).await?;
+    if crate::clean::active(&app) {
+        // Made again while the screen is clean: keep it hidden; it comes back with everything else.
+        if let Some(w) = state.label.lock().ok().and_then(|l| app.get_webview_window(&l)) {
+            crate::clean::hide_window(&w);
+        }
+    }
     *state.desired.lock().map_err(|e| e.to_string())? = Some((bounds, transparent));
     *state.progman.lock().map_err(|e| e.to_string())? = progman;
     Ok(())
@@ -343,6 +349,11 @@ pub fn start_watcher(app: AppHandle) {
                 failures = 0;
                 continue;
             };
+            // Clean screen (Ctrl+Alt+H) hides the desktop's icon window, which can look like an Explorer restart here.
+            // Wait until it ends instead of making the layer again on top of a clean screen.
+            if crate::clean::active(&app) {
+                continue;
+            }
             #[cfg(windows)]
             unsafe {
                 let stored = *state.progman.lock().unwrap();

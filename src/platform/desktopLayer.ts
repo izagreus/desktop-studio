@@ -28,6 +28,8 @@ export interface LayerScene {
   transparent?: boolean;
   /** For live moves in the edit overlay: grid geometry (view px), usable columns and the gap between panels. */
   grid?: { ox: number; oy: number; colStart: number; rowStart: number; cols: number; rows: number; margin: number; gap: number };
+  /** Cells nothing may be dropped on (the notch / island and its gap). */
+  avoid?: { x: number; y: number; w: number; h: number }[];
   /** Each group's items in layout order (row-major inside the panel). */
   members?: Record<string, string[]>;
   /** Original wallpaper to draw underneath (never our own glass image). */
@@ -74,6 +76,10 @@ export const desktopLayer = {
   trayProfiles: async (profiles: { id: string; name: string; active: boolean }[], labels?: { open: string; edit: string; quit: string; profiles: string }) => (await core()).invoke<void>("tray_profiles", { profiles, labels }),
   onProfile: async (cb: (id: string) => void) => (await ev()).listen<string>("profile-switch", (e) => cb(e.payload)),
   onEditToggle: async (cb: () => void) => (await ev()).listen("edit-toggle", () => cb()),
+  /** Ctrl+Alt+H: hide / show icons, taskbar, groups, widgets and island. */
+  cleanShortcut: async (enabled: boolean) => (await core()).invoke<void>("clean_shortcut", { enabled }),
+  cleanToggle: async () => (await core()).invoke<void>("clean_toggle"),
+  onClean: async (cb: (on: boolean) => void) => (await ev()).listen<boolean>("clean-screen", (e) => cb(e.payload)),
   onEditState: async (cb: (open: boolean) => void) => (await ev()).listen<boolean>("edit-state", (e) => cb(e.payload)),
   /** Watcher re-embedded the layer after an Explorer restart / gave up after repeated failures. */
   onRestored: async (cb: () => void) => (await ev()).listen("layer-restored", () => cb()),

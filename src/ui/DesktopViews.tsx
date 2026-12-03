@@ -243,6 +243,8 @@ export function EditView() {
   const clashes = (id: string, t: Cells) => {
     const mine = frames.get(id)?.sizes;
     if (t.x < lo || t.x + t.w > hi || t.y + t.h > rows) return true;
+    const top = t.y - (mine ? 0 : head); // a group's name row counts too
+    if ((scene.avoid ?? []).some((a) => t.x < a.x + a.w && a.x < t.x + t.w && top < a.y + a.h && a.y < t.y + t.h)) return true;
     return scene.frames.some((o) => {
       const side = mine && o.sizes ? 0 : gap; // widgets may touch each other
       return o.groupId !== id && t.x < o.x + o.w + side && o.x < t.x + t.w + side
@@ -343,16 +345,20 @@ export function EditView() {
         // Same box and font as the live layer's tag (.dl-tag) so the edit handle sits exactly on top of it
         // instead of showing as a second, differently sized label.
         const look = (scene.scale ?? 1) * k;
-        const tagH = p.label ? p.label.h * k : 30 * look;
-        const tagTop = p.label ? p.label.y * k : p.rect.y * k - 34 * look;
+        // Names hidden: there is no name row above the group (it may touch the screen top or the group above),
+        // so the handle sits inside the group's top-left corner, where it is always on screen and easy to grab.
+        const lab = head ? p.label : undefined;
+        const tagH = lab ? lab.h * k : 26 * look;
+        const tagTop = lab ? lab.y * k : p.rect.y * k + 6 * look;
+        const tagLeft = lab ? lab.x * k : p.rect.x * k + 6 * look;
         return (
           <div key={p.groupId} style={{ ["--c" as string]: c }}>
             <div className={`edit-panel ${mine ? "active" : ""} ${bad ? "bad" : ""}`} onPointerDown={start(p.groupId, "move")}
               style={{ left, top, width: bw, height: bh, transform: `translate(${offX}px, ${offY}px)` }}>
               <div className="edit-size" onPointerDown={start(p.groupId, "size")} title={tr("Drag to resize")} />
             </div>
-            {!f.sizes && <div className="edit-tag" onPointerDown={start(p.groupId, "move")}
-              style={{ left: (p.label ?? p.rect).x * k, top: tagTop, height: tagH, fontSize: tagH * 0.5,
+            {!f.sizes && <div className={`edit-tag ${lab ? "" : "inside"}`} title={tr("Drag to move")} onPointerDown={start(p.groupId, "move")}
+              style={{ left: tagLeft, top: tagTop, height: tagH, fontSize: tagH * 0.5,
                 transform: `translate(${offX}px, ${offY}px)` }}>
               {p.name}
             </div>}

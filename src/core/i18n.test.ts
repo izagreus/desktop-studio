@@ -8,7 +8,8 @@ const DYNAMIC = ["Left", "Right", "Spread", "Board", "Center", "Edges", "Columns
   "Clock", "Calendar", "Weather", "Small", "Medium", "Large", "Wallpaper", "Solid", "Gradient", "Square", "Soft", "Round", "Glass", "Clear",
   "Frosted", "Dark", "Color", "Digital", "Analog", "Minimal", "Flip", "Words", "Moving", "Photos", "Aurora", "Silk", "Dunes", "Space", "Ocean", "Calm",
   "Unsorted", "System", "Games", "Media & Creative", "Work & Dev", "Internet & Social", "Utilities", "Documents", "Folders", "Applications",
-  "Partly cloudy", "Cloudy", "Fog", "Rain", "Snow", "Thunderstorm", "Off", "Notch", "Island"];
+  "Partly cloudy", "Cloudy", "Fog", "Rain", "Snow", "Thunderstorm", "Off", "Notch", "Island",
+  "Blue", "Purple", "Pink", "Orange", "Green", "Teal"];
 
 declare global { interface ImportMeta { glob(pattern: string[], o: { query: string; import: string; eager: true }): Record<string, string> } }
 // Every source file as text (Vite reads them when the test is built).

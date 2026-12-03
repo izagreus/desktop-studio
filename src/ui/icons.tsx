@@ -11,6 +11,7 @@ const PATHS = {
   more: <><circle cx="6" cy="12" r=".9" /><circle cx="12" cy="12" r=".9" /><circle cx="18" cy="12" r=".9" /></>,
   edit: <><rect x="3.5" y="4.5" width="17" height="12" rx="2.5" /><path d="M9 20h6M12 16.500V20" /></>,
   sliders: <path d="M5.5 4.500v6M5.5 15v4.500M12 4.500V8M12 12.500v7M18.5 4.500v8M18.5 17v2.500M3.5 12.500h4M10 10h4M16.5 14.500h4" />,
+  notch: <><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M9 5.2h6v1.3a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 6.5Z" fill="currentColor" /></>,
   image: <><rect x="3.5" y="5" width="17" height="14" rx="2.5" /><circle cx="9" cy="10" r="1.5" /><path d="m4 17 5-4 3.5 2.500L16 12l4.5 4" /></>,
   profiles: <><path d="m12 4 8.5 4.500L12 13 3.5 8.5 12 4Z" /><path d="m4.5 12.5 7.5 4 7.5-4M4.5 16.500l7.5 4 7.5-4" /></>,
   clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.500V12l3 2" /></>,

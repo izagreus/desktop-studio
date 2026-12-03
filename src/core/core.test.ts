@@ -8,7 +8,7 @@ import { glassScene } from "./glass";
 import { cornerRadius, DEFAULT_STYLE, groupStyle, normalizeStyle, overriddenKeys, panelCss, rgba } from "./style";
 import { cellToPoint, inferGridOrigin, monitorGrid } from "./grid";
 import { buildItems, identityKey } from "./identity";
-import { cellCollisions, computeLayout, DEFAULT_LAYOUT } from "./layout";
+import { cellCollisions, computeLayout, DEFAULT_LAYOUT, islandArea } from "./layout";
 import { planFromLayout, planFromSnapshot } from "./plan";
 import { stateFromScan } from "./scan";
 import { MemorySnapshotStore, snapshotFromState } from "./snapshots";
@@ -464,6 +464,22 @@ describe("panels layout + glass", () => {
     const { layout: named } = setup((w) => { w.groups.find((g) => g.id === "games")!.pin = { col: 20, row: 4 }; });
     const { layout: bare } = setup((w) => { w.style = { labels: false }; w.groups.find((g) => g.id === "games")!.pin = { col: 20, row: 4 }; });
     expect(bare.frames.find((f) => f.groupId === "games")!.cells.y).toBe(named.frames.find((f) => f.groupId === "games")!.cells.y);
+  });
+
+  it("keeps groups clear of the notch / island at the top centre, with a gap", () => {
+    const s = single();
+    const ws = suggestWorkspace(s.items);
+    ws.style = { labels: false };
+    const grid = monitorGrid(s, s.monitors[0]);
+    const area = islandArea(s, grid)!;
+    expect(area.y).toBe(0);
+    expect(area.x + area.w / 2).toBeCloseTo(grid.cols / 2, 0); // centred
+    // a group dropped right under the notch is moved away, and nothing sits in the area
+    ws.groups.find((g) => g.id === "games")!.pin = { col: area.x + 1, row: -1 };
+    const layout = computeLayout(s.items, ws, grid, { ...DEFAULT_LAYOUT, kind: "panels", panelWidth: 3, panelArrange: "board" }, [area]);
+    expect(Object.keys(layout.placements)).toHaveLength(s.items.length);
+    for (const c of Object.values(layout.placements))
+      expect(c.col >= area.x && c.col < area.x + area.w && c.row < area.y + area.h).toBe(false);
   });
 
   it("makes a group too tall for the screen wider instead of leaving its icons behind", () => {

@@ -9,7 +9,7 @@ import { glassScene, screenEdges, widgetRect } from "../core/glass";
 import { monitorGrid } from "../core/grid";
 import { normalizeWallpaper, type Wallpaper } from "../core/wallpapers";
 import { ALL_ON, normalizeFeatures, type Features, addProfile as withProfile, cleanName, mapWaiting, NO_PROFILES, normalizeProfiles, switchTo, type ProfileData } from "../core/profiles";
-import { computeLayout, DEFAULT_LAYOUT, PANEL_SPACING, UNSORTED } from "../core/layout";
+import { computeLayout, DEFAULT_LAYOUT, islandArea, PANEL_SPACING, UNSORTED } from "../core/layout";
 import { planFromLayout, planFromSnapshot } from "../core/plan";
 import { newId } from "../core/snapshots";
 import { groupStyle, normalizeStyle, type GroupStyle, type PanelStyle } from "../core/style";
@@ -20,6 +20,7 @@ import { island, ISLAND_LOOK, type IslandLook, type IslandMode } from "../platfo
 import { autostartApi, installerLanguage, platform, wallpaperApi, type WallInfo } from "../platform/api";
 import { desktopLayer, widgetKey, type LayerScene } from "../platform/desktopLayer";
 import { originalWallpaper, renderForMonitor, wallMonitorFor } from "./glassService";
+import { applyTheme, isTheme, storedTheme, type ThemeId } from "./theme";
 
 export const SWATCHES = ["#3d8bff", "#2bb673", "#e5534b", "#c678dd", "#d19a66", "#e2b93d", "#56b6c2", "#8a8f98"];
 
@@ -58,7 +59,12 @@ export function useStudio() {
   const [wallpaper, setWallpaper] = useState<Wallpaper | null>(null);
   const [features, setFeatures] = useState<Features>(ALL_ON);
   const [shortcut, setShortcut] = useState(true);
+  const [cleanKeys, setCleanKeys] = useState(true); // Ctrl+Alt+H
+  const [cleanOn, setCleanOn] = useState(false); // everything is hidden right now
   const [langPref, setLangPrefState] = useState<LangPref>(storedLangPref);
+  // App color theme; applied at once so the window never flashes in the old color.
+  const [theme, setTheme] = useState<ThemeId>(() => { const v = storedTheme(); applyTheme(v); return v; });
+  useEffect(() => applyTheme(theme), [theme]);
   const setLangPref = (p: LangPref) => {
     setLang(p); setLangPrefState(p);
     setWorkspace((ws) => (ws ? relabelDefaultGroups(ws, getLang()) : ws));
@@ -98,6 +104,8 @@ export function useStudio() {
         setWallpaper(normalizeWallpaper(persisted.prefs.wallpaper));
         setFeatures(normalizeFeatures(persisted.prefs.features));
         setShortcut(persisted.prefs.shortcut !== false);
+        setCleanKeys(persisted.prefs.cleanShortcut !== false);
+        if (isTheme(persisted.prefs.theme)) setTheme(persisted.prefs.theme);
         if (!installerPicked.current && (persisted.prefs.lang === "auto" || isLang(persisted.prefs.lang))) setLangPref(persisted.prefs.lang);
         setProfiles(normalizeProfiles(persisted.prefs.profiles));
       }
@@ -137,13 +145,15 @@ export function useStudio() {
     if (!workspace || !loaded.current) return;
     const { monitorId: _m, ...keep } = opts;
     // Never lose settings silently: if the file can't be written, say so (the change is still on screen).
-    void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused, island: islandMode, islandLook, wallpaper, profiles, features, shortcut, lang: langPref } }).catch((e) => setError(t("Your changes could not be saved: {e}", { e: String(e) })));
-  }, [workspace, opts, consent, paused, islandMode, islandLook, wallpaper, profiles, features, shortcut, langPref]);
+    void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused, island: islandMode, islandLook, wallpaper, profiles, features, shortcut, lang: langPref, theme, cleanShortcut: cleanKeys } }).catch((e) => setError(t("Your changes could not be saved: {e}", { e: String(e) })));
+  }, [workspace, opts, consent, paused, islandMode, islandLook, wallpaper, profiles, features, shortcut, langPref, theme, cleanKeys]);
 
   // ---------------- derived layout ----------------
   const monitor = state?.monitors.find((m) => m.id === opts.monitorId) ?? state?.monitors[0];
   const grid = useMemo(() => (state && monitor ? monitorGrid(state, monitor) : null), [state, monitor]);
-  const layout = useMemo(() => (state && workspace && grid ? computeLayout(state.items, workspace, grid, opts) : null), [state, workspace, grid, opts]);
+  // Groups keep clear of the notch / island when it is on.
+  const avoid = useMemo(() => { const a = islandMode !== "off" && state && grid ? islandArea(state, grid) : null; return a ? [a] : []; }, [islandMode, state, grid]);
+  const layout = useMemo(() => (state && workspace && grid ? computeLayout(state.items, workspace, grid, opts, avoid) : null), [state, workspace, grid, opts, avoid]);
   const caps = platform.adapterFor(sourceId).capabilities();
   const plan: Plan | null = useMemo(() => (state && grid && layout ? planFromLayout(state, grid, layout, caps) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -583,11 +593,12 @@ export function useStudio() {
         ox: grid.origin.x, oy: grid.origin.y, colStart: grid.colStart, rowStart: grid.rowStart, cols: grid.cols, rows: grid.rows,
         margin: grid.cols >= 8 ? (opts.edgeMargin ?? 1) : 0, gap: PANEL_SPACING[opts.panelSpacing ?? "comfortable"].h,
       },
+      avoid,
       members: Object.fromEntries(layout.frames.map((f) => [f.groupId, Object.entries(layout.placements)
         .filter(([, c]) => c.col >= f.cells.x && c.col < f.cells.x + f.cells.w && c.row >= f.cells.y && c.row < f.cells.y + f.cells.h)
         .sort(([, a], [, b]) => a.row - b.row || a.col - b.col).map(([id]) => id)])),
     };
-  }, [isLive, state, grid, layout, plan, wallInfo, tolerance, opts.edgeMargin, opts.panelSpacing]);
+  }, [isLive, state, grid, layout, plan, wallInfo, tolerance, opts.edgeMargin, opts.panelSpacing, avoid]);
 
   /** Widgets are drawn even while icons are out of place. */
   const widgetScene = useMemo(() => {
@@ -744,6 +755,20 @@ export function useStudio() {
     void desktopLayer.shortcut(shortcut).catch((e) => setError(t("Ctrl+Alt+E could not be changed: {e}", { e: String(e) })));
   }, [shortcut]);
 
+  const cleanSet = useRef(true); // registered when the app starts
+  useEffect(() => {
+    if (cleanSet.current === cleanKeys || !desktopLayer.available()) return;
+    cleanSet.current = cleanKeys;
+    void desktopLayer.cleanShortcut(cleanKeys).catch((e) => setError(t("Ctrl+Alt+H could not be changed: {e}", { e: String(e) })));
+  }, [cleanKeys]);
+  useEffect(() => {
+    if (!desktopLayer.available()) return;
+    let off: (() => void) | undefined, gone = false;
+    void desktopLayer.onClean(setCleanOn).then((u) => { if (gone) u(); else off = u; });
+    return () => { gone = true; off?.(); };
+  }, []);
+  const toggleClean = () => void desktopLayer.cleanToggle().catch((e) => setError(String(e)));
+
   // ---------------- start with Windows ----------------
   const [autostart, setAutostartState] = useState<boolean | null>(null);
   useEffect(() => { if (autostartApi.available()) void autostartApi.get().then(setAutostartState).catch(() => setAutostartState(null)); }, []);
@@ -773,7 +798,7 @@ export function useStudio() {
     widgets, weather, addWidget, removeWidget, setWidget, placeWidget,
     profiles, addProfile, renameProfile, removeProfile, switchProfile,
     islandMode, setIslandMode, islandLook, setIslandLook, wallpaper, setWallpaper,
-    features, setFeature: (patch: Partial<Features>) => setFeatures((f) => ({ ...f, ...patch })), shortcut, setShortcut, langPref, setLangPref,
+    features, setFeature: (patch: Partial<Features>) => setFeatures((f) => ({ ...f, ...patch })), shortcut, setShortcut, cleanKeys, setCleanKeys, cleanOn, toggleClean, langPref, setLangPref, theme, setTheme,
     widgetsOn, setWidgetsOn, widgetError, weActive, editing, openEdit, closeEdit, autostart, setAutostart,
   };
 }

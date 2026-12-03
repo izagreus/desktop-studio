@@ -4,6 +4,7 @@ mod walls;
 mod desktop_layer;
 mod audio;
 mod island;
+mod clean;
 mod store_package;
 mod updates;
 pub mod store;
@@ -170,6 +171,28 @@ fn edit_shortcut(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
     if enabled { keys.register("ctrl+alt+e") } else { keys.unregister("ctrl+alt+e") }.map_err(|e| e.to_string())
 }
 
+/// The Ctrl+Alt+H "clean screen" shortcut can be switched off the same way. Switching it off also brings back
+/// anything it was hiding.
+#[tauri::command]
+fn clean_shortcut(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    if !enabled {
+        clean::restore(&app);
+        let _ = app.emit_to("main", "clean-screen", false);
+    }
+    let keys = app.global_shortcut();
+    if enabled == keys.is_registered("ctrl+alt+h") {
+        return Ok(());
+    }
+    if enabled { keys.register("ctrl+alt+h") } else { keys.unregister("ctrl+alt+h") }.map_err(|e| e.to_string())
+}
+
+/// Ctrl+Alt+H from the app's own button.
+#[tauri::command]
+fn clean_toggle(app: tauri::AppHandle) {
+    clean::toggle(&app);
+}
+
 /// "Start with Windows" (per-user Run entry via the official autostart plugin; launched with --autostart).
 /// Off if either the Run entry is missing or Windows' Startup-apps switch is off.
 #[tauri::command]
@@ -328,6 +351,8 @@ pub fn run() {
             app.manage(AppState { store: Mutex::new(store::Store::new(dir)) });
             app.manage(desktop_layer::LayerState::default());
             app.manage(island::IslandState::default());
+            app.manage(clean::CleanState::default());
+            clean::heal_taskbar();
             desktop_layer::start_watcher(app.handle().clone());
             // Build the edit overlay in the background so Ctrl+Alt+E opens instantly.
             {
@@ -337,15 +362,21 @@ pub fn run() {
                     desktop_layer::prewarm_edit(&h);
                 });
             }
-            // Ctrl+Alt+E from anywhere (e.g. the desktop) toggles "Edit desktop" mode in the main window.
+            // Ctrl+Alt+E from anywhere (e.g. the desktop) toggles "Edit desktop" mode in the main window;
+            // Ctrl+Alt+H hides / shows everything on the desktop, taskbar included.
             #[cfg(desktop)]
             {
-                use tauri_plugin_global_shortcut::{Builder as Shortcuts, ShortcutState};
+                use tauri_plugin_global_shortcut::{Builder as Shortcuts, Code, ShortcutState};
                 app.handle().plugin(
                     Shortcuts::new()
-                        .with_shortcuts(["ctrl+alt+e"])?
-                        .with_handler(|app, _shortcut, event| {
-                            if event.state == ShortcutState::Pressed {
+                        .with_shortcuts(["ctrl+alt+e", "ctrl+alt+h"])?
+                        .with_handler(|app, shortcut, event| {
+                            if event.state != ShortcutState::Pressed {
+                                return;
+                            }
+                            if shortcut.key == Code::KeyH {
+                                clean::toggle(app);
+                            } else {
                                 let _ = app.emit_to("main", "edit-toggle", ());
                             }
                         })
@@ -358,6 +389,8 @@ pub fn run() {
             tray_profiles,
             installer_language,
             edit_shortcut,
+            clean_shortcut,
+            clean_toggle,
             scan_desktop,
             set_desktop_positions,
             list_snapshots,
@@ -398,6 +431,12 @@ pub fn run() {
             updates::update_download,
             updates::update_install
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Desktop Studio");
+        .build(tauri::generate_context!())
+        .expect("error while running Desktop Studio")
+        .run(|app, event| {
+            // Never leave the taskbar or the icons hidden behind us.
+            if let tauri::RunEvent::Exit = event {
+                clean::restore(app);
+            }
+        });
 }
