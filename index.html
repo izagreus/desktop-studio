@@ -31,6 +31,8 @@ h1 { font-size: clamp(34px, 6vw, 62px); line-height: 1.2; margin: 40px 0 16px; f
 .cta { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 .dl { display: inline-block; background: var(--blue); color: #06122a; font-weight: 700; text-decoration: none; padding: 13px 26px; border-radius: 10px; }
 .dl:hover { background: #62a2ff; }
+.meta.count { display: block; margin-top: 6px; }
+.meta.count b { color: var(--blue); font-variant-numeric: tabular-nums; }
 .meta { color: var(--dim); font-size: 14px; }
 
 /* the desktop demo */
@@ -96,6 +98,7 @@ html[lang=ar] .en, html[lang=en] .ar { display: none !important; }
     <div class="cta">
       <a class="dl" data-dl href="https://github.com/izagreus/desktop-studio/releases/latest"><span class="ar">حمّل التطبيق مجاناً</span><span class="en">Download for free</span></a>
       <span class="meta"><span data-ver></span> <span class="ar">لـ Windows 10 و 11، 64 بت</span><span class="en">For Windows 10 and 11 (64-bit)</span></span>
+      <span class="meta count" data-count hidden>⬇ <b data-n></b> <span class="ar">تحميل</span><span class="en">downloads</span></span>
     </div>
 
     <div class="desk" id="desk" role="img" aria-label="Desktop Studio demo"></div>
@@ -206,6 +209,16 @@ fetch("https://api.github.com/repos/izagreus/desktop-studio/releases/latest").th
   if (!a) return;
   document.querySelector("[data-dl]").href = a.browser_download_url;
   document.querySelector("[data-ver]").textContent = `${r.tag_name} · ${(a.size / 1048576).toFixed(1)} MB ·`;
+}).catch(() => {});
+
+// Download counter: GitHub counts every download of the installer (all versions, app updates included).
+// Read from GitHub's public numbers, so the site itself tracks nobody.
+fetch("https://api.github.com/repos/izagreus/desktop-studio/releases?per_page=100").then((r) => (r.ok ? r.json() : null)).then((list) => {
+  if (!Array.isArray(list)) return;
+  const n = list.flatMap((r) => r.assets).filter((a) => a.name.endsWith("-setup.exe")).reduce((t, a) => t + a.download_count, 0);
+  if (!n) return;
+  document.querySelector("[data-n]").textContent = n.toLocaleString("en-US");
+  document.querySelector("[data-count]").hidden = false;
 }).catch(() => {});
 </script>
 </body>
