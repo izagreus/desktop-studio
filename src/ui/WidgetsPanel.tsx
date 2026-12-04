@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { tools } from "../platform/tools";
 import { LANGS, t } from "../core/i18n";
 import { CLOCK_FACES, type Widget, type WidgetKind, type WidgetSize } from "../core/widgets";
@@ -7,7 +7,7 @@ import { searchPlaces } from "../platform/weather";
 import { Icon } from "./icons";
 import { SWATCHES, type Studio } from "./useStudio";
 
-const KINDS: { id: WidgetKind; label: string }[] = [{ id: "clock", label: "Clock" }, { id: "calendar", label: "Calendar" }, { id: "weather", label: "Weather" }, { id: "folder", label: "Folder" }];
+const KINDS: { id: WidgetKind; label: string }[] = [{ id: "clock", label: "Clock" }, { id: "calendar", label: "Calendar" }, { id: "weather", label: "Weather" }, { id: "folder", label: "Folder" }, { id: "note", label: "Note" }, { id: "group", label: "Group" }];
 const SIZES: { id: WidgetSize; label: string }[] = [{ id: "s", label: "Small" }, { id: "m", label: "Medium" }, { id: "l", label: "Large" }];
 
 function Seg<T extends string>({ label, value, options, onPick, raw }: { label: string; value: T; options: { id: T; label: string }[]; onPick: (v: T) => void; raw?: boolean }) {
@@ -47,6 +47,20 @@ function CityPicker({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }
   );
 }
 
+/** The note's text: saved a moment after typing stops, so each key press is not an Undo step. */
+function NoteEditor({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }) {
+  const [text, setText] = useState(w.note ?? "");
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const last = useRef(text);
+  last.current = text;
+  useEffect(() => () => { clearTimeout(timer.current); if (last.current !== (w.note ?? "")) set({ note: last.current }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <textarea className="wid-note" dir="auto" rows={4} maxLength={600} value={text} placeholder={t("Write a note…")} aria-label={t("Note")}
+      onChange={(e) => { const v = e.target.value; setText(v); clearTimeout(timer.current); timer.current = setTimeout(() => set({ note: v }), 500); }}
+      onBlur={() => { clearTimeout(timer.current); if (text !== (w.note ?? "")) set({ note: text }); }} />
+  );
+}
+
 /** Widgets under the groups list: add, click to change, remove. */
 const folderName = (f?: string) => (f ? f.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || f : t("Downloads"));
 
@@ -73,7 +87,7 @@ export function WidgetsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) 
             return (
               <li key={w.id} className={`grp ${isOpen ? "open" : ""}`} style={{ ["--c" as string]: w.color }}>
                 <button className="grp-row wid-row" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : w.id)}>
-                  <span className="grp-dot kind-dot"><Icon name={w.kind} size={16} /></span><span className="grp-name">{label}{w.place ? ` · ${w.place.name}` : ""}{w.kind === "folder" ? ` · ${folderName(w.folder)}` : ""}</span>
+                  <span className="grp-dot kind-dot"><Icon name={w.kind} size={16} /></span><span className="grp-name">{label}{w.place ? ` · ${w.place.name}` : ""}{w.kind === "folder" ? ` · ${folderName(w.folder)}` : ""}{w.kind === "group" ? ` · ${s.workspace?.groups.find((g) => g.id === w.group)?.name ?? t("No group")}` : ""}{w.kind === "note" && w.note?.trim() ? ` · ${w.note.trim().split("\n")[0].slice(0, 24)}` : ""}</span>
                 </button>
                 {isOpen && (
                   <div className="wid-set">
@@ -85,6 +99,17 @@ export function WidgetsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) 
                         {tools.available() && <button className="btn small" onClick={() => void tools.pickFolder().then((f) => { if (f) set({ folder: f }); }).catch((e) => s.setError(String(e)))}>{t("Choose folder…")}</button>}
                         {w.folder && <button className="link" onClick={() => set({ folder: undefined })}>{t("Downloads")}</button>}
                         <small>{t("Double-click a file on the desktop to open it.")}</small>
+                      </div>
+                    )}
+                    {w.kind === "note" && <NoteEditor w={w} set={set} />}
+                    {w.kind === "group" && (
+                      <div className="wid-group">
+                        <select value={w.group ?? ""} onChange={(e) => set({ group: e.target.value || undefined })} aria-label={t("Group")}>
+                          {!s.workspace?.groups.some((g) => g.id === w.group) && <option value="">{t("Pick a group")}</option>}
+                          {[...(s.workspace?.groups ?? [])].sort((a, b) => a.order - b.order).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                        </select>
+                        <Seg label={t("Show as")} value={w.grid ? "grid" : "list"} options={[{ id: "grid", label: "Grid" }, { id: "list", label: "List" }]} onPick={(v) => set({ grid: v === "grid" })} />
+                        <small>{t("Double-click an icon on the desktop to open it.")}</small>
                       </div>
                     )}
                     <Seg label={t("Size")} value={w.size} options={SIZES} onPick={(size) => s.placeWidget(w.id, { size })} />

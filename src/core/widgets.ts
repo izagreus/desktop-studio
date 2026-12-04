@@ -5,7 +5,7 @@ import { t, type Lang } from "./i18n";
 import type { GroupStyle } from "./style";
 import type { Cell, LayoutOptions, LayoutResult, Rect, Workspace } from "./types";
 
-export type WidgetKind = "clock" | "calendar" | "weather" | "folder";
+export type WidgetKind = "clock" | "calendar" | "weather" | "folder" | "note" | "group";
 export type WidgetSize = "s" | "m" | "l";
 export type ClockFace = "digital" | "analog" | "minimal" | "flip" | "words";
 export interface Place { name: string; lat: number; lon: number }
@@ -34,6 +34,12 @@ export interface Widget {
   fahrenheit?: boolean;
   /** Folder widget: the folder shown (unset = Downloads). */
   folder?: string;
+  /** Note widget: its text (kept in the app's settings, never in a file of its own). */
+  note?: string;
+  /** Group widget: which group it shows. */
+  group?: string;
+  /** Group widget: icons in a grid instead of a list. */
+  grid?: boolean;
 }
 
 export const CLOCK_FACES: { id: ClockFace; label: string }[] = [
@@ -50,6 +56,8 @@ export const WIDGET_SIZES: Record<WidgetKind, Record<WidgetSize, { w: number; h:
   calendar: { s: { w: 2, h: 2 }, m: { w: 3, h: 3 }, l: { w: 4, h: 4 } },
   weather: { s: { w: 2, h: 2 }, m: { w: 3, h: 2 }, l: { w: 4, h: 3 } },
   folder: { s: { w: 3, h: 3 }, m: { w: 4, h: 4 }, l: { w: 5, h: 5 } },
+  note: { s: { w: 2, h: 2 }, m: { w: 3, h: 3 }, l: { w: 4, h: 4 } },
+  group: { s: { w: 3, h: 3 }, m: { w: 4, h: 4 }, l: { w: 5, h: 5 } },
 };
 
 export interface WidgetFrame { widget: Widget; cells: Rect }
@@ -192,3 +200,14 @@ export function parseWeather(j: any, at: number): Weather {
 }
 
 export const degrees = (celsius: number, fahrenheit?: boolean) => `${Math.round(fahrenheit ? celsius * 1.8 + 32 : celsius)}°`;
+
+/** What a group widget shows: the group's name, colour and icon, and its items in the group's own order. */
+export interface GroupContents { name: string; color: string; icon?: string; items: { name: string; path: string }[] }
+export function groupContents(ws: Workspace, items: { id: string; name: string; parsingPath: string; hidden?: boolean }[], groupId: string | undefined): GroupContents | null {
+  const g = ws.groups.find((x) => x.id === groupId);
+  if (!g) return null;
+  const mine = items.filter((i) => !i.hidden && ws.assignments[i.id] === g.id);
+  const at = (id: string) => { const n = g.itemOrder.indexOf(id); return n < 0 ? 1e9 : n; };
+  mine.sort((a, b) => at(a.id) - at(b.id) || a.name.localeCompare(b.name));
+  return { name: g.name, color: g.color, ...(g.icon ? { icon: g.icon } : {}), items: mine.map((i) => ({ name: i.name, path: i.parsingPath })) };
+}

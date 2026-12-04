@@ -18,6 +18,40 @@ fn shell_open(_: &str) -> Result<(), String> {
     Err("Windows only".into())
 }
 
+/// Opens a shell item by its address (e.g. `shell:AppsFolder\<app id>`), like a double-click on it.
+#[cfg(windows)]
+fn open_shell_item(target: &str) -> Result<(), String> {
+    use windows::core::HSTRING;
+    use windows::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED};
+    use windows::Win32::UI::Shell::{SHParseDisplayName, ShellExecuteExW, SEE_MASK_INVOKEIDLIST, SHELLEXECUTEINFOW};
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    unsafe {
+        let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+        let mut pidl = std::ptr::null_mut();
+        let out = SHParseDisplayName(&HSTRING::from(target), None, &mut pidl, 0, None).map_err(|e| e.message().to_string()).and_then(|_| {
+            let mut info = SHELLEXECUTEINFOW {
+                cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+                fMask: SEE_MASK_INVOKEIDLIST,
+                lpIDList: pidl as *mut _,
+                nShow: SW_SHOWNORMAL.0,
+                ..Default::default()
+            };
+            ShellExecuteExW(&mut info).map_err(|e| format!("Windows could not open it ({})", e.message()))
+        });
+        if !pidl.is_null() {
+            CoTaskMemFree(Some(pidl as *const _));
+        }
+        if com {
+            CoUninitialize();
+        }
+        out
+    }
+}
+#[cfg(not(windows))]
+fn open_shell_item(_: &str) -> Result<(), String> {
+    Err("Windows only".into())
+}
+
 /// Opens a file, folder or shortcut the way a double-click in Explorer would. Also takes shell paths such as
 /// `::{20D04FE0-...}` (This PC) that desktop items have.
 #[tauri::command]
@@ -32,6 +66,10 @@ pub async fn open_item(path: String) -> Result<(), String> {
     // This PC, Recycle Bin and the like: Explorer opens their shell: address.
     if p.starts_with("::") {
         return std::process::Command::new("explorer.exe").arg(format!("shell:{p}")).spawn().map(|_| ()).map_err(|e| e.to_string());
+    }
+    // Start menu apps (shell:AppsFolder\...): started from the shell item itself, as the Start menu does.
+    if p.starts_with("shell:") {
+        return tauri::async_runtime::spawn_blocking(move || open_shell_item(&p)).await.map_err(|e| e.to_string())?;
     }
     tauri::async_runtime::spawn_blocking(move || shell_open(&p)).await.map_err(|e| e.to_string())?
 }

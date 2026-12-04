@@ -139,6 +139,7 @@ function Settings({ s, up, onClose }: { s: Studio; up: Updates; onClose: () => v
         <h3 className="set-head">{t("Shortcuts")}</h3>
         <Toggle on={s.shortcut} onChange={s.setShortcut} label={t("Edit shortcut")} hint={t("Ctrl+Alt+E opens desktop editing from anywhere in Windows")} />
         <Toggle on={s.searchKeys} onChange={s.setSearchKeys} label={t("Quick search shortcut")} hint={t("Ctrl+Alt+F finds anything on your desktop and opens it")} />
+        {s.searchKeys && <Toggle on={s.searchApps} onChange={s.setSearchApps} label={t("Also find apps")} hint={t("Apps from the Start menu show up after your desktop")} />}
         {s.searchKeys && <button className="menu-btn sub" onClick={() => { s.openSearch(); onClose(); }}>{t("Search your desktop")}<small>Ctrl+Alt+F</small></button>}
         <Toggle on={s.cleanKeys} onChange={s.setCleanKeys} label={t("Clean screen shortcut")} hint={t("Ctrl+Alt+H hides icons, taskbar, groups, widgets and the island. Press it again to bring them back.")} />
         {s.cleanKeys && <button className="menu-btn sub" onClick={s.toggleClean}>{s.cleanOn ? t("Show everything again") : t("Clean screen now")}<small>Ctrl+Alt+H</small></button>}
@@ -205,6 +206,12 @@ function ConsentDialog({ s }: { s: Studio }) {
   );
 }
 
+/** A profile's daily switch time; empty = off. */
+function TimeBox({ s, id, at }: { s: Studio; id: string; at?: string }) {
+  return <input type="time" className={`prof-time ${at ? "set" : ""}`} value={at ?? ""} aria-label={t("Switch at")} title={t("Switch to this profile every day at this time")}
+    onChange={(e) => s.setProfileTime(id, e.target.value)} />;
+}
+
 function ProfileMenu({ s }: { s: Studio }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState<string | null>(null); // the name being typed for a new profile
@@ -238,11 +245,13 @@ function ProfileMenu({ s }: { s: Studio }) {
             <div className={`prof ${p.id === active ? "on" : ""}`} key={p.id}>
               {p.id === active
                 ? <><span className="prof-dot" aria-label={t("Active")}><Icon name="check" size={16} /></span><input key={p.name} dir="auto" aria-label={t("Profile name")} title={t("Click to rename")} maxLength={30} defaultValue={p.name}
-                    onBlur={(e) => s.renameProfile(p.id, e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} /></>
+                    onBlur={(e) => s.renameProfile(p.id, e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} /><TimeBox s={s} id={p.id} at={p.at} /></>
                 : <><button className="prof-go" disabled={stuck} onClick={() => { s.switchProfile(p.id); setOpen(false); }}><span className="prof-dot" /><span dir="auto">{p.name}</span></button>
+                  <TimeBox s={s} id={p.id} at={p.at} />
                   <button className="icon-btn" aria-label={`${t("Remove")} ${p.name}`} title={t("Remove")} onClick={() => setSure(p.id)}><Icon name="close" size={15} /></button></>}
             </div>
           ))}
+          {list.length > 1 && <p className="prof-hint">{t("Set a time and the desktop switches to that profile by itself every day. It waits while a game or other full-screen app is open.")}</p>}
           {name === null
             ? <button className="menu-btn" disabled={stuck} onClick={() => setName("")}>{t("+ New profile")}<small>{t("Starts as a copy of your desktop now")}</small></button>
             : <form className="prof-new" onSubmit={(e) => { e.preventDefault(); if (name.trim()) { s.addProfile(name); setName(null); } }}>

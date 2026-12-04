@@ -1,7 +1,7 @@
 // Quick search window (Ctrl+Alt+F): type, arrows, Enter opens, Esc closes. Reads the desktop; changes nothing.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { setLang, storedLangPref, t } from "../core/i18n";
-import { searchItems, openPath } from "../core/search";
+import { appItem, isApp, openPath, searchAll, type StartApp } from "../core/search";
 import type { DesktopItem, Workspace } from "../core/types";
 import { platform } from "../platform/api";
 import { tools } from "../platform/tools";
@@ -18,6 +18,7 @@ const invoke = async <T,>(cmd: string, args?: Record<string, unknown>) => (await
 export function SearchView() {
   const [items, setItems] = useState<DesktopItem[]>([]);
   const [ws, setWs] = useState<Workspace | null>(null);
+  const [apps, setApps] = useState<DesktopItem[]>([]); // Start menu apps (when that is switched on)
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const [icons, setIcons] = useState(0); // bumps when new icons arrive
@@ -34,6 +35,8 @@ export function SearchView() {
       const [state, saved] = await Promise.all([platform.adapterFor("explorer").read(), platform.load()]);
       setItems(state.items);
       setWs(saved.workspace);
+      if (isTauri() && saved.prefs?.searchApps !== false) void invoke<StartApp[]>("start_apps").then((l) => setApps(l.map(appItem))).catch(() => setApps([]));
+      else setApps([]);
       void loadIcons(state.items.map(openPath)).then((n) => { if (n) setIcons((k) => k + 1); });
     } catch (e) {
       setErr(String(e));
@@ -57,7 +60,12 @@ export function SearchView() {
     return () => { off?.(); window.removeEventListener("blur", blur); };
   }, []);
 
-  const hits = useMemo(() => searchItems(items, ws, q, 50), [items, ws, q]);
+  const hits = useMemo(() => searchAll(items, apps, ws, q, 50), [items, apps, ws, q]);
+  // App icons only for what is shown (there can be hundreds of apps).
+  useEffect(() => {
+    const want = hits.filter((h) => isApp(h.item)).map((h) => openPath(h.item));
+    if (want.length) void loadIcons(want).then((n) => { if (n) setIcons((k) => k + 1); });
+  }, [hits]);
   useEffect(() => setSel(0), [q]);
   useEffect(() => { list.current?.querySelector(".on")?.scrollIntoView({ block: "nearest" }); }, [sel]);
 
@@ -78,7 +86,7 @@ export function SearchView() {
     <div className="qs" onKeyDown={key}>
       <div className="qs-box">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-        <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search your desktop")} aria-label={t("Search your desktop")}
+        <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder={apps.length ? t("Search your desktop and apps") : t("Search your desktop")} aria-label={t("Search your desktop")}
           role="combobox" aria-expanded aria-controls="qs-list" aria-activedescendant={hits[sel] ? `qs-${sel}` : undefined} spellCheck={false} autoComplete="off" />
         <kbd>Esc</kbd>
       </div>
@@ -92,6 +100,7 @@ export function SearchView() {
               onMouseMove={() => setSel(i)} onClick={() => void open(i)}>
               {url ? <img src={url} alt="" width={32} height={32} /> : <span className="qs-letter">{(h.item.name[0] ?? "?").toUpperCase()}</span>}
               <span className="qs-name">{h.item.name}</span>
+              {isApp(h.item) && <span className="qs-app">{t("App")}</span>}
               {h.group && <span className="qs-group" style={{ ["--g" as string]: h.color ?? "#888" }}>{g && <GroupGlyph icon={groupIconOf(g)} />}{h.group}</span>}
             </li>
           );

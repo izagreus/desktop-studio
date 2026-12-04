@@ -9,6 +9,7 @@ mod status;
 mod render;
 mod tools;
 mod search;
+mod apps;
 mod icons;
 mod desktop_clicks;
 mod store_package;
@@ -405,6 +406,7 @@ pub fn run() {
             icons::item_icons,
             desktop_clicks::desktop_clicks,
             search::search_ready,
+            apps::start_apps,
             search::search_hide,
             search::search_toggle,
             search::search_shortcut,

@@ -118,13 +118,13 @@ function Panels({ scene, k, edit, live = {} }: { scene: LayerScene; k: number; e
               ...(edit ? {} : panelCss(p.style ?? st, p.color, look, { w, h }, { noBackdrop: scene.transparent })) }} />
         );
       })}
-      {scene.widgets?.map(({ widget, rect, style, weather }) => {
+      {scene.widgets?.map(({ widget, rect, style, weather, group }) => {
         const m = shift(widgetKey(widget.id));
         const w = rect.w * k + m.dw, h = rect.h * k + m.dh;
         return (
           <div key={widget.id} className="dl-widget" style={{ left: rect.x * k, top: rect.y * k, width: w, height: h, transform: `translate(${m.dx}px, ${m.dy}px)`,
             ...(widget.plain ? {} : panelCss(style, widget.color, look, { w, h }, { noBackdrop: scene.transparent })) }}>
-            <WidgetFace w={widget} weather={weather} paused={() => full.current} />
+            <WidgetFace w={widget} weather={weather} group={group} paused={() => full.current} />
           </div>
         );
       })}

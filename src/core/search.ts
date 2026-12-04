@@ -40,3 +40,20 @@ export function searchItems(items: DesktopItem[], ws: Workspace | null, query: s
 
 /** What to hand Windows to open the item: the shortcut file itself (so its own start folder and arguments apply). */
 export const openPath = (item: DesktopItem) => item.parsingPath;
+
+/** An app from the Start menu, shaped like a desktop item so the same search and icons work. */
+export interface StartApp { name: string; path: string }
+export const appItem = (a: StartApp): DesktopItem => ({
+  id: "app:" + a.path, name: a.name, parsingPath: a.path, kind: "application", ext: null,
+  source: "other", hidden: false, position: { x: 0, y: 0 },
+});
+export const isApp = (item: DesktopItem) => item.id.startsWith("app:");
+
+/** Desktop first, then Start menu apps (only once something is typed, and not the ones already on the desktop). */
+export function searchAll(items: DesktopItem[], apps: DesktopItem[], ws: Workspace | null, query: string, limit = 50): Hit[] {
+  const desk = searchItems(items, ws, query, limit);
+  if (!fold(query) || !apps.length) return desk;
+  const have = new Set(desk.map((h) => fold(h.item.name)));
+  const more = searchItems(apps, null, query, limit).filter((h) => !have.has(fold(h.item.name)));
+  return [...desk, ...more].slice(0, limit);
+}

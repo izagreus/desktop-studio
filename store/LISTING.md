@@ -24,7 +24,13 @@ Desktop Studio sorts the icons on your Windows desktop into glass groups that yo
 - Add a clock (five faces), a calendar with the Hijri date, or your city's weather (data by Open-Meteo.com).
 - Optional notch or floating island with time, weather, the song's cover and media buttons, and bars that move with the sound, solid or glass. It stays on the desktop, under your open apps.
 - Optional wallpapers, off until you turn them on: six built-in scenes, still or moving up to 4K, or your own pictures and videos. Movement pauses while a game or a maximised window covers the desktop.
-- Save profiles, for example Gaming and Work, and switch the whole desktop set-up from the app or the tray.
+- More widgets: a folder widget with your newest downloads, a group widget that shows any group's icons in a box (double-click one to open it), and a note you write in the app.
+- Quick search with Ctrl+Alt+F finds anything on your desktop and the apps in your Start menu, and opens it with Enter.
+- Sorting rules per group, by word or file type such as .psd: new icons that fit go to that group.
+- Clean screen with Ctrl+Alt+H hides icons, taskbar, groups and widgets, and brings them back.
+- App colors, including Black for OLED screens. Lighter on small PCs.
+- Save the look to a file and load it later or on another PC.
+- Save profiles, for example Gaming and Work, and switch the whole desktop set-up from the app or the tray, or by itself at a time you choose each day.
 - Reset the look and layout to the defaults with one button.
 - Turn icon sorting, group panels, widgets and the live layer on or off, each with its own switch.
 - Works with Wallpaper Engine.
@@ -40,5 +46,5 @@ Desktop Studio is a Win32 desktop app. It reads and sets the positions of the us
 The globalMediaControl capability lets the optional island show the playing song and its previous, play and next buttons.
 
 ## Notes for the tester
-1. Open the app and pick a layout at the bottom. 2. Press Allow: the icons move into groups. 3. Ctrl+Alt+E edits groups on the desktop, Esc leaves. 4. Settings > Restore my original desktop puts the icons back. Closing the window keeps the app in the tray. Quit from the tray menu. Add widget (left panel) adds a clock, calendar or weather; Settings > Top of the screen turns on the notch or island.
+1. Open the app and pick a layout at the bottom. 2. Press Allow: the icons move into groups. 3. Ctrl+Alt+E edits groups on the desktop, Esc leaves. 4. Settings > Restore my original desktop puts the icons back. Closing the window keeps the app in the tray. Quit from the tray menu. Add widget (left panel) adds a clock, calendar, weather, folder, group or note widget; Ctrl+Alt+F opens quick search; Settings > Top of the screen turns on the notch or island.
 The live panels use an undocumented desktop window (WorkerW), as live wallpaper apps do. If it is not available, the app uses the documented IDesktopWallpaper API instead.

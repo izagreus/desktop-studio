@@ -4,7 +4,7 @@ import type { PanelStyle } from "../core/style";
 import type { Lang } from "../core/i18n";
 import type { Rect } from "../core/types";
 import type { Wallpaper } from "./../core/wallpapers";
-import type { Weather, Widget, WidgetSize } from "../core/widgets";
+import type { GroupContents, Weather, Widget, WidgetSize } from "../core/widgets";
 
 export interface LayerScene {
   /** Monitor bounds in virtual-screen physical px. */
@@ -14,7 +14,7 @@ export interface LayerScene {
   /** Icon-cell rect of each panel (monitor-local cells) and the grid size, for the edit overlay. */
   /** Widgets are in here too, with groupId "w:<id>" and the sizes they can take. */
   frames: { groupId: string; name: string; x: number; y: number; w: number; h: number; sizes?: Record<WidgetSize, { w: number; h: number }> }[];
-  widgets?: { widget: Widget; rect: Rect; style: PanelStyle; weather?: Weather }[];
+  widgets?: { widget: Widget; rect: Rect; style: PanelStyle; weather?: Weather; group?: GroupContents | null }[];
   /** The size of the grid, and how things meet the screen edges. */
   edges?: ScreenEdges;
   /** The app's language, for the edit overlay. */

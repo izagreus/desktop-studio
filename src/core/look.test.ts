@@ -24,6 +24,8 @@ describe("look files", () => {
     const withFolder = { ...ws, widgets: [{ id: "f", kind: "folder" as const, cell: { col: 0, row: 0 }, size: "m" as const, color: "#000", lang: "en" as const, folder: "D:/secret" }] };
     expect(JSON.stringify(makeLook(withFolder, {}))).not.toContain("secret");
     expect(makeLook(withFolder, {}).widgets[0].kind).toBe("folder");
+    const withNote = { ...ws, widgets: [{ id: "n", kind: "note" as const, cell: { col: 0, row: 0 }, size: "s" as const, color: "#000", lang: "en" as const, note: "my bank pin" }] };
+    expect(JSON.stringify(makeLook(withNote, {}))).not.toContain("bank");
     const look = makeLook(ws, { wallpaper: { type: "file", path: "C:/Users/x/a.png", video: false, fit: "cover" } });
     expect(look.wallpaper).toBeUndefined();
     expect(JSON.stringify(look)).not.toContain("a.png");

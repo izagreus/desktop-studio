@@ -1,6 +1,6 @@
 [package]
 name = "desktop-studio"
-version = "0.1.21"
+version = "0.1.22"
 description = "Organize the real Explorer desktop into a structured workspace"
 license = "MIT"
 repository = "https://github.com/izagreus/desktop-studio"

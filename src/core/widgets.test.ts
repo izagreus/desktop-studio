@@ -85,3 +85,13 @@ describe("text", () => {
     expect(degrees(20.6)).toBe("21°"); expect(degrees(20, true)).toBe("68°");
   });
 });
+
+describe("group widget", () => {
+  it("lists the group's items in the group's order, without hidden ones", async () => {
+    const { groupContents } = await import("./widgets");
+    const ws = { groups: [{ id: "g", name: "Games", color: "#f00", order: 0, itemOrder: ["b", "a"], icon: "game" }], assignments: { a: "g", b: "g", c: "g", d: "x" } };
+    const items = [{ id: "a", name: "Alpha", parsingPath: "A" }, { id: "b", name: "Beta", parsingPath: "B" }, { id: "c", name: "Ce", parsingPath: "C", hidden: true }, { id: "d", name: "Other", parsingPath: "D" }];
+    expect(groupContents(ws, items, "g")).toEqual({ name: "Games", color: "#f00", icon: "game", items: [{ name: "Beta", path: "B" }, { name: "Alpha", path: "A" }] });
+    expect(groupContents(ws, items, "gone")).toBeNull();
+  });
+});

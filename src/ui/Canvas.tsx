@@ -4,7 +4,7 @@ import { panelColor, panelCss } from "../core/style";
 import { UNSORTED } from "../core/layout";
 import type { DesktopItem, Rect } from "../core/types";
 import { t } from "../core/i18n";
-import { clampCell, weatherKey } from "../core/widgets";
+import { clampCell, groupContents, weatherKey } from "../core/widgets";
 import type { Studio } from "./useStudio";
 import { WallpaperView } from "./WallpaperView";
 import { WidgetFace } from "./WidgetFace";
@@ -162,7 +162,7 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
             }}
             onPointerCancel={() => setDrag(null)}
             style={{ ...(widget.plain ? {} : panelCss(s.styleFor(id), widget.color, Math.max(0.2, scale * (s.monitor?.dpi ?? 96) / 96), { w: box.width, h: box.height })), ...box }}>
-            <WidgetFace w={widget} weather={widget.place && s.weather[weatherKey(widget.place)]} />
+            <WidgetFace w={widget} weather={widget.place && s.weather[weatherKey(widget.place)]} group={widget.kind === "group" && s.workspace && s.state ? groupContents(s.workspace, s.state.items, widget.group) : undefined} />
           </div>
         );
       })}

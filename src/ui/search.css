@@ -22,3 +22,4 @@ html.black .qs { background: #000; border-color: rgba(255, 255, 255, .16); }
 .qs-err { margin: 8px 16px 0; color: #e5484d; font-size: 12px; }
 .qs-foot { display: flex; gap: 16px; padding: 8px 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--text-3); }
 .qs-box input:focus, .qs-box input:focus-visible { outline: none; box-shadow: none; }
+.qs-app { flex: none; font-size: 12px; color: var(--text-3); padding: 2px 9px; border-radius: 99px; border: 1px solid var(--line); }

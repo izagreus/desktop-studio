@@ -406,3 +406,13 @@ html.lite .edit-banner { background: rgba(22, 26, 36, .94); }
 .wid-folder { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; }
 .wid-folder > span { font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wid-folder small { flex-basis: 100%; color: var(--text-3); font-size: 11px; }
+
+.wid-note { width: 100%; box-sizing: border-box; resize: vertical; min-height: 84px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--well); color: var(--text); font: inherit; }
+.wid-group { display: flex; flex-direction: column; gap: 8px; }
+.wid-group select { background: var(--well); border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 10px; color: var(--text); }
+.wid-group small { color: var(--text-3); font-size: 11px; }
+
+.prof-time { flex: none; width: 92px; padding: 3px 6px; border-radius: 7px; border: 1px solid transparent; background: none; color: var(--text-3); font: inherit; font-size: 12px; }
+.prof-time:hover, .prof-time:focus { border-color: var(--line-strong); background: var(--well); }
+.prof-time.set { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.prof-hint { margin: 6px 8px 4px; color: var(--text-3); font-size: 11px; }

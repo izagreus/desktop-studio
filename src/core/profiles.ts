@@ -18,7 +18,8 @@ export interface ProfileData {
   islandLook?: { color: string; text: string; opacity: number; glass?: boolean };
   wallpaper: Wallpaper | null;
 }
-export interface Profile { id: string; name: string; data: ProfileData | null }
+/** `at`: "HH:MM", the desktop switches to this profile by itself at that time every day. */
+export interface Profile { id: string; name: string; data: ProfileData | null; at?: string }
 /** An empty list = profiles are not used yet; the live state then counts as "main". */
 export interface Profiles { active: string; list: Profile[] }
 
@@ -35,7 +36,7 @@ export function normalizeProfiles(v: unknown): Profiles {
     const d = x.data, ws = d?.workspace;
     if (x.id !== active && !(Array.isArray(ws?.groups) && ws?.assignments && typeof ws.assignments === "object")) continue;
     seen.add(x.id);
-    list.push({ id: x.id, name: cleanName(x.name) || t("Profile"), data: x.id === active || !d ? null : {
+    list.push({ id: x.id, name: cleanName(x.name) || t("Profile"), ...(isTime(x.at) ? { at: x.at } : {}), data: x.id === active || !d ? null : {
       ...d, island: d.island === "notch" || d.island === "island" ? d.island : "off", wallpaper: normalizeWallpaper(d.wallpaper),
     } });
   }
@@ -66,4 +67,23 @@ export function mapWaiting(p: Profiles, fn: (ws: Workspace) => Workspace): Profi
     return { ...x, data: { ...x.data, workspace: ws } };
   });
   return hit ? { ...p, list } : p;
+}
+
+export const isTime = (v: unknown): v is string => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+
+/** The profile whose switch time passed last in (from, to], local time. Null when none did.
+ *  Used every half minute, and after the PC slept: then the last one that came due wins. */
+export function dueProfile(list: Profile[], from: number, to: number): string | null {
+  if (!(to > from)) return null;
+  let best: { id: string; when: number } | null = null;
+  for (const p of list) {
+    if (!isTime(p.at)) continue;
+    const [h, m] = p.at.split(":").map(Number);
+    const d = new Date(to);
+    d.setHours(h, m, 0, 0);
+    if (d.getTime() > to) d.setDate(d.getDate() - 1); // the latest time it was due, at or before "to"
+    const when = d.getTime();
+    if (when > from && (!best || when > best.when)) best = { id: p.id, when };
+  }
+  return best?.id ?? null;
 }

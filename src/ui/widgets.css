@@ -190,3 +190,17 @@ html.lite .isl.notch .isl-glass::after { box-shadow: inset 0 -1px 0 rgba(255, 25
 .w-folder li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .w-folder li.none { justify-content: center; opacity: .6; background: none; }
 .w-folder.l { font-size: 4.6cqmin; } .w-folder.l li img, .w-folder.l li i { width: 6cqmin; height: 6cqmin; }
+
+/* note widget */
+.w-note { align-self: stretch; justify-self: stretch; padding: 7cqmin 8cqmin; font: 500 9cqmin/1.35 "Segoe UI Variable Text", "Segoe UI", sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; text-align: start; }
+.w-note.m { font-size: 7.6cqmin; } .w-note.l { font-size: 6.6cqmin; }
+.w-note-empty { opacity: .55; font-style: italic; }
+/* group widget: same box as the folder widget; grid = icons with names under them */
+.w-group .w-folder-head .g-glyph, .w-group-dot { width: 6.4cqmin; height: 6.4cqmin; flex: none; color: var(--g); }
+.w-group-dot { border-radius: 50%; background: var(--g); }
+.w-group.grid ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(22cqmin, 1fr)); gap: 2cqmin; align-content: start; }
+.w-group.grid li { flex-direction: column; gap: 1.4cqmin; padding: 2.4cqmin 1cqmin; text-align: center; background: none; }
+.w-group.grid li img, .w-group.grid li i { width: 12cqmin; height: 12cqmin; }
+.w-group.grid li span { max-width: 100%; font-size: .88em; }
+.w-group.grid.l ul { grid-template-columns: repeat(auto-fill, minmax(18cqmin, 1fr)); }
+.w-group.grid.l li img, .w-group.grid.l li i { width: 10cqmin; height: 10cqmin; }

@@ -8,13 +8,13 @@ import { History } from "../core/engine";
 import { glassScene, screenEdges, widgetRect } from "../core/glass";
 import { monitorGrid } from "../core/grid";
 import { normalizeWallpaper, type Wallpaper } from "../core/wallpapers";
-import { ALL_ON, normalizeFeatures, type Features, addProfile as withProfile, cleanName, mapWaiting, NO_PROFILES, normalizeProfiles, switchTo, type ProfileData } from "../core/profiles";
+import { ALL_ON, normalizeFeatures, type Features, addProfile as withProfile, cleanName, dueProfile, isTime, mapWaiting, NO_PROFILES, normalizeProfiles, switchTo, type ProfileData } from "../core/profiles";
 import { computeLayout, DEFAULT_LAYOUT, islandArea, PANEL_SPACING, UNSORTED } from "../core/layout";
 import { planFromLayout, planFromSnapshot } from "../core/plan";
 import { newId } from "../core/snapshots";
 import { groupStyle, normalizeStyle, type GroupStyle, type PanelStyle } from "../core/style";
 import type { DesktopState, Group, LayoutOptions, Plan, Point, Workspace } from "../core/types";
-import { clampCell, freeWidgetCell, widgetFits, WIDGET_SIZES, weatherKey, type Widget, type WidgetKind, type WidgetSize } from "../core/widgets";
+import { groupContents, clampCell, freeWidgetCell, widgetFits, WIDGET_SIZES, weatherKey, type Widget, type WidgetKind, type WidgetSize } from "../core/widgets";
 import { useWeather } from "../platform/weather";
 import { island, ISLAND_LOOK, type IslandLook, type IslandMode } from "../platform/island";
 import { autostartApi, installerLanguage, platform, wallpaperApi, type WallInfo } from "../platform/api";
@@ -63,6 +63,7 @@ export function useStudio() {
   const [shortcut, setShortcut] = useState(true);
   const [cleanKeys, setCleanKeys] = useState(true); // Ctrl+Alt+H
   const [searchKeys, setSearchKeys] = useState<boolean | null>(null); // Ctrl+Alt+F; null until the saved choice is read
+  const [searchApps, setSearchApps] = useState(true); // quick search also finds Start menu apps
   const [cleanOn, setCleanOn] = useState(false); // everything is hidden right now
   const [langPref, setLangPrefState] = useState<LangPref>(storedLangPref);
   // App color theme; applied at once so the window never flashes in the old color.
@@ -113,6 +114,7 @@ export function useStudio() {
         setProfiles(normalizeProfiles(persisted.prefs.profiles));
       }
       if (first) setSearchKeys(persisted?.prefs?.searchShortcut !== false);
+      if (first) setSearchApps(persisted?.prefs?.searchApps !== false);
       if (first && persisted?.recovered) {
         setError(persisted.recovered === "backup" ? t("Your settings file was damaged, so the last good copy was used.") : t("Your settings file was damaged, so the groups were started over. The damaged file was kept."));
       }
@@ -149,8 +151,8 @@ export function useStudio() {
     if (!workspace || !loaded.current) return;
     const { monitorId: _m, ...keep } = opts;
     // Never lose settings silently: if the file can't be written, say so (the change is still on screen).
-    void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused, island: islandMode, islandLook, wallpaper, profiles, features, shortcut, lang: langPref, theme, cleanShortcut: cleanKeys, searchShortcut: searchKeys ?? true } }).catch((e) => setError(t("Your changes could not be saved: {e}", { e: String(e) })));
-  }, [workspace, opts, consent, paused, islandMode, islandLook, wallpaper, profiles, features, shortcut, langPref, theme, cleanKeys, searchKeys]);
+    void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused, island: islandMode, islandLook, wallpaper, profiles, features, shortcut, lang: langPref, theme, cleanShortcut: cleanKeys, searchShortcut: searchKeys ?? true, searchApps } }).catch((e) => setError(t("Your changes could not be saved: {e}", { e: String(e) })));
+  }, [workspace, opts, consent, paused, islandMode, islandLook, wallpaper, profiles, features, shortcut, langPref, theme, cleanKeys, searchKeys, searchApps]);
 
   // ---------------- derived layout ----------------
   const monitor = state?.monitors.find((m) => m.id === opts.monitorId) ?? state?.monitors[0];
@@ -357,6 +359,12 @@ export function useStudio() {
     setProfiles(withProfile(profiles, id, name, liveData(workspace)));
     if (applied.current) applied.current = { ...applied.current, profile: id };
   };
+  /** A daily time to switch to this profile by itself ("" = never). */
+  const setProfileTime = (id: string, at: string) => setProfiles((p) => ({ ...p, list: p.list.map((x) => {
+    if (x.id !== id) return x;
+    const { at: _old, ...rest } = x;
+    return isTime(at) ? { ...rest, at } : rest;
+  }) }));
   const renameProfile = (id: string, name: string) => setProfiles((p) => ({ ...p, list: p.list.map((x) => (x.id === id ? { ...x, name: cleanName(name) || x.name } : x)) }));
   /** Only a waiting profile can be removed; the desktop does not change. */
   const removeProfile = (id: string) => {
@@ -513,7 +521,7 @@ export function useStudio() {
     const cell = size && freeWidgetCell(kind, size, layout, grid, opts);
     if (!size || !cell) { setError(t("There is no free space on the desktop for another widget.")); return null; }
     const lang = getLang();
-    const w: Widget = { id: newId("widget"), kind, cell, size, color: SWATCHES[0], lang, ...(kind === "clock" ? { face: "digital" } : kind === "calendar" ? { hijri: lang === "ar" } : {}) };
+    const w: Widget = { id: newId("widget"), kind, cell, size, color: SWATCHES[0], lang, ...(kind === "clock" ? { face: "digital" } : kind === "calendar" ? { hijri: lang === "ar" } : kind === "group" ? { group: [...(workspace?.groups ?? [])].sort((a, b) => a.order - b.order)[0]?.id, grid: true } : kind === "note" ? { color: "#f5c84c", note: "" } : {}) };
     setFeatures((f) => (f.widgets ? f : { ...f, widgets: true })); // adding one means they should show
     updateWidgets((ws) => [...ws, w]);
     return w.id;
@@ -624,7 +632,8 @@ export function useStudio() {
     if (!isLive || !state || !grid || !layout?.widgets) return { widgets: [], frames: [] };
     return {
       edges: screenEdges(state, grid),
-      widgets: layout.widgets.map((f) => ({ widget: f.widget, rect: widgetRect(state, grid, f.cells), style: styleFor(widgetKey(f.widget.id)), weather: f.widget.place && weather[weatherKey(f.widget.place)] })),
+      widgets: layout.widgets.map((f) => ({ widget: f.widget, rect: widgetRect(state, grid, f.cells), style: styleFor(widgetKey(f.widget.id)), weather: f.widget.place && weather[weatherKey(f.widget.place)],
+        ...(f.widget.kind === "group" && workspace ? { group: groupContents(workspace, state.items, f.widget.group) } : {}) })),
       frames: layout.widgets.map((f) => ({ groupId: widgetKey(f.widget.id), name: f.widget.kind, ...f.cells, sizes: WIDGET_SIZES[f.widget.kind] })),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -697,6 +706,25 @@ export function useStudio() {
   const closeEdit = () => desktopLayer.closeEdit().catch(() => {});
   const ref = useRef({ openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets, dressed, switchProfile });
   ref.current = { openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets, dressed, switchProfile };
+  // Profiles with a switch time: checked every half minute. Moving icons waits while a game or other full-screen
+  // app runs, while editing, and while icons are still moving; a profile picked by hand afterwards stays.
+  const profRef = useRef(profiles);
+  profRef.current = profiles;
+  const scheduled = profiles.list.some((p) => p.at);
+  useEffect(() => {
+    if (!isLive || !scheduled) return;
+    let since = Date.now();
+    const tick = async () => {
+      const now = Date.now();
+      const id = dueProfile(profRef.current.list, since, now);
+      if (!id) { since = now; return; }
+      if (ref.current.editing || await desktopLayer.fullscreen().catch(() => false)) return; // try again next time
+      since = now;
+      if (id !== profRef.current.active) ref.current.switchProfile(id);
+    };
+    const t = setInterval(() => void tick(), 30_000);
+    return () => clearInterval(t);
+  }, [isLive, scheduled]);
   useEffect(() => {
     if (!desktopLayer.available()) return;
     const offs = [
@@ -780,8 +808,8 @@ export function useStudio() {
     cleanSet.current = cleanKeys;
     void desktopLayer.cleanShortcut(cleanKeys).catch((e) => setError(t("Ctrl+Alt+H could not be changed: {e}", { e: String(e) })));
   }, [cleanKeys]);
-  // Double-clicks on the desktop open files in folder widgets: only listened for while one is on the desktop.
-  const portals = (workspace?.widgets ?? []).some((w) => w.kind === "folder");
+  // Double-clicks on the desktop open files in folder and group widgets: only listened for while one is on the desktop.
+  const portals = (workspace?.widgets ?? []).some((w) => w.kind === "folder" || w.kind === "group");
   useEffect(() => {
     if (!isLive || !tools.available()) return;
     void tools.desktopClicks(portals).catch(() => {});
@@ -847,9 +875,9 @@ export function useStudio() {
     setArrange, pinGroup, resizeGroup, tidyUp,
     style, styleFor, setStyle, setGroupStyle, resetGroupStyle,
     widgets, weather, addWidget, removeWidget, setWidget, placeWidget,
-    profiles, addProfile, renameProfile, removeProfile, switchProfile,
+    profiles, addProfile, renameProfile, removeProfile, switchProfile, setProfileTime,
     islandMode, setIslandMode, islandLook, setIslandLook, wallpaper, setWallpaper,
-    features, setFeature: (patch: Partial<Features>) => setFeatures((f) => ({ ...f, ...patch })), shortcut, setShortcut, cleanKeys, setCleanKeys, searchKeys: searchKeys ?? true, setSearchKeys, openSearch: () => void tools.searchToggle(), cleanOn, toggleClean, langPref, setLangPref, theme, setTheme,
+    features, setFeature: (patch: Partial<Features>) => setFeatures((f) => ({ ...f, ...patch })), shortcut, setShortcut, cleanKeys, setCleanKeys, searchKeys: searchKeys ?? true, setSearchKeys, searchApps, setSearchApps, openSearch: () => void tools.searchToggle(), cleanOn, toggleClean, langPref, setLangPref, theme, setTheme,
     widgetsOn, setWidgetsOn, widgetError, weActive, editing, openEdit, closeEdit, autostart, setAutostart,
   };
 }

@@ -36,7 +36,8 @@ export function makeLook(ws: Workspace, extras: LookExtras): LookFile {
     style: ws.style,
     groups: ws.groups.map((g) => ({ id: g.id, name: g.name, color: g.color, ...(g.icon ? { icon: g.icon } : {}), ...(g.style ? { style: g.style } : {}) })),
     // A folder widget's folder lives on one PC: on another it shows Downloads.
-    widgets: (ws.widgets ?? []).map(({ folder: _folder, ...w }) => w),
+    // A note's text is private; a group widget's group may not exist there (it then asks to pick one).
+    widgets: (ws.widgets ?? []).map(({ folder: _folder, note: _note, ...w }) => w),
     theme: extras.theme,
     island: extras.island,
     islandLook: extras.islandLook ? { color: extras.islandLook.color, text: extras.islandLook.text, opacity: extras.islandLook.opacity, glass: extras.islandLook.glass } : undefined,
@@ -46,7 +47,7 @@ export function makeLook(ws: Workspace, extras: LookExtras): LookFile {
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isColor = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{3,8}$/i.test(v);
-const WIDGET_KINDS = ["clock", "calendar", "weather", "folder"];
+const WIDGET_KINDS = ["clock", "calendar", "weather", "folder", "note", "group"];
 
 /** Reads a look file. Anything broken or unknown is left out; a file that is not a look at all gives null. */
 export function parseLook(text: string): LookFile | null {

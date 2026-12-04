@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fold, searchItems } from "./search";
+import { appItem, fold, isApp, searchAll, searchItems } from "./search";
 import type { DesktopItem, Workspace } from "./types";
 
 const item = (id: string, name: string, hidden = false): DesktopItem => ({ id, name, parsingPath: "C:/Users/x/Desktop/" + name, kind: "shortcut", ext: ".lnk", source: "user", hidden, position: { x: 0, y: 0 } });
@@ -23,5 +23,14 @@ describe("quick search", () => {
     expect(searchItems(items, ws, "steam")[0]).toMatchObject({ group: "Games", color: "#f00" });
     expect(searchItems(items, ws, "secret")).toEqual([]);
     expect(searchItems(items, null, "").length).toBe(5);
+  });
+  it("adds Start menu apps after the desktop, only when something is typed, without doubles", () => {
+    const apps = [appItem({ name: "Steam", path: "shell:AppsFolder\Valve.Steam" }), appItem({ name: "Calculator", path: "shell:AppsFolder\calc" }), appItem({ name: "Steam Tools", path: "shell:AppsFolder\st" })];
+    expect(searchAll(items, apps, ws, "")).toHaveLength(5);
+    const hits = searchAll(items, apps, ws, "steam");
+    expect(hits.map((h) => h.item.name)).toEqual(["Steam", "my steam notes.txt", "Steam Tools"]);
+    expect(isApp(hits[0].item)).toBe(false);
+    expect(isApp(hits[2].item)).toBe(true);
+    expect(searchAll(items, apps, ws, "calc")[0].item.parsingPath).toBe("shell:AppsFolder\calc");
   });
 });
