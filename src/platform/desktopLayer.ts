@@ -79,6 +79,8 @@ export const desktopLayer = {
   /** Ctrl+Alt+H: hide / show icons, taskbar, groups, widgets and island. */
   cleanShortcut: async (enabled: boolean) => (await core()).invoke<void>("clean_shortcut", { enabled }),
   cleanToggle: async () => (await core()).invoke<void>("clean_toggle"),
+  /** Whether the windows draw with the graphics card (render.rs). The browser preview always does. */
+  renderGpu: async () => (isTauri() ? (await core()).invoke<boolean>("render_gpu") : true),
   onClean: async (cb: (on: boolean) => void) => (await ev()).listen<boolean>("clean-screen", (e) => cb(e.payload)),
   onEditState: async (cb: (open: boolean) => void) => (await ev()).listen<boolean>("edit-state", (e) => cb(e.payload)),
   /** Watcher re-embedded the layer after an Explorer restart / gave up after repeated failures. */

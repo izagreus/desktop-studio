@@ -12,7 +12,7 @@ Form: https://signpath.org/apply . Hassan fills it in and submits it himself (it
 - **What should be signed:** the NSIS installer `Desktop.Studio_<version>_x64-setup.exe`.
 - **Build system:** GitHub Actions, `.github/workflows/release.yml` (windows-latest, `npx tauri build`).
 - **Code signing policy page:** https://desktop.nezerostudio.com/signing.html
-- **Releases so far:** v0.1.0 to v0.1.18 on GitHub; also submitted to the Microsoft Store.
+- **Releases so far:** v0.1.0 to v0.1.19 on GitHub; also submitted to the Microsoft Store.
 - **Team:** izagreus (only committer and approver). MFA must be on for GitHub and SignPath.
 
 After acceptance, in SignPath: project slug `desktop-studio`, artifact configuration `installer` (a single PE file),

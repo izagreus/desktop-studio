@@ -386,3 +386,8 @@ html.black {
 }
 html.black .btn.primary { box-shadow: none; }
 html.black .monitor { background: radial-gradient(120% 90% at 20% 0%, #1c1c1c 0%, #050505 62%); box-shadow: 0 0 0 1px rgba(255, 255, 255, .1), 0 0 0 6px #000, 0 0 0 7px var(--line-strong); }
+
+/* small PCs: no blur behind things (it is redrawn on the processor); a little more colour instead */
+html.lite .scrim, html.lite .dl-tag, html.lite .edit-banner { backdrop-filter: none; }
+html.lite .dl-tag { background: rgba(18, 22, 32, .72); }
+html.lite .edit-banner { background: rgba(22, 26, 36, .94); }

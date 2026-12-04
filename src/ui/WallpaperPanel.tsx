@@ -6,6 +6,7 @@ import { fileUrl, walls } from "../platform/walls";
 import { Toggle } from "./Toggle";
 import type { Studio } from "./useStudio";
 import { sceneThumb } from "./WallpaperView";
+import { desktopLayer } from "../platform/desktopLayer";
 
 /** Loaded only while in view: a folder of 4K files would fill the memory otherwise. */
 function FileThumb({ file, on, screen, pick, forget }: { file: WallFile; on: boolean; screen: number; pick: () => void; forget?: () => void }) {
@@ -53,6 +54,10 @@ export function WallpaperPanel({ s }: { s: Studio }) {
   const screen = s.monitor ? Math.max(s.monitor.bounds.w, s.monitor.bounds.h) : 0;
   const set = (x: Wallpaper | null) => s.setWallpaper(x);
   const scene = w?.type === "scene" ? w : null;
+  // The app starts without the graphics card when the wallpaper is still (saves memory); a moving one needs it.
+  const [gpu, setGpu] = useState(true);
+  useEffect(() => { void desktopLayer.renderGpu().then(setGpu).catch(() => {}); }, []);
+  const moving = !!w && (w.type === "scene" ? w.moving : w.video);
   useEffect(() => { if (w) localStorage.setItem(LAST, JSON.stringify(w)); }, [w]);
   const power = (
     <Toggle on={!!w} onChange={(on) => set(on ? lastWallpaper() : null)} label={t("Use a Desktop Studio wallpaper")}
@@ -63,6 +68,7 @@ export function WallpaperPanel({ s }: { s: Studio }) {
     <div className="drawer-body wp">
       {s.isLive && !s.widgetsOn && <p className="note">{t("Wallpapers need “Live layer behind icons”.")} <button className="link" onClick={() => void s.setWidgetsOn(true)}>{t("Turn on")}</button></p>}
       {power}
+      {moving && !gpu && <p className="note">{t("Moving wallpapers play smoothly after Desktop Studio starts again: quit it from the tray icon and open it.")}</p>}
 
       <h3>{t("Built in")}</h3>
       <div className="wp-grid">

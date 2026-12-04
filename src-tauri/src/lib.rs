@@ -6,6 +6,7 @@ mod audio;
 mod island;
 mod clean;
 mod status;
+mod render;
 mod store_package;
 mod updates;
 pub mod store;
@@ -303,6 +304,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    render::init("app.desktopstudio.local");
     tauri::Builder::default()
         // A second launch (e.g. double-clicking the exe while it runs at startup) just shows the window.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
@@ -355,8 +357,8 @@ pub fn run() {
             app.manage(clean::CleanState::default());
             clean::heal_taskbar();
             desktop_layer::start_watcher(app.handle().clone());
-            // Build the edit overlay in the background so Ctrl+Alt+E opens instantly.
-            {
+            // Build the edit overlay in the background so Ctrl+Alt+E opens instantly (not on a small PC: it costs ~45 MB).
+            if !render::weak() {
                 let h = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     tokio_sleep(2500).await;
@@ -387,6 +389,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            render::render_gpu,
             tray_profiles,
             installer_language,
             edit_shortcut,

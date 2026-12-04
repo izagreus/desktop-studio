@@ -1,6 +1,6 @@
 //! Small facts for the notch / island: the battery, which apps are using the microphone or the camera right now,
 //! and the microphone's mute switch. Everything is read from what Windows already keeps; nothing is listened to.
-//! The only change it can make is muting or unmuting the default microphone, and only when the user presses the button.
+//! The only change it can make is muting or unmuting the microphones, and only when the user presses the button.
 use serde::Serialize;
 
 #[derive(Serialize, Default)]
@@ -51,7 +51,7 @@ pub async fn island_status(battery: bool, privacy: bool) -> Status {
     .unwrap_or_default()
 }
 
-/// Mutes or unmutes the default microphone. Returns the state it is in afterwards.
+/// Mutes or unmutes every microphone. Returns the state they are in afterwards.
 #[tauri::command]
 pub async fn mic_mute(mute: bool) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -87,7 +87,7 @@ mod win {
     use windows::core::Interface;
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::Media::Audio::{
-        eCapture, eCommunications, AudioSessionStateActive, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator,
+        eCapture, AudioSessionStateActive, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator,
         MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
     };
     use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
@@ -205,21 +205,32 @@ mod win {
         Ok(out)
     }
 
-    unsafe fn mic() -> windows::core::Result<IAudioEndpointVolume> {
+    /// Every microphone that is plugged in and on. A PC often has two (a USB mic and the webcam's, or one
+    /// device seen twice) and an app may use any of them, not only the default one: the button covers them all.
+    unsafe fn mics() -> windows::core::Result<Vec<IAudioEndpointVolume>> {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-        // The one calls use: Discord, Teams and Zoom pick the communications microphone by default.
-        all.GetDefaultAudioEndpoint(eCapture, eCommunications)?.Activate(CLSCTX_ALL, None)
+        let devices = all.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE)?;
+        let mut out = Vec::new();
+        for i in 0..devices.GetCount()? {
+            if let Ok(v) = devices.Item(i).and_then(|d| d.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None)) {
+                out.push(v);
+            }
+        }
+        Ok(out)
     }
 
+    /// Muted only when every microphone is. None when there is none.
     pub unsafe fn mic_muted() -> Option<bool> {
-        mic().ok()?.GetMute().ok().map(|b| b.as_bool())
+        let states: Vec<bool> = mics().ok()?.iter().filter_map(|v| v.GetMute().ok().map(|b| b.as_bool())).collect();
+        (!states.is_empty()).then(|| states.iter().all(|&m| m))
     }
 
     pub unsafe fn set_mic_mute(mute: bool) -> windows::core::Result<bool> {
-        let v = mic()?;
-        v.SetMute(mute, std::ptr::null())?;
-        Ok(v.GetMute()?.as_bool())
+        for v in mics()? {
+            let _ = v.SetMute(mute, std::ptr::null());
+        }
+        Ok(mic_muted().unwrap_or(false))
     }
 
 }

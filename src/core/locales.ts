@@ -47,6 +47,7 @@ export const TEXTS: Record<string, [ar: string, zh: string, fr: string, es: stri
   "Color": ["اللون", "颜色", "Couleur", "Color"],
   "Color and icon": ["اللون والأيقونة", "颜色和图标", "Couleur et icône", "Color e icono"],
   "Icon": ["الأيقونة", "图标", "Icône", "Icono"],
+  "Moving wallpapers play smoothly after Desktop Studio starts again: quit it from the tray icon and open it.": ["الخلفيات المتحركة تشتغل بسلاسة بعد ما يرجع Desktop Studio يشتغل: سكّره من أيقونته جنب الساعة وافتحه.", "重新启动 Desktop Studio 后动态壁纸才会流畅：从托盘图标退出再打开。", "Les fonds animés sont fluides après un redémarrage de Desktop Studio : quittez-le depuis l’icône de la barre des tâches et rouvrez-le.", "Los fondos animados van fluidos tras reiniciar Desktop Studio: ciérralo desde el icono de la bandeja y ábrelo."],
   "No icon": ["بدون أيقونة", "无图标", "Sans icône", "Sin icono"],
   "Suggested for this name": ["مقترحة لهالاسم", "根据名称推荐", "Suggérée pour ce nom", "Sugerido para este nombre"],
   "Columns of groups on the left": ["أعمدة مجموعات على اليسار", "分组排成列，靠左", "Colonnes de groupes à gauche", "Columnas de grupos a la izquierda"],
