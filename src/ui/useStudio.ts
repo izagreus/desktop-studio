@@ -62,7 +62,6 @@ export function useStudio() {
   const [features, setFeatures] = useState<Features>(ALL_ON);
   const [shortcut, setShortcut] = useState(true);
   const [cleanKeys, setCleanKeys] = useState(true); // Ctrl+Alt+H
-  const [dblHide, setDblHide] = useState(false); // double-click an empty spot of the desktop hides the icons
   const [searchKeys, setSearchKeys] = useState<boolean | null>(null); // Ctrl+Alt+F; null until the saved choice is read
   const [cleanOn, setCleanOn] = useState(false); // everything is hidden right now
   const [langPref, setLangPrefState] = useState<LangPref>(storedLangPref);
@@ -114,7 +113,6 @@ export function useStudio() {
         setProfiles(normalizeProfiles(persisted.prefs.profiles));
       }
       if (first) setSearchKeys(persisted?.prefs?.searchShortcut !== false);
-      if (first) setDblHide(persisted?.prefs?.dblHide === true);
       if (first && persisted?.recovered) {
         setError(persisted.recovered === "backup" ? t("Your settings file was damaged, so the last good copy was used.") : t("Your settings file was damaged, so the groups were started over. The damaged file was kept."));
       }
@@ -151,8 +149,8 @@ export function useStudio() {
     if (!workspace || !loaded.current) return;
     const { monitorId: _m, ...keep } = opts;
     // Never lose settings silently: if the file can't be written, say so (the change is still on screen).
-    void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused, island: islandMode, islandLook, wallpaper, profiles, features, shortcut, lang: langPref, theme, cleanShortcut: cleanKeys, searchShortcut: searchKeys ?? true, dblHide } }).catch((e) => setError(t("Your changes could not be saved: {e}", { e: String(e) })));
-  }, [workspace, opts, consent, paused, islandMode, islandLook, wallpaper, profiles, features, shortcut, langPref, theme, cleanKeys, searchKeys, dblHide]);
+    void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused, island: islandMode, islandLook, wallpaper, profiles, features, shortcut, lang: langPref, theme, cleanShortcut: cleanKeys, searchShortcut: searchKeys ?? true } }).catch((e) => setError(t("Your changes could not be saved: {e}", { e: String(e) })));
+  }, [workspace, opts, consent, paused, islandMode, islandLook, wallpaper, profiles, features, shortcut, langPref, theme, cleanKeys, searchKeys]);
 
   // ---------------- derived layout ----------------
   const monitor = state?.monitors.find((m) => m.id === opts.monitorId) ?? state?.monitors[0];
@@ -782,27 +780,21 @@ export function useStudio() {
     cleanSet.current = cleanKeys;
     void desktopLayer.cleanShortcut(cleanKeys).catch((e) => setError(t("Ctrl+Alt+H could not be changed: {e}", { e: String(e) })));
   }, [cleanKeys]);
-  // Double-clicks on the desktop: only listened for while a feature needs them.
+  // Double-clicks on the desktop open files in folder widgets: only listened for while one is on the desktop.
   const portals = (workspace?.widgets ?? []).some((w) => w.kind === "folder");
   useEffect(() => {
     if (!isLive || !tools.available()) return;
-    void tools.desktopClicks(dblHide || portals).catch(() => {});
-  }, [isLive, dblHide, portals]);
-  const dblRef = useRef({ dblHide, portals });
-  dblRef.current = { dblHide, portals };
+    void tools.desktopClicks(portals).catch(() => {});
+  }, [isLive, portals]);
   useEffect(() => {
     if (!isLive || !tools.available()) return;
     let off: (() => void) | undefined, gone = false;
     void tools.onDesktopDblClick(async ({ x, y }) => {
-      // A file in a folder widget opens; any other empty spot hides or shows the icons.
-      const path = dblRef.current.portals ? await tools.probePortal(x, y).catch(() => null) : null;
-      if (path) { void tools.open(path).catch((e) => setError(String(e))); return; }
-      if (dblRef.current.dblHide) void tools.iconsToggle();
+      const path = await tools.probePortal(x, y).catch(() => null);
+      if (path) void tools.open(path).catch((e) => setError(String(e)));
     }).then((u) => { if (gone) u(); else off = u; });
     return () => { gone = true; off?.(); };
   }, [isLive]);
-  // Switching the feature off brings hidden icons back.
-  useEffect(() => { if (!dblHide && isLive && tools.available()) void tools.iconsHidden().then((h) => { if (h) void tools.iconsToggle(); }).catch(() => {}); }, [dblHide, isLive]);
   const searchSet = useRef(false); // not registered until the saved choice is known
   useEffect(() => {
     if (searchKeys === null || searchSet.current === searchKeys || !tools.available() || !isLive) return;
@@ -857,7 +849,7 @@ export function useStudio() {
     widgets, weather, addWidget, removeWidget, setWidget, placeWidget,
     profiles, addProfile, renameProfile, removeProfile, switchProfile,
     islandMode, setIslandMode, islandLook, setIslandLook, wallpaper, setWallpaper,
-    features, setFeature: (patch: Partial<Features>) => setFeatures((f) => ({ ...f, ...patch })), shortcut, setShortcut, cleanKeys, setCleanKeys, searchKeys: searchKeys ?? true, setSearchKeys, dblHide, setDblHide, openSearch: () => void tools.searchToggle(), cleanOn, toggleClean, langPref, setLangPref, theme, setTheme,
+    features, setFeature: (patch: Partial<Features>) => setFeatures((f) => ({ ...f, ...patch })), shortcut, setShortcut, cleanKeys, setCleanKeys, searchKeys: searchKeys ?? true, setSearchKeys, openSearch: () => void tools.searchToggle(), cleanOn, toggleClean, langPref, setLangPref, theme, setTheme,
     widgetsOn, setWidgetsOn, widgetError, weActive, editing, openEdit, closeEdit, autostart, setAutostart,
   };
 }

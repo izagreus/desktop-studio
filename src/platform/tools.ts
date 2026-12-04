@@ -12,11 +12,9 @@ export const tools = {
   /** Ctrl+Alt+F on or off. */
   searchShortcut: (enabled: boolean) => call<void>("search_shortcut", { enabled }),
   searchToggle: () => call<void>("search_toggle"),
-  /** Listen for double-clicks on empty spots of the desktop (physical screen px). */
+  /** Listen for double-clicks on empty spots of the desktop (physical screen px), for folder widgets. */
   desktopClicks: (on: boolean) => call<void>("desktop_clicks", { on }),
   onDesktopDblClick: async (cb: (p: { x: number; y: number }) => void) => (await import("@tauri-apps/api/event")).listen<{ x: number; y: number }>("desktop-dblclick", (e) => cb(e.payload)),
-  /** Hides the desktop icons or shows them again; true = now hidden. */
-  iconsToggle: () => call<boolean>("desktop_icons_toggle"),
   /** Windows' folder window; null when cancelled. */
   pickFolder: () => call<string | null>("pick_folder"),
   /** Asks the desktop layers which folder-widget row (if any) is at this screen point. */
@@ -31,5 +29,4 @@ export const tools = {
         .then((u) => { un = u; void ev.emit("portal-probe", { req, x, y }); });
     });
   },
-  iconsHidden: () => call<boolean>("desktop_icons_hidden"),
 };

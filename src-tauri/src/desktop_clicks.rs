@@ -1,17 +1,13 @@
-//! Double-clicks on an empty spot of the desktop. The app uses them to hide and show the icons, and to open a file
-//! from a folder widget. A low-level mouse hook only notes where clicks happen; it never blocks or changes one.
-//! The hook is off while a full-screen app or game runs, and whenever no feature needs it.
-//! Hiding the icons hides one Explorer window (the same one Ctrl+Alt+H hides); no Windows setting changes, and it
-//! comes back when the app quits or starts again.
+//! Double-clicks on an empty spot of the desktop, used to open a file from a folder widget.
+//! A low-level mouse hook only notes where clicks happen; it never blocks or changes one.
+//! The hook is off while a full-screen app or game runs, and whenever no folder widget is on the desktop.
 use serde::Serialize;
-use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter};
 
 static WANTED: AtomicBool = AtomicBool::new(false);
 static STARTED: AtomicBool = AtomicBool::new(false);
-/// The icon window we hid (0 = none).
-static HIDDEN: AtomicIsize = AtomicIsize::new(0);
 static CLICKS: Mutex<Option<std::sync::mpsc::Sender<(i32, i32, u32)>>> = Mutex::new(None);
 
 #[derive(Serialize, Clone)]
@@ -29,53 +25,7 @@ pub fn desktop_clicks(app: AppHandle, on: bool) {
     }
 }
 
-/// Hides the desktop icons, or shows them again. Returns true when they are now hidden.
-#[tauri::command]
-pub fn desktop_icons_toggle() -> bool {
-    #[cfg(windows)]
-    unsafe {
-        use windows::Win32::Foundation::HWND;
-        use windows::Win32::UI::WindowsAndMessaging::{IsWindow, IsWindowVisible, ShowWindow, SW_HIDE, SW_SHOWNA};
-        let was = HIDDEN.swap(0, Ordering::SeqCst);
-        if was != 0 {
-            let h = HWND(was as *mut _);
-            if IsWindow(Some(h)).as_bool() {
-                let _ = ShowWindow(h, SW_SHOWNA);
-            }
-            return false;
-        }
-        let Some(view) = def_view() else { return false };
-        if !IsWindowVisible(view).as_bool() {
-            return false; // hidden by someone else (clean screen): leave it to them
-        }
-        let _ = ShowWindow(view, SW_HIDE);
-        HIDDEN.store(view.0 as isize, Ordering::SeqCst);
-        return true;
-    }
-    #[cfg(not(windows))]
-    false
-}
-
-/// Whether we are hiding the icons now.
-#[tauri::command]
-pub fn desktop_icons_hidden() -> bool {
-    HIDDEN.load(Ordering::SeqCst) != 0
-}
-
-/// Brings the icons back (when the app quits).
-pub fn restore() {
-    #[cfg(windows)]
-    unsafe {
-        use windows::Win32::Foundation::HWND;
-        use windows::Win32::UI::WindowsAndMessaging::{IsWindow, ShowWindow, SW_SHOWNA};
-        let was = HIDDEN.swap(0, Ordering::SeqCst);
-        if was != 0 && IsWindow(Some(HWND(was as *mut _))).as_bool() {
-            let _ = ShowWindow(HWND(was as *mut _), SW_SHOWNA);
-        }
-    }
-}
-
-/// When the app starts: icons left hidden by a crash of an earlier run come back.
+/// When the app starts: icons left hidden by v0.1.20's double-click hiding come back.
 pub fn heal() {
     #[cfg(windows)]
     unsafe {
@@ -140,8 +90,7 @@ fn start(app: AppHandle) {
                 last = None;
                 // An icon double-click opens it and leaves it selected; on an empty spot nothing is selected.
                 std::thread::sleep(std::time::Duration::from_millis(60));
-                let hidden = HIDDEN.load(Ordering::SeqCst) != 0;
-                if hidden || crate::explorer::selected_count() == Some(0) {
+                if crate::explorer::selected_count() == Some(0) {
                     let _ = first;
                     let _ = app.emit_to("main", "desktop-dblclick", Point { x: click.0, y: click.1 });
                 }

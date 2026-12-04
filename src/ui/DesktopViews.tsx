@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { edgeFit } from "../core/glass";
 import { getLang, setLang, t as tr } from "../core/i18n";
-import { panelColor, panelCss } from "../core/style";
+import { cornerRadius, panelColor, panelCss } from "../core/style";
 import { desktopLayer, widgetKey, type LayerScene } from "../platform/desktopLayer";
 import { WallpaperView } from "./WallpaperView";
 import { WidgetFace } from "./WidgetFace";
@@ -383,7 +383,7 @@ export function EditView() {
         return (
           <div key={p.groupId} style={{ ["--c" as string]: c }}>
             <div className={`edit-panel ${mine ? "active" : ""} ${bad ? "bad" : ""}`} onPointerDown={start(p.groupId, "move")}
-              style={{ left, top, width: bw, height: bh, transform: `translate(${offX}px, ${offY}px)` }}>
+              style={{ left, top, width: bw, height: bh, borderRadius: cornerRadius(p.style ?? scene.style, bw, bh), transform: `translate(${offX}px, ${offY}px)` }}>
               <div className="edit-size" onPointerDown={start(p.groupId, "size")} title={tr("Drag to resize")} />
             </div>
             {!f.sizes && <div className={`edit-tag ${lab ? "" : "inside"} ${p.icon ? "with-icon" : ""}`} title={tr("Drag to move")} onPointerDown={start(p.groupId, "move")}

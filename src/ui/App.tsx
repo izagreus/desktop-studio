@@ -108,6 +108,7 @@ function Settings({ s, up, onClose }: { s: Studio; up: Updates; onClose: () => v
   }, [onClose]);
   return (
     <div className="popover settings" ref={box} role="dialog" aria-label={t("Settings")}>
+      <h3 className="set-head">{t("General")}</h3>
       <label className="lang-row"><span className="toggle-text"><b>{t("Language")}</b></span>
         <select value={s.langPref} onChange={(e) => s.setLangPref(e.target.value as typeof s.langPref)} aria-label={t("Language")}>
           <option value="auto">{t("Windows language")}</option>
@@ -123,27 +124,39 @@ function Settings({ s, up, onClose }: { s: Studio; up: Updates; onClose: () => v
         </div>
       </div>
       {s.autostart !== null && <Toggle on={!!s.autostart} onChange={(v) => void s.setAutostart(v)} label={t("Start with Windows")} hint={t("Needed to keep your organized desktop after a restart")} />}
-      {s.isLive && <Toggle on={!s.paused} onChange={(v) => s.setPaused(!v)} label={t("Arrange icons")} hint={t("Off = your icons stay where you put them")} />}
-      {s.isLive && <Toggle on={s.features.groups} onChange={(groups) => s.setFeature({ groups })} label={t("Group panels")} hint={t("The glass and names behind your icons")} />}
-      {s.isLive && <Toggle on={s.features.widgets} onChange={(widgets) => s.setFeature({ widgets })} label={t("Widgets")} hint={t("Clock, calendar and weather")} />}
-      {s.isLive && <Toggle on={s.widgetsOn} onChange={(v) => void s.setWidgetsOn(v)} label={t("Live layer behind icons")}
-        hint={s.weActive ? t("Working with Wallpaper Engine (clear glass over your live wallpaper)") : t("Needed for widgets and wallpapers. Off = panels are drawn into the Windows wallpaper")} />}
+
+      {s.isLive && <>
+        <h3 className="set-head">{t("Desktop")}</h3>
+        <Toggle on={!s.paused} onChange={(v) => s.setPaused(!v)} label={t("Arrange icons")} hint={t("Off = your icons stay where you put them")} />
+        <Toggle on={s.features.groups} onChange={(groups) => s.setFeature({ groups })} label={t("Group panels")} hint={t("The glass and names behind your icons")} />
+        <Toggle on={s.features.widgets} onChange={(widgets) => s.setFeature({ widgets })} label={t("Widgets")} hint={t("Clock, calendar and weather")} />
+        <Toggle on={s.widgetsOn} onChange={(v) => void s.setWidgetsOn(v)} label={t("Live layer behind icons")}
+          hint={s.weActive ? t("Working with Wallpaper Engine (clear glass over your live wallpaper)") : t("Needed for widgets and wallpapers. Off = panels are drawn into the Windows wallpaper")} />
+      </>}
       {s.widgetError && <p className="note">{s.widgetError}</p>}
-      <div className="sep" />
-      {s.isLive && <Toggle on={s.shortcut} onChange={s.setShortcut} label={t("Edit shortcut")} hint={t("Ctrl+Alt+E opens desktop editing from anywhere in Windows")} />}
-      {s.isLive && <Toggle on={s.cleanKeys} onChange={s.setCleanKeys} label={t("Clean screen shortcut")} hint={t("Ctrl+Alt+H hides icons, taskbar, groups, widgets and the island. Press it again to bring them back.")} />}
-      {s.isLive && <Toggle on={s.dblHide} onChange={s.setDblHide} label={t("Double-click to hide icons")} hint={t("Double-click an empty spot of the desktop to hide your icons, and again to bring them back")} />}
-      {s.isLive && <Toggle on={s.searchKeys} onChange={s.setSearchKeys} label={t("Quick search shortcut")} hint={t("Ctrl+Alt+F finds anything on your desktop and opens it")} />}
-      {s.isLive && s.searchKeys && <button className="menu-btn" onClick={() => { s.openSearch(); onClose(); }}>{t("Search your desktop")}<small>Ctrl+Alt+F</small></button>}
-      {s.isLive && s.cleanKeys && <button className="menu-btn" onClick={s.toggleClean}>{s.cleanOn ? t("Show everything again") : t("Clean screen now")}<small>Ctrl+Alt+H</small></button>}
-      {up.available && <Toggle on={up.auto} onChange={up.setAuto} label={t("Find updates automatically")} />}
-      {up.available && <button className="menu-btn" disabled={up.phase === "checking" || up.phase === "installing"} onClick={up.check}>{t("Check for updates")}<small>{up.phase === "idle" && !up.auto ? t("Only when you press this") : t(UPDATE_TEXT[up.phase])}{up.phase === "latest" && up.version ? ` (${up.version})` : ""}</small></button>}
+
+      {s.isLive && <>
+        <h3 className="set-head">{t("Shortcuts")}</h3>
+        <Toggle on={s.shortcut} onChange={s.setShortcut} label={t("Edit shortcut")} hint={t("Ctrl+Alt+E opens desktop editing from anywhere in Windows")} />
+        <Toggle on={s.searchKeys} onChange={s.setSearchKeys} label={t("Quick search shortcut")} hint={t("Ctrl+Alt+F finds anything on your desktop and opens it")} />
+        {s.searchKeys && <button className="menu-btn sub" onClick={() => { s.openSearch(); onClose(); }}>{t("Search your desktop")}<small>Ctrl+Alt+F</small></button>}
+        <Toggle on={s.cleanKeys} onChange={s.setCleanKeys} label={t("Clean screen shortcut")} hint={t("Ctrl+Alt+H hides icons, taskbar, groups, widgets and the island. Press it again to bring them back.")} />
+        {s.cleanKeys && <button className="menu-btn sub" onClick={s.toggleClean}>{s.cleanOn ? t("Show everything again") : t("Clean screen now")}<small>Ctrl+Alt+H</small></button>}
+      </>}
+
+      <h3 className="set-head">{t("Look file")}</h3>
       <button className="menu-btn" onClick={() => void saveLook(s).then(setLookMsg)}>{t("Save look to a file")}<small>{t("Colours, panels, widgets, notch and wallpaper. Not where your icons are.")}</small></button>
       <label className="menu-btn file-btn">{t("Load a look")}<small>{lookMsg ?? t("From a look file you saved or were sent")}</small>
         <input type="file" accept=".json,application/json" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void loadLookFile(s, f).then(setLookMsg); }} />
       </label>
-      <button className="menu-btn" onClick={() => void tools.feedback("idea").catch((e) => s.setError(String(e)))}>{t("Send feedback")}<small>{t("Report a problem or suggest an idea")}</small></button>
-      <div className="sep" />
+
+      {up.available && <>
+        <h3 className="set-head">{t("Updates")}</h3>
+        <Toggle on={up.auto} onChange={up.setAuto} label={t("Find updates automatically")} />
+        <button className="menu-btn" disabled={up.phase === "checking" || up.phase === "installing"} onClick={up.check}>{t("Check for updates")}<small>{up.phase === "idle" && !up.auto ? t("Only when you press this") : t(UPDATE_TEXT[up.phase])}{up.phase === "latest" && up.version ? ` (${up.version})` : ""}</small></button>
+      </>}
+
+      <h3 className="set-head">{t("Fix and reset")}</h3>
       <button className="menu-btn" onClick={() => { s.tidyUp(); onClose(); }}>{t("Tidy up")}<small>{t("Forget moved and resized groups")}</small></button>
       <button className="menu-btn" onClick={() => { s.resetGroups(); onClose(); }}>{t("Re-sort icons into groups")}<small>{t("Start the groups over automatically")}</small></button>
       {sureReset ? (
@@ -164,6 +177,9 @@ function Settings({ s, up, onClose }: { s: Studio; up: Updates; onClose: () => v
       ) : (
         <button className="menu-btn" onClick={() => setSure(true)}>{t("Restore my original desktop")}<small>{t("Icons go back; your groups are kept")}</small></button>
       ))}
+
+      <div className="sep" />
+      <button className="menu-btn" onClick={() => void tools.feedback("idea").catch((e) => s.setError(String(e)))}>{t("Send feedback")}<small>{t("Report a problem or suggest an idea")}</small></button>
     </div>
   );
 }

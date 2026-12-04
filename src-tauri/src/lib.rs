@@ -404,8 +404,6 @@ pub fn run() {
             tools::pick_folder,
             icons::item_icons,
             desktop_clicks::desktop_clicks,
-            desktop_clicks::desktop_icons_toggle,
-            desktop_clicks::desktop_icons_hidden,
             search::search_ready,
             search::search_hide,
             search::search_toggle,
@@ -463,7 +461,6 @@ pub fn run() {
             // Never leave the taskbar or the icons hidden behind us.
             if let tauri::RunEvent::Exit = event {
                 clean::restore(app);
-                desktop_clicks::restore();
             }
         });
 }

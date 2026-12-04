@@ -316,9 +316,6 @@ export const TEXTS: Record<string, [ar: string, zh: string, fr: string, es: stri
   // Feedback
   "Send feedback": ["ارسل ملاحظاتك","发送反馈","Envoyer un avis","Enviar comentarios"],
   "Report a problem or suggest an idea": ["بلّغ عن مشكلة أو اقترح فكرة","报告问题或提出建议","Signaler un problème ou proposer une idée","Informa de un problema o sugiere una idea"],
-  // Double-click to hide icons
-  "Double-click to hide icons": ["دبل كلك يخفي الأيقونات","双击隐藏图标","Double-clic pour masquer les icônes","Doble clic para ocultar iconos"],
-  "Double-click an empty spot of the desktop to hide your icons, and again to bring them back": ["دبل كلك على مكان فاضي بالديسكتوب يخفي أيقوناتك، ومرة ثانية يرجعها","双击桌面空白处隐藏图标，再次双击即可恢复","Double-cliquez sur un endroit vide du bureau pour masquer vos icônes, et encore pour les faire revenir","Haz doble clic en un espacio vacío del escritorio para ocultar los iconos, y otra vez para que vuelvan"],
   // Quick search
   "Quick search shortcut": ["اختصار البحث السريع","快速搜索快捷键","Raccourci de recherche rapide","Atajo de búsqueda rápida"],
   "Ctrl+Alt+F finds anything on your desktop and opens it": ["Ctrl+Alt+F يلگى أي شي بالديسكتوب ويفتحه","Ctrl+Alt+F 查找并打开桌面上的任何内容","Ctrl+Alt+F trouve tout ce qui est sur votre bureau et l’ouvre","Ctrl+Alt+F encuentra cualquier cosa del escritorio y la abre"],
@@ -344,4 +341,11 @@ export const TEXTS: Record<string, [ar: string, zh: string, fr: string, es: stri
   "This folder could not be read": ["ما گدرنا نقرا هالفولدر","无法读取此文件夹","Impossible de lire ce dossier","No se pudo leer esta carpeta"],
   "Reading…": ["دا نقرا…","正在读取…","Lecture…","Leyendo…"],
   "Nothing here yet": ["بعد ماكو شي هنا","这里还没有内容","Rien ici pour l’instant","Aún no hay nada"],
+  // Settings sections
+  "General": ["عام","常规","Général","General"],
+  "Desktop": ["الديسكتوب","桌面","Bureau","Escritorio"],
+  "Shortcuts": ["الاختصارات","快捷键","Raccourcis","Atajos"],
+  "Look file": ["ملف الشكل","外观文件","Fichier d'apparence","Archivo de apariencia"],
+  "Updates": ["التحديثات","更新","Mises à jour","Actualizaciones"],
+  "Fix and reset": ["إصلاح وإرجاع","修复和重置","Réparer et réinitialiser","Reparar y restablecer"],
 };
