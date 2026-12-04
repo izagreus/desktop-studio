@@ -391,3 +391,15 @@ html.black .monitor { background: radial-gradient(120% 90% at 20% 0%, #1c1c1c 0%
 html.lite .scrim, html.lite .dl-tag, html.lite .edit-banner { backdrop-filter: none; }
 html.lite .dl-tag { background: rgba(18, 22, 32, .72); }
 html.lite .edit-banner { background: rgba(22, 26, 36, .94); }
+.file-btn input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.file-btn { position: relative; }
+.file-btn:focus-within { outline: 2px solid var(--accent); }
+/* group sorting rules */
+.grp-rules { margin: 4px 6px 8px 30px; display: grid; gap: 8px; font-size: 12px; color: var(--text-2); }
+.grp-rules label { display: grid; gap: 6px; }
+.grp-rules input { padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 13px; }
+.grp-rules-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.grp-auto { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--c); padding: 1px 6px; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); }
+.wid-folder { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; }
+.wid-folder > span { font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wid-folder small { flex-basis: 100%; color: var(--text-3); font-size: 11px; }

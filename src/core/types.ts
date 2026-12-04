@@ -65,6 +65,8 @@ export interface Group {
   width?: number;
   /** Icon beside the name (see groupIcons.ts): unset = suggested from the name, "none" = the plain dot. */
   icon?: string;
+  /** Sorting rules (see categorize.ts parseRules): new icons that fit one come to this group. */
+  rules?: string[];
 }
 
 export interface Workspace {

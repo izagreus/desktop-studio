@@ -109,13 +109,49 @@ export function carryRenames(ws: Workspace, before: DesktopItem[], after: Deskto
   return { ...ws, assignments, groups: ws.groups.map((g) => ({ ...g, itemOrder: g.itemOrder.map((id) => renamed.get(id) ?? id) })) };
 }
 
-/** Assign items the workspace has never seen (new desktop items) to their suggested group, creating it if needed. */
+/** A group's sorting rules, cleaned: lower case, no empty ones, each once. ".psd" is a file type, anything else a
+ *  word or words in the name. Commas (also the Arabic one), semicolons or new lines between them. */
+export function parseRules(text: string): string[] {
+  return [...new Set(text.split(/[,\n،;]+/).map((r) => r.trim().toLocaleLowerCase()).filter((r) => r && r !== "."))].slice(0, 40);
+}
+
+const foldName = (s: string) => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLocaleLowerCase();
+
+export function ruleMatches(rule: string, item: DesktopItem): boolean {
+  if (rule.startsWith(".")) {
+    const ext = rule.slice(1);
+    return (!!item.ext && item.ext.toLocaleLowerCase().replace(/^\./, "") === ext) || foldName(item.name).endsWith(rule);
+  }
+  return foldName(item.name).includes(foldName(rule));
+}
+
+/** The first group (in the order they are shown) with a rule that fits the item, if any. */
+export function groupByRules(groups: Group[], item: DesktopItem): string | null {
+  for (const g of [...groups].sort((a, b) => a.order - b.order)) if (g.rules?.some((r) => ruleMatches(r, item))) return g.id;
+  return null;
+}
+
+/** "Sort now": items already on the desktop that a rule sends to another group, moved there. Returns how many. */
+export function applyRules(ws: Workspace, items: DesktopItem[]): { workspace: Workspace; moved: number } {
+  const assignments = { ...ws.assignments };
+  let moved = 0;
+  for (const it of items) {
+    const g = groupByRules(ws.groups, it);
+    if (g && assignments[it.id] !== g) { assignments[it.id] = g; moved++; }
+  }
+  return { workspace: moved ? { ...ws, assignments } : ws, moved };
+}
+
+/** Assign items the workspace has never seen (new desktop items) to a group: one whose rules fit, else the suggested
+ *  group, creating it if needed. */
 export function mergeNewItems(ws: Workspace, items: DesktopItem[]): { workspace: Workspace; added: string[] } {
   const added = items.filter((i) => !(i.id in ws.assignments));
   if (!added.length) return { workspace: ws, added: [] };
   const groups = [...ws.groups];
   const assignments = { ...ws.assignments };
   for (const it of added) {
+    const byRule = groupByRules(groups, it);
+    if (byRule) { assignments[it.id] = byRule; continue; }
     const s = suggestCategory(it);
     if (!groups.some((g) => g.id === s.categoryId)) {
       const c = CATEGORIES.find((x) => x.id === s.categoryId)!;

@@ -7,6 +7,10 @@ mod island;
 mod clean;
 mod status;
 mod render;
+mod tools;
+mod search;
+mod icons;
+mod desktop_clicks;
 mod store_package;
 mod updates;
 pub mod store;
@@ -356,6 +360,7 @@ pub fn run() {
             app.manage(island::IslandState::default());
             app.manage(clean::CleanState::default());
             clean::heal_taskbar();
+            desktop_clicks::heal();
             desktop_layer::start_watcher(app.handle().clone());
             // Build the edit overlay in the background so Ctrl+Alt+E opens instantly (not on a small PC: it costs ~45 MB).
             if !render::weak() {
@@ -379,6 +384,8 @@ pub fn run() {
                             }
                             if shortcut.key == Code::KeyH {
                                 clean::toggle(app);
+                            } else if shortcut.key == Code::KeyF {
+                                search::toggle(app);
                             } else {
                                 let _ = app.emit_to("main", "edit-toggle", ());
                             }
@@ -390,6 +397,19 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             render::render_gpu,
+            tools::open_item,
+            tools::open_feedback,
+            tools::save_look,
+            tools::folder_list,
+            tools::pick_folder,
+            icons::item_icons,
+            desktop_clicks::desktop_clicks,
+            desktop_clicks::desktop_icons_toggle,
+            desktop_clicks::desktop_icons_hidden,
+            search::search_ready,
+            search::search_hide,
+            search::search_toggle,
+            search::search_shortcut,
             tray_profiles,
             installer_language,
             edit_shortcut,
@@ -443,6 +463,7 @@ pub fn run() {
             // Never leave the taskbar or the icons hidden behind us.
             if let tauri::RunEvent::Exit = event {
                 clean::restore(app);
+                desktop_clicks::restore();
             }
         });
 }

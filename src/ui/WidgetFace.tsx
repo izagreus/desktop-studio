@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { t as tr } from "../core/i18n";
 import { degrees, hijriDate, monthGrid, skyOf, skyText, timeInWords, type Sky, type Weather, type Widget } from "../core/widgets";
+import { FolderFace } from "./FolderFace";
 import "./widgets.css";
 
 /** The current time, re-rendered on every full second or minute. `paused` is asked before a per-second update. */
@@ -150,7 +151,7 @@ export function WidgetFace({ w, weather, paused }: { w: Widget; weather?: Weathe
   const now = useNow(w.kind === "clock" && !!w.seconds && w.face !== "words", paused);
   return (
     <div className={`w-face ${w.plain ? "plain" : ""}`} style={{ color: w.text }}>
-      {w.kind === "clock" ? <Clock w={w} now={now} /> : w.kind === "calendar" ? <Calendar w={w} now={now} /> : <WeatherFace w={w} data={weather} now={now} />}
+      {w.kind === "clock" ? <Clock w={w} now={now} /> : w.kind === "calendar" ? <Calendar w={w} now={now} /> : w.kind === "folder" ? <FolderFace w={w} paused={paused} /> : <WeatherFace w={w} data={weather} now={now} />}
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { t, type Lang } from "./i18n";
 import type { GroupStyle } from "./style";
 import type { Cell, LayoutOptions, LayoutResult, Rect, Workspace } from "./types";
 
-export type WidgetKind = "clock" | "calendar" | "weather";
+export type WidgetKind = "clock" | "calendar" | "weather" | "folder";
 export type WidgetSize = "s" | "m" | "l";
 export type ClockFace = "digital" | "analog" | "minimal" | "flip" | "words";
 export interface Place { name: string; lat: number; lon: number }
@@ -32,6 +32,8 @@ export interface Widget {
   hijriShift?: number;
   place?: Place;
   fahrenheit?: boolean;
+  /** Folder widget: the folder shown (unset = Downloads). */
+  folder?: string;
 }
 
 export const CLOCK_FACES: { id: ClockFace; label: string }[] = [
@@ -47,6 +49,7 @@ export const WIDGET_SIZES: Record<WidgetKind, Record<WidgetSize, { w: number; h:
   clock: { s: { w: 2, h: 2 }, m: { w: 3, h: 2 }, l: { w: 4, h: 3 } },
   calendar: { s: { w: 2, h: 2 }, m: { w: 3, h: 3 }, l: { w: 4, h: 4 } },
   weather: { s: { w: 2, h: 2 }, m: { w: 3, h: 2 }, l: { w: 4, h: 3 } },
+  folder: { s: { w: 3, h: 3 }, m: { w: 4, h: 4 }, l: { w: 5, h: 5 } },
 };
 
 export interface WidgetFrame { widget: Widget; cells: Rect }

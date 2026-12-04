@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { parseLook } from "../core/look";
+import { tools } from "../platform/tools";
 import { STYLE_PRESETS, type PanelStyle } from "../core/style";
 import type { LayoutOptions } from "../core/types";
 import { LANGS, t } from "../core/i18n";
@@ -74,9 +76,30 @@ const UPDATE_TEXT: Record<Updates["phase"], string> = {
   failed: "Could not check. Are you online?",
 };
 
+/** Saves the look; in a plain browser it is downloaded instead. Returns a short note for the Settings menu. */
+async function saveLook(s: Studio): Promise<string | null> {
+  const text = s.lookText();
+  if (!text) return null;
+  if (!tools.available()) {
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    Object.assign(document.createElement("a"), { href: url, download: "Desktop Studio look.json" }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return t("Look saved");
+  }
+  try { await tools.saveLook(text); return t("Look saved in Documents, Desktop Studio folder"); } catch (e) { s.setError(t("The look could not be saved: {e}", { e: String(e) })); return null; }
+}
+
+async function loadLookFile(s: Studio, f: File): Promise<string | null> {
+  const look = f.size < 2_000_000 ? parseLook(await f.text()) : null;
+  if (!look) { s.setError(t("This is not a Desktop Studio look file.")); return null; }
+  s.loadLook(look);
+  return t("Look loaded");
+}
+
 function Settings({ s, up, onClose }: { s: Studio; up: Updates; onClose: () => void }) {
   const [sure, setSure] = useState(false);
   const [sureReset, setSureReset] = useState(false);
+  const [lookMsg, setLookMsg] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const off = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) onClose(); };
@@ -109,9 +132,18 @@ function Settings({ s, up, onClose }: { s: Studio; up: Updates; onClose: () => v
       <div className="sep" />
       {s.isLive && <Toggle on={s.shortcut} onChange={s.setShortcut} label={t("Edit shortcut")} hint={t("Ctrl+Alt+E opens desktop editing from anywhere in Windows")} />}
       {s.isLive && <Toggle on={s.cleanKeys} onChange={s.setCleanKeys} label={t("Clean screen shortcut")} hint={t("Ctrl+Alt+H hides icons, taskbar, groups, widgets and the island. Press it again to bring them back.")} />}
+      {s.isLive && <Toggle on={s.dblHide} onChange={s.setDblHide} label={t("Double-click to hide icons")} hint={t("Double-click an empty spot of the desktop to hide your icons, and again to bring them back")} />}
+      {s.isLive && <Toggle on={s.searchKeys} onChange={s.setSearchKeys} label={t("Quick search shortcut")} hint={t("Ctrl+Alt+F finds anything on your desktop and opens it")} />}
+      {s.isLive && s.searchKeys && <button className="menu-btn" onClick={() => { s.openSearch(); onClose(); }}>{t("Search your desktop")}<small>Ctrl+Alt+F</small></button>}
       {s.isLive && s.cleanKeys && <button className="menu-btn" onClick={s.toggleClean}>{s.cleanOn ? t("Show everything again") : t("Clean screen now")}<small>Ctrl+Alt+H</small></button>}
       {up.available && <Toggle on={up.auto} onChange={up.setAuto} label={t("Find updates automatically")} />}
       {up.available && <button className="menu-btn" disabled={up.phase === "checking" || up.phase === "installing"} onClick={up.check}>{t("Check for updates")}<small>{up.phase === "idle" && !up.auto ? t("Only when you press this") : t(UPDATE_TEXT[up.phase])}{up.phase === "latest" && up.version ? ` (${up.version})` : ""}</small></button>}
+      <button className="menu-btn" onClick={() => void saveLook(s).then(setLookMsg)}>{t("Save look to a file")}<small>{t("Colours, panels, widgets, notch and wallpaper. Not where your icons are.")}</small></button>
+      <label className="menu-btn file-btn">{t("Load a look")}<small>{lookMsg ?? t("From a look file you saved or were sent")}</small>
+        <input type="file" accept=".json,application/json" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void loadLookFile(s, f).then(setLookMsg); }} />
+      </label>
+      <button className="menu-btn" onClick={() => void tools.feedback("idea").catch((e) => s.setError(String(e)))}>{t("Send feedback")}<small>{t("Report a problem or suggest an idea")}</small></button>
+      <div className="sep" />
       <button className="menu-btn" onClick={() => { s.tidyUp(); onClose(); }}>{t("Tidy up")}<small>{t("Forget moved and resized groups")}</small></button>
       <button className="menu-btn" onClick={() => { s.resetGroups(); onClose(); }}>{t("Re-sort icons into groups")}<small>{t("Start the groups over automatically")}</small></button>
       {sureReset ? (

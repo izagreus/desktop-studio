@@ -1,0 +1,24 @@
+/* quick search window: the page is see-through, the box carries the look */
+html.search-page, html.search-page body, html.search-page #root { background: transparent !important; overflow: hidden; height: 100%; margin: 0; }
+.qs { box-sizing: border-box; height: calc(100% - 16px); margin: 8px; display: flex; flex-direction: column; border-radius: 18px; overflow: hidden;
+  background: color-mix(in srgb, var(--text) 4%, hsl(var(--h) 30% 97%)); color: var(--text); border: 1px solid var(--line);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .18); font: 14px "Segoe UI Variable Text", "Segoe UI", sans-serif; }
+@media (prefers-color-scheme: dark) { .qs { background: hsl(var(--h) 25% 11%); } }
+html.black .qs { background: #000; border-color: rgba(255, 255, 255, .16); }
+.qs-box { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); color: var(--text-3); }
+.qs-box input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: 500 19px "Segoe UI Variable Display", "Segoe UI", sans-serif; }
+.qs-box input::placeholder { color: var(--text-3); }
+.qs kbd { font: 11px "Segoe UI", sans-serif; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line); color: var(--text-3); }
+.qs-list { flex: 1; margin: 0; padding: 6px; list-style: none; overflow-y: auto; }
+.qs-list li { display: flex; align-items: center; gap: 12px; padding: 7px 10px; border-radius: 10px; cursor: default; }
+.qs-list li.on { background: var(--hover); box-shadow: inset 3px 0 0 var(--accent); }
+.qs-list img, .qs-letter { flex: none; width: 32px; height: 32px; }
+.qs-letter { display: grid; place-items: center; border-radius: 8px; background: var(--hover); font-weight: 600; color: var(--text-2); }
+.qs-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qs-group { flex: none; display: inline-flex; align-items: center; gap: 5px; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12px; color: var(--text-2); padding: 2px 9px 2px 7px; border-radius: 99px; background: color-mix(in srgb, var(--g) 16%, transparent); border: 1px solid color-mix(in srgb, var(--g) 40%, transparent); }
+.qs-group .g-glyph { color: var(--g); }
+.qs-none { justify-content: center; color: var(--text-3); padding: 28px 10px !important; }
+.qs-err { margin: 8px 16px 0; color: #e5484d; font-size: 12px; }
+.qs-foot { display: flex; gap: 16px; padding: 8px 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--text-3); }
+.qs-box input:focus, .qs-box input:focus-visible { outline: none; box-shadow: none; }

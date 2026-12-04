@@ -288,7 +288,22 @@ mod imp {
     pub fn set_positions(moves: Vec<MoveIn>) -> Result<usize, String> {
         std::thread::spawn(move || write_on_this_thread(moves)).join().map_err(|_| "write thread panicked".to_string())?
     }
+
+    /// How many desktop icons are selected (read only). A click on an empty spot leaves none selected.
+    pub fn selected_count() -> Option<i32> {
+        std::thread::spawn(|| {
+            let _apt = Apartment::enter().ok()?;
+            let (fv, _) = unsafe { desktop_view() }.ok()?;
+            unsafe { fv.ItemCount(windows::Win32::UI::Shell::SVGIO_SELECTION) }.ok()
+        })
+        .join()
+        .ok()
+        .flatten()
+    }
 }
+
+#[cfg(windows)]
+pub use imp::selected_count;
 
 /// One requested icon move. `id` is the domain identity from src/core/identity.ts.
 #[derive(Deserialize, Debug, Clone)]

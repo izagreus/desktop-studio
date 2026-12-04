@@ -8,6 +8,8 @@ import { WallpaperView } from "./WallpaperView";
 import { WidgetFace } from "./WidgetFace";
 import { GroupGlyph } from "./icons";
 
+const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
 function useScene() {
   const [scene, setSceneState] = useState<LayerScene | null>(null);
   useEffect(() => {
@@ -136,8 +138,34 @@ function Panels({ scene, k, edit, live = {} }: { scene: LayerScene; k: number; e
 }
 
 /** Behind the icons: wallpaper + live glass panels. Receives no input (Explorer's icons are above it). */
+/** The main window asks "is there a folder-widget row at this screen point?" after a double-click on the desktop.
+ *  The layer covers its monitor, so the point maps straight onto this page. */
+function usePortalProbe(scene: LayerScene | null) {
+  const ref = useRef(scene);
+  ref.current = scene;
+  useEffect(() => {
+    if (!isTauri()) return;
+    let off: (() => void) | undefined, gone = false;
+    void import("@tauri-apps/api/event").then(async (ev) => {
+      const u = await ev.listen<{ req: number; x: number; y: number }>("portal-probe", ({ payload: p }) => {
+        const m = ref.current?.monitor;
+        if (!m || p.x < m.x || p.y < m.y || p.x >= m.x + m.w || p.y >= m.y + m.h) return;
+        const k = m.w / window.innerWidth;
+        // Widgets let the mouse through (pointer-events: none), so look at the rows themselves.
+        const x = (p.x - m.x) / k, y = (p.y - m.y) / k;
+        const el = [...document.querySelectorAll("[data-open]")].find((r) => { const b = r.getBoundingClientRect(); return x >= b.left && x < b.right && y >= b.top && y < b.bottom; });
+        const path = el?.getAttribute("data-open") ?? null;
+        void ev.emitTo("main", "portal-answer", { req: p.req, path });
+      });
+      if (gone) u(); else off = u;
+    });
+    return () => { gone = true; off?.(); };
+  }, []);
+}
+
 export function LayerView() {
   const scene = useScene();
+  usePortalProbe(scene);
   const wall = useWallpaper(scene?.transparent ? null : scene?.wallpaper.path);
   const k = useScale(scene);
   const live = useLiveDrags(scene);

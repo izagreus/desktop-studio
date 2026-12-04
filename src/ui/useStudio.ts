@@ -3,7 +3,7 @@
 // automatically through the apply engine (fresh read, stale check, restore point, verify, rollback).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getLang, isLang, setLang, storedLangPref, t, type LangPref } from "../core/i18n";
-import { carryRenames, mergeNewItems, relabelDefaultGroups, suggestWorkspace } from "../core/categorize";
+import { applyRules, carryRenames, mergeNewItems, parseRules, relabelDefaultGroups, suggestWorkspace } from "../core/categorize";
 import { History } from "../core/engine";
 import { glassScene, screenEdges, widgetRect } from "../core/glass";
 import { monitorGrid } from "../core/grid";
@@ -20,6 +20,8 @@ import { island, ISLAND_LOOK, type IslandLook, type IslandMode } from "../platfo
 import { autostartApi, installerLanguage, platform, wallpaperApi, type WallInfo } from "../platform/api";
 import { desktopLayer, widgetKey, type LayerScene } from "../platform/desktopLayer";
 import { originalWallpaper, renderForMonitor, wallMonitorFor } from "./glassService";
+import { tools } from "../platform/tools";
+import { applyLook, makeLook, type LookFile } from "../core/look";
 import { applyTheme, isTheme, storedTheme, type ThemeId } from "./theme";
 
 export const SWATCHES = ["#3d8bff", "#2bb673", "#e5534b", "#c678dd", "#d19a66", "#e2b93d", "#56b6c2", "#8a8f98"];
@@ -60,6 +62,8 @@ export function useStudio() {
   const [features, setFeatures] = useState<Features>(ALL_ON);
   const [shortcut, setShortcut] = useState(true);
   const [cleanKeys, setCleanKeys] = useState(true); // Ctrl+Alt+H
+  const [dblHide, setDblHide] = useState(false); // double-click an empty spot of the desktop hides the icons
+  const [searchKeys, setSearchKeys] = useState<boolean | null>(null); // Ctrl+Alt+F; null until the saved choice is read
   const [cleanOn, setCleanOn] = useState(false); // everything is hidden right now
   const [langPref, setLangPrefState] = useState<LangPref>(storedLangPref);
   // App color theme; applied at once so the window never flashes in the old color.
@@ -109,6 +113,8 @@ export function useStudio() {
         if (!installerPicked.current && (persisted.prefs.lang === "auto" || isLang(persisted.prefs.lang))) setLangPref(persisted.prefs.lang);
         setProfiles(normalizeProfiles(persisted.prefs.profiles));
       }
+      if (first) setSearchKeys(persisted?.prefs?.searchShortcut !== false);
+      if (first) setDblHide(persisted?.prefs?.dblHide === true);
       if (first && persisted?.recovered) {
         setError(persisted.recovered === "backup" ? t("Your settings file was damaged, so the last good copy was used.") : t("Your settings file was damaged, so the groups were started over. The damaged file was kept."));
       }
@@ -145,8 +151,8 @@ export function useStudio() {
     if (!workspace || !loaded.current) return;
     const { monitorId: _m, ...keep } = opts;
     // Never lose settings silently: if the file can't be written, say so (the change is still on screen).
-    void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused, island: islandMode, islandLook, wallpaper, profiles, features, shortcut, lang: langPref, theme, cleanShortcut: cleanKeys } }).catch((e) => setError(t("Your changes could not be saved: {e}", { e: String(e) })));
-  }, [workspace, opts, consent, paused, islandMode, islandLook, wallpaper, profiles, features, shortcut, langPref, theme, cleanKeys]);
+    void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused, island: islandMode, islandLook, wallpaper, profiles, features, shortcut, lang: langPref, theme, cleanShortcut: cleanKeys, searchShortcut: searchKeys ?? true, dblHide } }).catch((e) => setError(t("Your changes could not be saved: {e}", { e: String(e) })));
+  }, [workspace, opts, consent, paused, islandMode, islandLook, wallpaper, profiles, features, shortcut, langPref, theme, cleanKeys, searchKeys, dblHide]);
 
   // ---------------- derived layout ----------------
   const monitor = state?.monitors.find((m) => m.id === opts.monitorId) ?? state?.monitors[0];
@@ -412,6 +418,20 @@ export function useStudio() {
   // ---------------- groups ----------------
   const updateGroups = (fn: (g: Group[]) => Group[]) => setWorkspace((ws) => (ws ? { ...ws, groups: fn(ws.groups.map((g) => ({ ...g }))) } : ws));
   const setGroupIcon = (id: string, icon: string | undefined) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, icon } : g)));
+  const setGroupRules = (id: string, text: string) => updateGroups((gs) => gs.map((g) => {
+    if (g.id !== id) return g;
+    const rules = parseRules(text);
+    const next: Group = { ...g, rules };
+    if (!rules.length) delete next.rules;
+    return next;
+  }));
+  /** Moves icons already on the desktop that a rule fits; returns how many. */
+  const sortByRules = (): number => {
+    if (!workspace || !state) return 0;
+    const r = applyRules(workspace, state.items);
+    if (r.moved) setWorkspace(r.workspace);
+    return r.moved;
+  };
   const renameGroup = (id: string, name: string) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, name: name.trim() || g.name } : g)));
   const recolorGroup = (id: string, color: string) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, color } : g)));
   const addGroup = () => {
@@ -762,6 +782,33 @@ export function useStudio() {
     cleanSet.current = cleanKeys;
     void desktopLayer.cleanShortcut(cleanKeys).catch((e) => setError(t("Ctrl+Alt+H could not be changed: {e}", { e: String(e) })));
   }, [cleanKeys]);
+  // Double-clicks on the desktop: only listened for while a feature needs them.
+  const portals = (workspace?.widgets ?? []).some((w) => w.kind === "folder");
+  useEffect(() => {
+    if (!isLive || !tools.available()) return;
+    void tools.desktopClicks(dblHide || portals).catch(() => {});
+  }, [isLive, dblHide, portals]);
+  const dblRef = useRef({ dblHide, portals });
+  dblRef.current = { dblHide, portals };
+  useEffect(() => {
+    if (!isLive || !tools.available()) return;
+    let off: (() => void) | undefined, gone = false;
+    void tools.onDesktopDblClick(async ({ x, y }) => {
+      // A file in a folder widget opens; any other empty spot hides or shows the icons.
+      const path = dblRef.current.portals ? await tools.probePortal(x, y).catch(() => null) : null;
+      if (path) { void tools.open(path).catch((e) => setError(String(e))); return; }
+      if (dblRef.current.dblHide) void tools.iconsToggle();
+    }).then((u) => { if (gone) u(); else off = u; });
+    return () => { gone = true; off?.(); };
+  }, [isLive]);
+  // Switching the feature off brings hidden icons back.
+  useEffect(() => { if (!dblHide && isLive && tools.available()) void tools.iconsHidden().then((h) => { if (h) void tools.iconsToggle(); }).catch(() => {}); }, [dblHide, isLive]);
+  const searchSet = useRef(false); // not registered until the saved choice is known
+  useEffect(() => {
+    if (searchKeys === null || searchSet.current === searchKeys || !tools.available() || !isLive) return;
+    searchSet.current = searchKeys;
+    void tools.searchShortcut(searchKeys).catch((e) => setError(t("Ctrl+Alt+F could not be changed: {e}", { e: String(e) })));
+  }, [searchKeys, isLive]);
   useEffect(() => {
     if (!desktopLayer.available()) return;
     let off: (() => void) | undefined, gone = false;
@@ -789,17 +836,28 @@ export function useStudio() {
     : outOfPlace > tolerance || (outOfPlace > 0 && !!error) ? "needs-arrange"
     : "live";
 
+  // Look files: save how it looks, load it back (never which icon is in which group).
+  const lookText = () => (workspace ? JSON.stringify(makeLook(workspace, { theme, island: islandMode, islandLook, wallpaper }), null, 2) : null);
+  const loadLook = (look: LookFile) => {
+    setWorkspace((ws) => (ws ? applyLook(ws, look) : ws));
+    if (isTheme(look.theme)) setTheme(look.theme);
+    if (look.island && isLive) setIslandMode(look.island);
+    if (look.islandLook) setIslandLook((old) => ({ ...old, ...look.islandLook }));
+    if (look.wallpaper) setWallpaper(look.wallpaper);
+  };
+
   return {
+    lookText, loadLook,
     isLive, state, workspace, opts, monitor, grid, layout, plan, targetPositions, outOfPlace, status, busy, blocker, error: error ?? readError,
     setError: (m: string | null) => { setError(m); if (m === null) setReadError(null); },
     consent, askConsent, allow, notNow, paused, setPaused, arrange, undo, canUndo: undoCount > 0, restoreOriginal,
-    renameGroup, recolorGroup, setGroupIcon, addGroup, removeGroup, moveGroup, assignItem, resetGroups, resetSettings,
+    renameGroup, recolorGroup, setGroupIcon, setGroupRules, sortByRules, addGroup, removeGroup, moveGroup, assignItem, resetGroups, resetSettings,
     setArrange, pinGroup, resizeGroup, tidyUp,
     style, styleFor, setStyle, setGroupStyle, resetGroupStyle,
     widgets, weather, addWidget, removeWidget, setWidget, placeWidget,
     profiles, addProfile, renameProfile, removeProfile, switchProfile,
     islandMode, setIslandMode, islandLook, setIslandLook, wallpaper, setWallpaper,
-    features, setFeature: (patch: Partial<Features>) => setFeatures((f) => ({ ...f, ...patch })), shortcut, setShortcut, cleanKeys, setCleanKeys, cleanOn, toggleClean, langPref, setLangPref, theme, setTheme,
+    features, setFeature: (patch: Partial<Features>) => setFeatures((f) => ({ ...f, ...patch })), shortcut, setShortcut, cleanKeys, setCleanKeys, searchKeys: searchKeys ?? true, setSearchKeys, dblHide, setDblHide, openSearch: () => void tools.searchToggle(), cleanOn, toggleClean, langPref, setLangPref, theme, setTheme,
     widgetsOn, setWidgetsOn, widgetError, weActive, editing, openEdit, closeEdit, autostart, setAutostart,
   };
 }

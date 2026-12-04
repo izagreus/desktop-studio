@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { tools } from "../platform/tools";
 import { LANGS, t } from "../core/i18n";
 import { CLOCK_FACES, type Widget, type WidgetKind, type WidgetSize } from "../core/widgets";
 import { widgetKey } from "../platform/desktopLayer";
@@ -6,7 +7,7 @@ import { searchPlaces } from "../platform/weather";
 import { Icon } from "./icons";
 import { SWATCHES, type Studio } from "./useStudio";
 
-const KINDS: { id: WidgetKind; label: string }[] = [{ id: "clock", label: "Clock" }, { id: "calendar", label: "Calendar" }, { id: "weather", label: "Weather" }];
+const KINDS: { id: WidgetKind; label: string }[] = [{ id: "clock", label: "Clock" }, { id: "calendar", label: "Calendar" }, { id: "weather", label: "Weather" }, { id: "folder", label: "Folder" }];
 const SIZES: { id: WidgetSize; label: string }[] = [{ id: "s", label: "Small" }, { id: "m", label: "Medium" }, { id: "l", label: "Large" }];
 
 function Seg<T extends string>({ label, value, options, onPick, raw }: { label: string; value: T; options: { id: T; label: string }[]; onPick: (v: T) => void; raw?: boolean }) {
@@ -47,6 +48,8 @@ function CityPicker({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }
 }
 
 /** Widgets under the groups list: add, click to change, remove. */
+const folderName = (f?: string) => (f ? f.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || f : t("Downloads"));
+
 export function WidgetsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -70,12 +73,20 @@ export function WidgetsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) 
             return (
               <li key={w.id} className={`grp ${isOpen ? "open" : ""}`} style={{ ["--c" as string]: w.color }}>
                 <button className="grp-row wid-row" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : w.id)}>
-                  <span className="grp-dot kind-dot"><Icon name={w.kind} size={16} /></span><span className="grp-name">{label}{w.place ? ` · ${w.place.name}` : ""}</span>
+                  <span className="grp-dot kind-dot"><Icon name={w.kind} size={16} /></span><span className="grp-name">{label}{w.place ? ` · ${w.place.name}` : ""}{w.kind === "folder" ? ` · ${folderName(w.folder)}` : ""}</span>
                 </button>
                 {isOpen && (
                   <div className="wid-set">
                     {w.kind === "clock" && <Seg label={t("Clock face")} value={w.face ?? "digital"} options={CLOCK_FACES} onPick={(face) => set({ face })} />}
                     {w.kind === "weather" && <CityPicker w={w} set={set} />}
+                    {w.kind === "folder" && (
+                      <div className="wid-folder">
+                        <span title={w.folder ?? ""}>{folderName(w.folder)}</span>
+                        {tools.available() && <button className="btn small" onClick={() => void tools.pickFolder().then((f) => { if (f) set({ folder: f }); }).catch((e) => s.setError(String(e)))}>{t("Choose folder…")}</button>}
+                        {w.folder && <button className="link" onClick={() => set({ folder: undefined })}>{t("Downloads")}</button>}
+                        <small>{t("Double-click a file on the desktop to open it.")}</small>
+                      </div>
+                    )}
                     <Seg label={t("Size")} value={w.size} options={SIZES} onPick={(size) => s.placeWidget(w.id, { size })} />
                     <Seg raw label={t("Language")} value={w.lang} options={LANGS.map((l) => ({ id: l.id, label: l.name }))} onPick={(lang) => set({ lang })} />
                     {w.kind === "clock" && (w.face === "digital" || w.face === "flip") && <Check label="12-hour" on={!!w.hour12} set={(hour12) => set({ hour12 })} />}

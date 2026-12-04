@@ -17,6 +17,8 @@ export function GroupsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) =
   const [palette, setPalette] = useState<string | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  const [rulesFor, setRulesFor] = useState<string | null>(null);
+  const [sorted, setSorted] = useState<number | null>(null);
   const list = useRef<HTMLUListElement>(null);
   // A click anywhere else closes the small menu and the colours.
   useEffect(() => {
@@ -64,6 +66,7 @@ export function GroupsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) =
           ) : (
             <span className="grp-name" onDoubleClick={(e) => { e.stopPropagation(); if (!fixed) setEditing(g.id); }}>{fixed ? t(g.name) : g.name}</span>
           )}
+          {!!g.rules?.length && <span className="grp-auto" title={g.rules.join(", ")} aria-label={t("Sorting rules")}>{t("auto")}</span>}
           <span className="grp-count">{members.length}</span>
           {!fixed && (
             <button className="grp-more" aria-label={`${t("More")}: ${g.name}`} onClick={(e) => { e.stopPropagation(); setMenu(menu === g.id ? null : g.id); setPalette(null); }}><Icon name="more" size={16} /></button>
@@ -72,6 +75,7 @@ export function GroupsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) =
         {menu === g.id && (
           <div className="grp-menu" role="menu">
             <button role="menuitem" onClick={() => { setEditing(g.id); setMenu(null); }}>{t("Rename")}</button>
+            <button role="menuitem" onClick={() => { setRulesFor(g.id); setSorted(null); setMenu(null); }}>{t("Sorting rules")}</button>
             <button role="menuitem" className="danger" onClick={() => { s.removeGroup(g.id); setMenu(null); }}>{t("Delete group")}</button>
           </div>
         )}
@@ -90,6 +94,21 @@ export function GroupsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) =
                   onClick={() => s.setGroupIcon(g.id, suggestGroupIcon(g.name) === id ? undefined : id)}><GroupGlyph icon={id} size={17} /></button>
               ))}
             </div>
+          </div>
+        )}
+        {rulesFor === g.id && (
+          <div className="grp-rules" onClick={(e) => e.stopPropagation()}>
+            <label>
+              <span>{t("New icons come here when their name has one of these words, or they are one of these file types.")}</span>
+              <input autoFocus defaultValue={(g.rules ?? []).join(", ")} placeholder={t("e.g. .psd, invoice, minecraft")} aria-label={t("Sorting rules")}
+                onBlur={(e) => s.setGroupRules(g.id, e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setRulesFor(null); }} />
+            </label>
+            <div className="grp-rules-row">
+              <button className="btn" disabled={!g.rules?.length} onClick={() => setSorted(s.sortByRules())}>{t("Sort icons already here")}</button>
+              <button className="btn ghost" onClick={() => setRulesFor(null)}>{t("Done")}</button>
+            </div>
+            {sorted !== null && <p className="note">{sorted ? t("{n} icons moved to their groups", { n: sorted }) : t("Every icon is already in its group")}</p>}
           </div>
         )}
         {isOpen && (

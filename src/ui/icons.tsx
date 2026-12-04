@@ -16,6 +16,8 @@ const PATHS = {
   image: <><rect x="3.5" y="5" width="17" height="14" rx="2.5" /><circle cx="9" cy="10" r="1.5" /><path d="m4 17 5-4 3.5 2.500L16 12l4.5 4" /></>,
   profiles: <><path d="m12 4 8.5 4.500L12 13 3.5 8.5 12 4Z" /><path d="m4.5 12.5 7.5 4 7.5-4M4.5 16.500l7.5 4 7.5-4" /></>,
   clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.500V12l3 2" /></>,
+  folder: <path d="M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2.2h7.2a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z" />,
+  search: <><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></>,
   calendar: <><rect x="4" y="5.5" width="16" height="14.5" rx="2.5" /><path d="M4 10h16M8.5 3.500v4M15.5 3.500v4" /></>,
   weather: <><path d="M8 19h8.500a3.8 3.8 0 0 0 .4-7.600A5.6 5.6 0 0 0 6.2 12.6 3.3 3.3 0 0 0 8 19Z" /><path d="M9.5 4.500v-1M5.2 6.300l-.7-.7M3.5 10.500h-1" /></>,
 } satisfies Record<string, ReactNode>;

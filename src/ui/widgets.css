@@ -176,3 +176,17 @@
 /* small PCs: the glass's light and soft inner shadow are redrawn on every frame while the island grows (about half its CPU) */
 html.lite .isl-glass::after { background: var(--isl); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2); }
 html.lite .isl.notch .isl-glass::after { box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .26); }
+/* folder widget: newest files of a folder */
+.w-folder { align-self: stretch; justify-self: stretch; display: flex; flex-direction: column; padding: 5cqmin 5.5cqmin; gap: 2.5cqmin; font-size: 5.4cqmin; overflow: hidden; }
+.w-folder-head { display: flex; align-items: center; gap: 2.5cqmin; font-size: 6.4cqmin; }
+.w-folder-head svg { width: 7cqmin; height: 7cqmin; flex: none; opacity: .9; }
+.w-folder-head b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w-folder-head span { opacity: .6; font-size: 5cqmin; }
+.w-folder ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 1.2cqmin; min-height: 0; overflow: hidden; }
+.w-folder li { display: flex; align-items: center; gap: 2.6cqmin; padding: 1.2cqmin 1.8cqmin; border-radius: 2.4cqmin; background: rgba(255, 255, 255, .07); min-width: 0; }
+.w-folder li img, .w-folder li i { flex: none; width: 7.4cqmin; height: 7.4cqmin; }
+.w-folder li i { border-radius: 1.6cqmin; background: rgba(255, 255, 255, .3); }
+.w-folder li i.dir { background: #e2b93d; }
+.w-folder li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w-folder li.none { justify-content: center; opacity: .6; background: none; }
+.w-folder.l { font-size: 4.6cqmin; } .w-folder.l li img, .w-folder.l li i { width: 6cqmin; height: 6cqmin; }
