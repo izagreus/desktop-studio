@@ -5,8 +5,9 @@
 //!   -> QueryService(SID_STopLevelBrowser) -> IShellBrowser::QueryActiveShellView -> IFolderView2
 //!
 //! The only writes are `IFolderView::SelectAndPositionItems(SVSI_POSITIONITEM)` (icon positions) followed by
-//! `IShellView::SaveViewState` (so a refresh keeps them). It never calls
-//! `SetCurrentFolderFlags` (auto-arrange / align-to-grid stay as the user set them) and never touches files.
+//! `IShellView::SaveViewState` (so a refresh keeps them). `SetCurrentFolderFlags` (auto-arrange / align-to-grid) is
+//! called only by "Restore my original desktop", to put back the user's own settings from before the first run.
+//! It never touches files.
 //! The wire format matches `ScanPayload` in src/core/scan.ts and tools/probe-desktop.ps1.
 
 use serde::{Deserialize, Serialize};
@@ -293,6 +294,34 @@ mod imp {
         std::thread::spawn(move || write_on_this_thread(moves, persist)).join().map_err(|_| "write thread panicked".to_string())?
     }
 
+    /// Puts Auto arrange and Align icons to grid back as they were (Restore my original desktop). None = leave as is.
+    fn flags_on_this_thread(auto_arrange: Option<bool>, snap: Option<bool>) -> Result<(), String> {
+        let _apt = Apartment::enter()?;
+        unsafe {
+            let (fv, _) = desktop_view()?;
+            let (mut mask, mut value) = (0u32, 0u32);
+            if let Some(on) = auto_arrange {
+                mask |= FWF_AUTOARRANGE.0 as u32;
+                if on { value |= FWF_AUTOARRANGE.0 as u32; }
+            }
+            if let Some(on) = snap {
+                mask |= FWF_SNAPTOGRID.0 as u32;
+                if on { value |= FWF_SNAPTOGRID.0 as u32; }
+            }
+            if mask == 0 {
+                return Ok(());
+            }
+            fv.SetCurrentFolderFlags(mask, value).map_err(|e| map_err("SetCurrentFolderFlags", e))?;
+            if let Ok(sv) = fv.cast::<IShellView>() {
+                let _ = sv.SaveViewState();
+            }
+            Ok(())
+        }
+    }
+    pub fn set_view_flags(auto_arrange: Option<bool>, snap: Option<bool>) -> Result<(), String> {
+        std::thread::spawn(move || flags_on_this_thread(auto_arrange, snap)).join().map_err(|_| "flags thread panicked".to_string())?
+    }
+
     /// How many desktop icons are selected (read only). A click on an empty spot leaves none selected.
     pub fn selected_count() -> Option<i32> {
         std::thread::spawn(|| {
@@ -308,6 +337,12 @@ mod imp {
 
 #[cfg(windows)]
 pub use imp::selected_count;
+#[cfg(windows)]
+pub use imp::set_view_flags;
+#[cfg(not(windows))]
+pub fn set_view_flags(_a: Option<bool>, _s: Option<bool>) -> Result<(), String> {
+    Err("not-available: the Explorer desktop exists only on Windows".into())
+}
 
 /// One requested icon move. `id` is the domain identity from src/core/identity.ts.
 #[derive(Deserialize, Debug, Clone)]

@@ -119,6 +119,28 @@ pub fn save_look(app: AppHandle, text: String) -> Result<String, String> {
     Ok(path.display().to_string())
 }
 
+/// A problem report from Settings: what the app saw, plus the app and Windows version and the desktop's window
+/// tree. Saved next to the look files and shown in Explorer, so the user decides whether to send it.
+#[tauri::command]
+pub fn save_report(app: AppHandle, text: String) -> Result<String, String> {
+    if text.len() > 8_000_000 {
+        return Err("Report too big".into());
+    }
+    let mut v: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    if let Some(o) = v.as_object_mut() {
+        o.insert("app".into(), app.package_info().version.to_string().into());
+        o.insert("windows".into(), windows_version().into());
+        o.insert("desktopTree".into(), crate::desktop_layer::desktop_tree().into());
+    }
+    let dir = app.path().document_dir().map_err(|e| e.to_string())?.join("Desktop Studio");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = free_name(&dir, &format!("Problem report {}", stamp()));
+    std::fs::write(&path, serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    let _ = std::process::Command::new("explorer.exe").arg(format!("/select,{}", path.display())).spawn();
+    Ok(path.display().to_string())
+}
+
 /// `base.json`, or `base (2).json` and so on if that name is taken.
 fn free_name(dir: &Path, base: &str) -> PathBuf {
     let first = dir.join(format!("{base}.json"));

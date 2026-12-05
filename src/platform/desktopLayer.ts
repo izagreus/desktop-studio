@@ -64,6 +64,8 @@ export const desktopLayer = {
   onScene: async (cb: (s: LayerScene) => void) => (await ev()).listen<LayerScene>("layer-scene", (e) => cb(e.payload)),
   /** Move real icons right away (edit overlay, live while dragging). The final layout is applied on drop. */
   /** `persist: false` for the moves during a drag; the last one (the drop) saves the view. */
+  /** Auto arrange / Align icons to grid back as the user had them (Restore my original desktop only). */
+  setViewFlags: async (autoArrange?: boolean, snapToGrid?: boolean) => (await core()).invoke<void>("set_desktop_view_flags", { autoArrange, snapToGrid }),
   moveIcons: async (moves: { id: string; to: { x: number; y: number } }[], persist = true) => (await core()).invoke<number>("set_desktop_positions", { moves, persist }),
   /** Edit overlay -> widget layer: where a group is being dragged to (cells), so the glass panel moves along. */
   sendDrag: async (d: LayerDrag) => (await ev()).emit("layer-drag", d),

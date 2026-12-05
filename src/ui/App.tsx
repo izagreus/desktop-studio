@@ -102,7 +102,8 @@ function Settings({ s, up, onClose }: { s: Studio; up: Updates; onClose: () => v
   const [lookMsg, setLookMsg] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const off = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) onClose(); };
+    // A click on the Settings button itself is left to the button, which toggles the box closed.
+    const off = (e: MouseEvent) => { const el = e.target as Element; if (box.current && !box.current.contains(el) && !el.closest?.("[data-settings-btn]")) onClose(); };
     const t = setTimeout(() => window.addEventListener("mousedown", off));
     return () => { clearTimeout(t); window.removeEventListener("mousedown", off); };
   }, [onClose]);
@@ -159,7 +160,6 @@ function Settings({ s, up, onClose }: { s: Studio; up: Updates; onClose: () => v
       </>}
 
       <h3 className="set-head">{t("Fix and reset")}</h3>
-      <button className="menu-btn" onClick={() => { s.tidyUp(); onClose(); }}>{t("Tidy up")}<small>{t("Forget moved and resized groups")}</small></button>
       <button className="menu-btn" onClick={() => { s.resetGroups(); onClose(); }}>{t("Re-sort icons into groups")}<small>{t("Start the groups over automatically")}</small></button>
       {sureReset ? (
         <div className="confirm-row">
@@ -172,15 +172,16 @@ function Settings({ s, up, onClose }: { s: Studio; up: Updates; onClose: () => v
       )}
       {s.isLive && (sure ? (
         <div className="confirm-row">
-          <span>{t("Put every icon back where it was before Desktop Studio?")}</span>
+          <span>{t("Put the desktop back as it was before Desktop Studio? Every icon goes back to its place, with your icon settings and Windows wallpaper. Arranging, widgets and the notch switch off; your groups are kept.")}</span>
           <button className="btn danger" onClick={() => { void s.restoreOriginal(); onClose(); }}>{t("Restore")}</button>
           <button className="btn ghost" onClick={() => setSure(false)}>{t("Cancel")}</button>
         </div>
       ) : (
-        <button className="menu-btn" onClick={() => setSure(true)}>{t("Restore my original desktop")}<small>{t("Icons go back; your groups are kept")}</small></button>
+        <button className="menu-btn" onClick={() => setSure(true)}>{t("Restore my original desktop")}<small>{t("Icons, icon settings and wallpaper as before the first run")}</small></button>
       ))}
 
       <div className="sep" />
+      {s.isLive && <button className="menu-btn" onClick={() => { const text = s.reportText(); if (text) void tools.saveReport(text).then(() => setLookMsg(null)).catch((e) => s.setError(String(e))); }}>{t("Save a problem report")}<small>{t("If icons are not arranged right. Saved in Documents, Desktop Studio folder, for you to send. No file names in it.")}</small></button>}
       <button className="menu-btn" onClick={() => void tools.feedback("idea").catch((e) => s.setError(String(e)))}>{t("Send feedback")}<small>{t("Report a problem or suggest an idea")}</small></button>
     </div>
   );
@@ -307,7 +308,7 @@ export function App() {
           </button>
         )}
         <div className="anchor">
-          <button className={`icon-btn ${settings ? "on" : ""}`} aria-label={t("Settings")} title={t("Settings")} onClick={() => setSettings((v) => !v)}><Icon name="settings" size={20} /></button>
+          <button className={`icon-btn ${settings ? "on" : ""}`} data-settings-btn aria-label={t("Settings")} title={t("Settings")} aria-expanded={settings} onClick={() => setSettings((v) => !v)}><Icon name="settings" size={20} /></button>
           {settings && <Settings s={s} up={up} onClose={() => setSettings(false)} />}
         </div>
       </header>
@@ -363,6 +364,7 @@ export function App() {
                         <button key={a.id} title={t(a.hint)} className={`pick ${arrange?.id === a.id ? "on" : ""}`} aria-pressed={arrange?.id === a.id} onClick={() => s.setArrange({ ...a.patch, panelSpacing: "compact" })}><Mini id={a.id} />{t(a.label)}</button>
                       ))}
                     </div>
+                    <Slider label={t("Icons per row")} value={o.panelWidth} min={2} max={8} step={1} fmt={(v) => String(v)} onChange={s.setIconsPerRow} />
                     <Slider label={t("Space between boxes")} value={s.style.boxSpace} min={BOX_SPACE_MIN} max={BOX_SPACE_MAX} step={2} fmt={(v) => `${v} px`} onChange={(v) => s.setStyle({ boxSpace: v })} />
                   </div>
                 )}
@@ -382,6 +384,9 @@ export function App() {
                   </div>
                 )}
               </div>
+              <button className="pick choice" title={t("Put every group back in its place, in neat rows. Forgets groups you moved or resized")} disabled={s.busy || s.editing} onClick={() => { setMenu(null); s.tidyUp(); }}>
+                <Icon name="tidy" size={17} /><span>{t("Tidy up")}</span>
+              </button>
             </div>
             {/* The three big parts of the app get the most room. */}
             <div className="bar-group more">
@@ -422,7 +427,7 @@ function NotchPic({ mode }: { mode: "off" | "notch" | "island" }) {
 
 function NotchPanel({ s }: { s: Studio }) {
   return (
-    <div className="notch-panel">
+    <div className="drawer-body notch-panel">
       <p className="note">{s.islandMode !== "off" && s.islandTop.on ? t("Time, weather and the song that is playing, at the top of your screen, above open apps.") : t("Time, weather and the song that is playing, at the top of your screen. It sits on the desktop, behind open apps.")}</p>
       <div className="notch-cards" role="radiogroup" aria-label={t("Notch and island")}>
         {(["off", "notch", "island"] as const).map((m) => (

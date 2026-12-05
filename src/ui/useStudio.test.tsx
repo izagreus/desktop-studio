@@ -17,7 +17,7 @@ const h = vi.hoisted(() => {
     getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, String(v)),
     removeItem: (k: string) => void m.delete(k), clear: () => m.clear(),
   } });
-  return { adapter: null as any, store: null as any, load: null as any, saved: [] as any[], layer: false, scenes: [] as any[], edit: null as any, island: [] as any[], shows: [] as any[], restored: null as any, tray: null as any, pick: null as any, keys: [] as boolean[] };
+  return { flags: [] as any[], adapter: null as any, store: null as any, load: null as any, saved: [] as any[], layer: false, scenes: [] as any[], edit: null as any, island: [] as any[], shows: [] as any[], restored: null as any, tray: null as any, pick: null as any, keys: [] as boolean[] };
 });
 vi.mock("../platform/api", () => ({
   platform: {
@@ -31,7 +31,7 @@ vi.mock("../platform/api", () => ({
 }));
 vi.mock("../platform/desktopLayer", () => {
   const off = async () => () => {};
-  return { widgetKey: (id: string) => `w:${id}`, desktopLayer: { available: () => h.layer, show: async (b: any) => { h.shows.push(b); }, hide: async () => {}, update: async (s: any) => { h.scenes.push(s); }, closeEdit: async () => {}, openEdit: async () => {}, onEdit: async (cb: any) => { h.edit = cb; return () => {}; }, trayProfiles: async (p: any) => { h.tray = p; }, shortcut: async (on: boolean) => { h.keys.push(on); }, onProfile: async (cb: any) => { h.pick = cb; return () => {}; }, onEditToggle: off, onEditState: off, onClean: off, cleanShortcut: async () => {}, cleanToggle: async () => {}, renderGpu: async () => true, restartApp: async () => {}, onRestored: async (cb: any) => { h.restored = cb; return () => {}; }, onFailed: off } };
+  return { widgetKey: (id: string) => `w:${id}`, desktopLayer: { available: () => h.layer, show: async (b: any) => { h.shows.push(b); }, hide: async () => {}, update: async (s: any) => { h.scenes.push(s); }, closeEdit: async () => {}, openEdit: async () => {}, onEdit: async (cb: any) => { h.edit = cb; return () => {}; }, trayProfiles: async (p: any) => { h.tray = p; }, shortcut: async (on: boolean) => { h.keys.push(on); }, onProfile: async (cb: any) => { h.pick = cb; return () => {}; }, onEditToggle: off, onEditState: off, onClean: off, cleanShortcut: async () => {}, cleanToggle: async () => {}, renderGpu: async () => true, restartApp: async () => {}, setViewFlags: async (a: any, g: any) => { h.flags.push([a, g]); if (a !== undefined) h.adapter.setAutoArrange(a); }, onRestored: async (cb: any) => { h.restored = cb; return () => {}; }, onFailed: off } };
 });
 vi.mock("../platform/island", () => ({ ISLAND_LOOK: { color: "#0b0c0f", text: "#ffffff", opacity: 1 }, island: { set: async (i: any) => { h.island.push(i); }, onError: async () => () => {}, onSkip: async () => () => {} } }));
 import { useStudio } from "./useStudio";
@@ -46,7 +46,7 @@ const addFile = (name: string, x: number, y: number) => raw().items.push({ ...ra
 const oop = () => cur.outOfPlace;
 
 beforeEach(() => {
-  vi.useFakeTimers(); errors = []; h.saved = []; h.scenes = []; h.shows = []; h.island = []; h.layer = false;
+  vi.useFakeTimers(); errors = []; h.flags = []; h.saved = []; h.scenes = []; h.shows = []; h.island = []; h.layer = false;
   localStorage.clear(); localStorage.setItem("desktop-studio.consent", "yes");
   const s = stateFromScan(structuredClone(singleMonitor4k), "explorer");
   h.adapter = new MockDesktopAdapter(s); h.store = new MemorySnapshotStore();
@@ -378,5 +378,27 @@ describe("desktop layer", () => {
     await act(async () => cur.setGroupStyle(id, { opacity: 0.11 })); await run(500);
     await act(async () => h.restored());
     expect(h.scenes.at(-1).panels.find((p: any) => p.groupId === id).style.opacity).toBe(0.11);
+  });
+});
+
+describe("first run keeps the original desktop", () => {
+  it("saves it before anything moves, and Restore puts every icon and the icon settings back", async () => {
+    const before = structuredClone(raw().items.map((i) => i.position));
+    raw().view.autoArrange = false;
+    await mount(); await run(4000);
+    expect(oop()).toBe(0); // arranged
+    const orig = (await h.store.list()).find((x: any) => x.kind === "original");
+    expect(orig).toBeDefined();
+    expect(Object.values(orig.positions)).toEqual(before);
+    expect(raw().items.map((i) => i.position)).not.toEqual(before);
+    await act(async () => { await cur.restoreOriginal(); }); await run(2000);
+    expect(raw().items.map((i) => i.position)).toEqual(before);
+    expect(cur.paused).toBe(true);
+    expect(h.flags[h.flags.length - 1]).toEqual([false, orig.view.snapToGrid]);
+  });
+  it("saves it only once", async () => {
+    await mount(); await run(4000);
+    await act(async () => root.unmount()); await mount(); await run(4000);
+    expect((await h.store.list()).filter((x: any) => x.kind === "original")).toHaveLength(1);
   });
 });

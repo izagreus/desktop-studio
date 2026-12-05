@@ -30,6 +30,9 @@ export interface MockFaults {
   failAllWrites?: boolean;
   /** The next N reads after a successful write throw a non-retryable error (verification read fails). */
   failReadsAfterWrite?: number;
+  /** Like Explorer on Windows 10 with "Align icons to grid": an icon sent to a spot another icon holds lands on the
+   *  nearest free spot below it (then to the right) instead. */
+  bumpOnCollision?: boolean;
 }
 
 /**
@@ -79,7 +82,14 @@ export class MockDesktopAdapter implements DesktopAdapter {
       const it = this.state.items.find((i) => i.id === m.id);
       if (!it) throw new AdapterError("write-failed", `Item ${m.id} is gone.`);
       if (this.faults.ignoreIds?.includes(m.id)) continue;
-      it.position = this.state.view.snapToGrid ? snapPoint(origin, this.state.view.spacing, m.to) : { ...m.to };
+      let to = this.state.view.snapToGrid ? snapPoint(origin, this.state.view.spacing, m.to) : { ...m.to };
+      if (this.faults.bumpOnCollision) {
+        const { x: sx, y: sy } = this.state.view.spacing;
+        const held = (p: Point) => this.state.items.some((o) => o !== it && o.position.x === p.x && o.position.y === p.y);
+        const start = to;
+        for (let k = 1; held(to) && k < 400; k++) to = { x: start.x + sx * Math.floor(k / 20), y: start.y + sy * (k % 20) };
+      }
+      it.position = to;
       this.moved++;
     }
   }

@@ -40,6 +40,12 @@ async fn set_desktop_positions(moves: Vec<explorer::MoveIn>, persist: Option<boo
     tauri::async_runtime::spawn_blocking(move || explorer::set_positions(moves, persist)).await.map_err(|e| e.to_string())?
 }
 
+/// Auto arrange / Align icons to grid back to the user's own settings (Restore my original desktop only).
+#[tauri::command]
+async fn set_desktop_view_flags(auto_arrange: Option<bool>, snap_to_grid: Option<bool>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || explorer::set_view_flags(auto_arrange, snap_to_grid)).await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 fn list_snapshots(state: tauri::State<AppState>) -> Result<Vec<Value>, String> {
     state.store.lock().map_err(|e| e.to_string())?.list_snapshots()
@@ -417,6 +423,7 @@ pub fn run() {
             tools::open_item,
             tools::open_feedback,
             tools::save_look,
+            tools::save_report,
             tools::folder_list,
             tools::pick_folder,
             icons::item_icons,
@@ -440,6 +447,7 @@ pub fn run() {
             status::volume_set,
             scan_desktop,
             set_desktop_positions,
+            set_desktop_view_flags,
             list_snapshots,
             save_snapshot,
             delete_snapshot,

@@ -8,7 +8,7 @@ import { glassScene, panelBox } from "./glass";
 import { cornerRadius, DEFAULT_STYLE, groupStyle, normalizeStyle, overriddenKeys, panelCss, presetOf, rgba, STYLE_PRESETS } from "./style";
 import { cellToPoint, inferGridOrigin, monitorGrid } from "./grid";
 import { buildItems, identityKey } from "./identity";
-import { cellCollisions, computeLayout, DEFAULT_LAYOUT, islandArea } from "./layout";
+import { cellCollisions, computeLayout, DEFAULT_LAYOUT, isTransient, islandArea } from "./layout";
 import { planFromLayout, planFromSnapshot } from "./plan";
 import { stateFromScan } from "./scan";
 import { MemorySnapshotStore, snapshotFromState } from "./snapshots";
@@ -220,14 +220,24 @@ describe("engine (mock adapter)", () => {
     expect((await applyPlan(mock, plan, new MemorySnapshotStore())).status).toBe("blocked");
   });
 
-  it("rolls back when Explorer ignores some moves", async () => {
+  it("one icon Explorer refuses does not undo the rest", async () => {
     const s = single();
     const { plan } = layoutPlan(s);
     const mock = new MockDesktopAdapter(s, { ignoreIds: [plan.moves[2].id] });
+    const r = await applyPlan(mock, plan, new MemorySnapshotStore());
+    expect(r.status).toBe("applied");
+    expect(r.failures.map((f) => f.id)).toEqual([plan.moves[2].id]);
+    const after = mock.peek();
+    for (const m of plan.moves.filter((_, i) => i !== 2)) expect(after.items.find((i) => i.id === m.id)!.position).toEqual(m.to);
+  });
+
+  it("rolls back when Explorer ignores many moves", async () => {
+    const s = single();
+    const { plan } = layoutPlan(s);
+    const mock = new MockDesktopAdapter(s, { ignoreIds: plan.moves.slice(0, Math.ceil(plan.moves.length / 3)).map((m) => m.id) });
     const original = mock.peek();
     const r = await applyPlan(mock, plan, new MemorySnapshotStore());
     expect(r.status).toBe("rolled-back");
-    expect(r.failures.map((f) => f.id)).toEqual([plan.moves[2].id]);
     expect(mock.peek().items.map((i) => i.position)).toEqual(original.items.map((i) => i.position));
   });
 
@@ -922,5 +932,72 @@ describe("suggested looks", () => {
   it("a tweaked slider is no longer the preset", () => {
     const st = normalizeStyle({ ...STYLE_PRESETS[0].style, blur: 40 });
     expect(presetOf(st)).toBeUndefined();
+  });
+});
+
+describe("temporary files (Word ~$ owner files)", () => {
+  it("never join a group and wait in the bottom-right corner", () => {
+    const s = single();
+    const base = s.items.find((i) => i.kind === "file") ?? s.items[0];
+    const dir = base.parsingPath.slice(0, base.parsingPath.lastIndexOf("\\") + 1);
+    const tmp = { ...base, id: "tmp-owner", name: "~$Report.docx", parsingPath: dir + "~$Report.docx", ext: "docx", hidden: true };
+    const tmp2 = { ...base, id: "tmp-wrl", name: "~WRL0001.tmp", parsingPath: dir + "~WRL0001.tmp", ext: "tmp", hidden: true };
+    const items = [...s.items, tmp, tmp2];
+    const ws = suggestWorkspace(s.items);
+    const grid = monitorGrid(s, s.monitors[0]);
+    const with2 = computeLayout(items, ws, grid, { ...DEFAULT_LAYOUT, kind: "panels", panelWidth: 3 });
+    const without = computeLayout(s.items, ws, grid, { ...DEFAULT_LAYOUT, kind: "panels", panelWidth: 3 });
+    // Groups are exactly the same with or without the temp files.
+    expect(with2.frames).toEqual(without.frames);
+    for (const id of Object.keys(without.placements)) expect(with2.placements[id]).toEqual(without.placements[id]);
+    // The temp files sit in the last column, at the bottom, clear of everything else.
+    expect(with2.placements["tmp-owner"].col).toBe(grid.cols - 1);
+    expect(with2.placements["tmp-wrl"].col).toBe(grid.cols - 1);
+    expect(cellCollisions(with2.placements)).toEqual([]);
+  });
+
+  it("a normal hidden file is still arranged in its group", () => {
+    expect(isTransient({ name: "notes.txt", parsingPath: "C:\Users\a\Desktop\notes.txt", hidden: true })).toBe(false);
+    expect(isTransient({ name: "~$notes.docx", parsingPath: "C:\Users\a\Desktop\~$notes.docx", hidden: true })).toBe(true);
+    expect(isTransient({ name: "Report.docx", parsingPath: "C:\Users\a\Desktop\Report.docx", hidden: false })).toBe(false);
+  });
+});
+
+describe("Windows 10: icons sent to an occupied spot get bumped", () => {
+  /** A desktop where every icon is somewhere else: the layout's targets are held by other icons. */
+  const crowded = () => {
+    const s = single();
+    const { plan } = layoutPlan(s);
+    // Swap icons around so each target spot is held by another icon that still has to move.
+    const targets = plan.moves.map((m) => m.to);
+    s.items.forEach((it) => { const m = plan.moves.findIndex((x) => x.id === it.id); if (m >= 0) it.position = { ...targets[(m + 1) % targets.length] }; });
+    return s;
+  };
+
+  it("arranges a crowded desktop without anything being bumped", async () => {
+    const s = crowded();
+    const mock = new MockDesktopAdapter(s, { bumpOnCollision: true });
+    const { plan } = layoutPlan(await mock.read());
+    expect(plan.moves.length).toBeGreaterThan(5);
+    const r = await applyPlan(mock, plan, new MemorySnapshotStore());
+    expect(r.status).toBe("applied");
+    const after = mock.peek();
+    for (const m of plan.moves) expect(after.items.find((i) => i.id === m.id)!.position).toEqual(m.to);
+    // No write ever sends an icon onto a spot another icon holds at that moment.
+    expect(cellCollisions(Object.fromEntries(after.items.map((i) => [i.id, { col: i.position.x, row: i.position.y }])))).toEqual([]);
+  });
+
+  it("an icon that does not belong to the layout on a target spot cannot break the rest", async () => {
+    const s = single();
+    const { plan } = layoutPlan(s);
+    const intruder = s.items.find((i) => !plan.moves.some((m) => m.id === i.id && false))!;
+    // Put a moved icon's target under an icon the plan never moves.
+    const stranger = { ...intruder, id: "stranger", name: "stranger", position: { ...plan.moves[0].to } };
+    s.items.push(stranger);
+    const mock = new MockDesktopAdapter(s, { bumpOnCollision: true });
+    const r = await applyPlan(mock, { ...plan, moves: plan.moves.map((m) => ({ ...m, from: s.items.find((i) => i.id === m.id)!.position })) }, new MemorySnapshotStore());
+    // The other icons still land; only the blocked one may miss, and the desktop is not thrown back.
+    expect(r.status).toBe("applied");
+    expect(r.failures.length).toBeLessThanOrEqual(1);
   });
 });

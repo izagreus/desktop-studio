@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { AUTO_LEVELS, autoRange, autoStep, integratedGpu, normalizeWallpaper, sceneSize, type PcHints } from "./wallpapers";
+
+const pc = (p: Partial<PcHints> = {}): PcHints => ({ renderer: "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Direct3D11)", software: false, threads: 16, memory: 8, battery: false, screenH: 1440, ...p });
+
+describe("wallpaper Auto quality", () => {
+  it("knows graphics built into the processor", () => {
+    expect(integratedGpu("ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11)")).toBe(true);
+    expect(integratedGpu("ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11)")).toBe(true);
+    expect(integratedGpu("ANGLE (AMD, AMD Radeon RX 6600 Direct3D11)")).toBe(false);
+    expect(integratedGpu("ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics Direct3D11)")).toBe(false);
+    expect(integratedGpu(pc().renderer)).toBe(false);
+  });
+
+  it("starts lighter on weak PCs and never sharper than the screen", () => {
+    expect(autoRange(pc())).toEqual({ start: 4, max: 5 });
+    expect(autoRange(pc({ screenH: 1080 })).max).toBe(4);
+    const laptop = autoRange(pc({ renderer: "ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11)", threads: 4, memory: 8, screenH: 1080 }));
+    expect(AUTO_LEVELS[laptop.start].h).toBeLessThanOrEqual(720);
+    expect(laptop.max).toBe(2);
+    expect(autoRange(pc({ software: true })).max).toBe(1);
+    expect(autoRange(pc({ battery: true })).max).toBe(2);
+  });
+
+  it("goes down at once when the PC is busy and back up only after a calm while", () => {
+    let st = { level: 4, calm: 0, ceiling: 5 };
+    st = autoStep(st, 45, 16.7, 5);
+    expect(st.level).toBe(3);
+    for (let i = 0; i < 5; i++) st = autoStep(st, 17, 16.7, 5);
+    expect(st.level).toBe(3); // the level that was too much needs a long calm
+    for (let i = 0; i < 60; i++) st = autoStep(st, 17, 16.7, 5);
+    expect(st.level).toBe(4);
+    // A screen held at 30 frames a second by Windows' battery saver is its normal pace, not "busy".
+    expect(autoStep({ level: 2, calm: 0, ceiling: 5 }, 33.5, 33.3, 5).level).toBe(2);
+  });
+
+  it("is the default for a scene; old files keep their choice", () => {
+    expect(normalizeWallpaper({ type: "scene", id: "aurora", moving: true })).toMatchObject({ height: 0 });
+    expect(normalizeWallpaper({ type: "scene", id: "aurora", moving: true, height: 1440 })).toMatchObject({ height: 1440 });
+    expect(sceneSize({ type: "scene", id: "aurora", moving: true, height: 0 }, { w: 3840, h: 2160 }, 720)).toEqual({ w: 1280, h: 720 });
+  });
+});

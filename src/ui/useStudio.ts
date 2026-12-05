@@ -9,12 +9,12 @@ import { glassScene, screenEdges, widgetRect } from "../core/glass";
 import { monitorGrid } from "../core/grid";
 import { normalizeWallpaper, type Wallpaper } from "../core/wallpapers";
 import { ALL_ON, normalizeFeatures, type Features, addProfile as withProfile, cleanName, dueProfile, isTime, mapWaiting, NO_PROFILES, normalizeProfiles, switchTo, type ProfileData } from "../core/profiles";
-import { computeLayout, DEFAULT_LAYOUT, islandArea, PANEL_SPACING, UNSORTED } from "../core/layout";
+import { computeLayout, DEFAULT_LAYOUT, islandArea, ISLAND_SIZE, PANEL_SPACING, UNSORTED } from "../core/layout";
 import { planFromLayout, planFromSnapshot } from "../core/plan";
-import { newId } from "../core/snapshots";
+import { newId, snapshotFromState } from "../core/snapshots";
 import { WIDGET_GAP, groupStyle, normalizeStyle, type GroupStyle, type LookPreset, type PanelStyle } from "../core/style";
 import type { DesktopState, Group, LayoutOptions, Plan, Point, Workspace } from "../core/types";
-import { clampCell, clampNote, freeWidgetCell, usableColumns, widgetFits, WIDGET_SIZES, weatherKey, type NoteItem, type Widget, type WidgetKind, type WidgetSize } from "../core/widgets";
+import { clampCell, clampNote, freeWidgetCell, usableColumns, widgetFits, WIDGET_SIZES, weatherKey, type NoteItem, type Widget, type Place, type WidgetKind, type WidgetSize } from "../core/widgets";
 import { homePlace, useWeather } from "../platform/weather";
 import { island, ISLAND_LOOK, type IslandLook, type IslandMode, type IslandTop } from "../platform/island";
 import { autostartApi, installerLanguage, platform, wallpaperApi, type WallInfo } from "../platform/api";
@@ -165,7 +165,7 @@ export function useStudio() {
   const monitor = state?.monitors.find((m) => m.id === opts.monitorId) ?? state?.monitors[0];
   const grid = useMemo(() => (state && monitor ? monitorGrid(state, monitor) : null), [state, monitor]);
   // Groups keep clear of the notch / island when it is on.
-  const avoid = useMemo(() => { const a = islandMode !== "off" && state && grid ? islandArea(state, grid) : null; return a ? [a] : []; }, [islandMode, state, grid]);
+  const avoid = useMemo(() => { const a = islandMode !== "off" && state && grid ? islandArea(state, grid, ISLAND_SIZE[islandMode]) : null; return a ? [a] : []; }, [islandMode, state, grid]);
   const layout = useMemo(() => (state && workspace && grid ? computeLayout(state.items, workspace, grid, opts, avoid) : null), [state, workspace, grid, opts, avoid]);
   const caps = platform.adapterFor(sourceId).capabilities();
   const plan: Plan | null = useMemo(() => (state && grid && layout ? planFromLayout(state, grid, layout, caps) : null),
@@ -282,6 +282,8 @@ export function useStudio() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [features.groups]);
 
+  /** The last few arranging attempts, for the problem report. */
+  const applyLog = useRef<{ at: string; status: string; moves: number; failures: number; log: string[] }[]>([]);
   /** Apply the current layout to the real desktop. */
   const applyNow = async (p: Plan) => {
     if (!isLive || !workspace) return;
@@ -292,6 +294,7 @@ export function useStudio() {
     try {
       history.current ??= new History(platform.adapterFor(sourceId), platform.snapshots);
       const r = await history.current.apply(p);
+      applyLog.current = [...applyLog.current.slice(-4), { at: new Date().toISOString(), status: r.status, moves: p.moves.length, failures: r.failures.length, log: r.log.slice(-12) }];
       if (r.status === "applied") {
         rememberForUndo(before, cfg);
         applied.current = cfg;
@@ -407,19 +410,40 @@ export function useStudio() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trayKey, trayTick, langPref]);
 
-  /** Put every icon back where it was before Desktop Studio first arranged the desktop. */
+  // First run: keep the desktop exactly as it is now (icon places and icon settings) before anything moves, so it can
+  // always go back. Saved once; a desktop that was arranged before this existed uses its oldest restore point instead.
+  const originalChecked = useRef(false);
+  useEffect(() => {
+    if (!isLive || !state || originalChecked.current) return;
+    originalChecked.current = true;
+    void platform.snapshots.list().then((all) => {
+      if (all.some((x) => x.kind === "original" || x.kind === "before-apply")) return;
+      return platform.snapshots.save(snapshotFromState(state, "Before Desktop Studio", "original"));
+    }).catch(() => { originalChecked.current = false; });
+  }, [isLive, state]);
+
+  /** Put the desktop back as it was before Desktop Studio: every icon's place, Auto arrange and Align to grid, and the
+   *  Windows wallpaper. Arranging, the live layer and the notch are switched off; groups and settings are kept, so it
+   *  can be turned on again. */
   const restoreOriginal = async () => {
     if (!state) return;
     const all = await platform.snapshots.list();
-    const first = [...all].reverse().find((s) => s.kind === "before-apply");
+    const first = all.find((s) => s.kind === "original") ?? [...all].reverse().find((s) => s.kind === "before-apply");
     if (!first) { setError(t("There is no earlier arrangement to go back to.")); return; }
     setBusy(true);
     try {
       history.current ??= new History(platform.adapterFor(sourceId), platform.snapshots);
       setPaused(true); // don't immediately re-arrange
-      const r = await history.current.apply(planFromSnapshot(state, first, caps), { ignore: ["no-moves"] });
+      const orig = first.view;
+      // With Auto arrange on now, Windows ignores icon places: turn it off for a moment, put them back, then set it as it was.
+      if (state.view.autoArrange) await desktopLayer.setViewFlags(false, undefined);
+      const now = await platform.adapterFor(sourceId).read();
+      const r = await history.current.apply(planFromSnapshot(now, first, caps), { ignore: ["no-moves"] });
       if (r.status !== "applied") setError(t("Your original desktop could not be restored: {e}", { e: r.log[r.log.length - 1] ?? r.status }));
+      if (orig) await desktopLayer.setViewFlags(orig.autoArrange, orig.snapToGrid);
       if (wallInfo?.glassActive) await wallpaperApi.restore().catch(() => {});
+      setIslandMode("off");
+      await setWidgetsOn(false);
     } catch (e) {
       setError(t("Your original desktop could not be restored: {e}", { e: (e as Error).message }));
     } finally {
@@ -501,7 +525,18 @@ export function useStudio() {
 
   // ---------------- clock, calendar, weather ----------------
   const widgets = workspace?.widgets ?? [];
-  const weather = useWeather(widgets.flatMap((w) => (w.kind === "weather" && w.place ? [w.place] : [])));
+  const sky = widgets.find((w) => w.kind === "weather" && w.place);
+  // The notch shows the weather without a weather widget too: the first weather widget's city, else this PC's city.
+  const [homeSky, setHomeSky] = useState<Place | null>(null);
+  const notchNeedsPlace = islandMode !== "off" && !sky;
+  useEffect(() => {
+    if (!notchNeedsPlace || homeSky || !tools.available()) return;
+    let stop = false;
+    void homePlace(getLang()).then((p) => { if (!stop && p) setHomeSky(p); });
+    return () => { stop = true; };
+  }, [notchNeedsPlace, homeSky]);
+  const notchPlace = sky?.place ?? (notchNeedsPlace ? homeSky : null);
+  const weather = useWeather([...widgets.flatMap((w) => (w.kind === "weather" && w.place ? [w.place] : [])), ...(notchPlace ? [notchPlace] : [])]);
   // A weather widget without a city gets the city this PC is in; the user only picks one to see another place.
   const needPlace = widgets.some((w) => w.kind === "weather" && !w.place);
   useEffect(() => {
@@ -515,7 +550,7 @@ export function useStudio() {
     return () => { stop = true; };
   }, [needPlace]);
   // Notch / floating island: speaks the widgets' language and shows the first weather widget's city.
-  const clock = widgets.find((w) => w.kind === "clock"), sky = widgets.find((w) => w.kind === "weather" && w.place);
+  const clock = widgets.find((w) => w.kind === "clock");
   // The island always sits on the main screen; the picked wallpaper is drawn only on the layer's screen.
   const top = state?.monitors.find((m) => m.primary);
   const ownWall = widgetsOn && top && top.id === monitor?.id ? wallpaper : null;
@@ -524,7 +559,7 @@ export function useStudio() {
   const islandInfo = islandMode === "off" ? null : {
     above: islandTop.on, skip: islandTop.skip, backdrop,
     mode: islandMode, look: islandLook, lang: (clock ?? sky ?? widgets[0])?.lang ?? "en", hour12: !!clock?.hour12,
-    ...(sky?.place ? { weather: weather[weatherKey(sky.place)], place: sky.place.name, fahrenheit: sky.fahrenheit } : {}),
+    ...(notchPlace ? { weather: weather[weatherKey(notchPlace)], place: notchPlace.name, fahrenheit: sky?.fahrenheit } : {}),
   };
   const islandKey = JSON.stringify(islandInfo);
   useEffect(() => {
@@ -624,6 +659,13 @@ export function useStudio() {
     updateGroups((gs) => gs.map(({ pin: _p, ...g }) => g)); // let groups follow the new arrangement
     setOpts((o) => ({ ...o, ...patch, kind: "panels" }));
     immediate.current = true; // a button click, not a slider drag: no debounce
+    changed();
+  };
+  /** Icons per row for every group: widths set by resizing one group are dropped so all groups match. */
+  const setIconsPerRow = (n: number) => {
+    const w = Math.max(2, Math.min(8, Math.round(n)));
+    updateGroups((gs) => gs.map(({ pin: _p, width: _w, ...g }) => g));
+    setOpts((o) => ({ ...o, panelWidth: w, kind: "panels" }));
     changed();
   };
   /** Moving one group keeps the others where they are. */
@@ -991,6 +1033,27 @@ export function useStudio() {
     : "live";
 
   // Look files: save how it looks, load it back (never which icon is in which group).
+  /** What a friend sends when arranging goes wrong: screens, scale, grid, where icons are and where they should go,
+   *  and the last arranging attempts. No file names (icons are listed by kind and extension only). */
+  const reportText = () => {
+    if (!state) return null;
+    const idx = new Map(state.items.map((it, i) => [it.id, i]));
+    return JSON.stringify({
+      made: new Date().toISOString(), lang: getLang(), live: isLive, paused, consent, layer: widgetsOn, wallpaperEngine: weActive,
+      screen: { innerWidth: window.innerWidth, devicePixelRatio: window.devicePixelRatio },
+      monitors: state.monitors, view: state.view, warnings: state.warnings,
+      grid: grid && { origin: grid.origin, spacing: grid.spacing, colStart: grid.colStart, rowStart: grid.rowStart, cols: grid.cols, rows: grid.rows, monitor: grid.monitor.id },
+      opts, avoid, island: islandMode,
+      items: state.items.map((it, i) => ({ n: i, kind: it.kind, ext: it.ext, source: it.source, hidden: it.hidden, at: it.position })),
+      groups: workspace?.groups.map((g) => ({ id: g.id, order: g.order, pin: g.pin, width: g.width, size: Object.values(workspace.assignments).filter((x) => x === g.id).length })),
+      layout: layout && { frames: layout.frames.map((fr) => ({ groupId: fr.groupId, cells: fr.cells })), overflow: layout.overflow.length, warnings: layout.warnings,
+        placements: Object.fromEntries(Object.entries(layout.placements).map(([id, c]) => [String(idx.get(id) ?? "?"), c])) },
+      plan: plan && { moves: plan.moves.length, blockers: plan.blockers.map((b) => b.code), warnings: plan.warnings.length, outOfPlace, tolerance },
+      widgets: widgetScene.widgets.map((w) => ({ kind: w.widget.kind, rect: w.rect })), widgetFrames: widgetScene.frames,
+      panels: appliedScene?.panels.map((p) => ({ groupId: p.groupId, rect: p.rect })) ?? null,
+      applies: applyLog.current,
+    }, null, 2);
+  };
   const lookText = () => (workspace ? JSON.stringify(makeLook(workspace, { theme, island: islandMode, islandLook, wallpaper }), null, 2) : null);
   const loadLook = (look: LookFile) => {
     setWorkspace((ws) => (ws ? applyLook(ws, look) : ws));
@@ -1006,9 +1069,9 @@ export function useStudio() {
     setError: (m: string | null) => { setError(m); if (m === null) setReadError(null); },
     consent, askConsent, allow, notNow, paused, setPaused, arrange, undo, canUndo: undoCount > 0, restoreOriginal,
     renameGroup, recolorGroup, setGroupIcon, setGroupRules, sortByRules, addGroup, removeGroup, moveGroup, assignItem, resetGroups, resetSettings,
-    setArrange, pinGroup, resizeGroup, tidyUp,
+    setArrange, setIconsPerRow, pinGroup, resizeGroup, tidyUp,
     style, styleFor, setStyle, setGroupStyle, resetGroupStyle, applyPreset,
-    widgets, weather, addWidget, removeWidget, setWidget, placeWidget,
+    reportText, widgets, weather, addWidget, removeWidget, setWidget, placeWidget,
     profiles, addProfile, renameProfile, removeProfile, switchProfile, setProfileTime,
     islandMode, setIslandMode, islandLook, setIslandLook, islandTop, setIslandTop, wallpaper, setWallpaper,
     features, setFeature: (patch: Partial<Features>) => setFeatures((f) => ({ ...f, ...patch })), shortcut, setShortcut, cleanKeys, setCleanKeys, searchKeys: searchKeys ?? true, setSearchKeys, noteKeys: noteKeys ?? true, setNoteKeys, searchApps, setSearchApps, openSearch: () => void tools.searchToggle(), cleanOn, toggleClean, langPref, setLangPref, theme, setTheme,

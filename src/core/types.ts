@@ -124,13 +124,16 @@ export interface Snapshot {
   id: string;
   name: string;
   createdAt: string;
-  kind: "manual" | "before-apply" | "scan";
+  /** original: the desktop as it was on Desktop Studio's first run, kept forever (Restore my original desktop). */
+  kind: "manual" | "before-apply" | "scan" | "original";
   monitorSignature: string;
   spacing: Point;
   gridOrigin: Point;
   positions: Record<string, Point>;
   names: Record<string, string>;
   workspace?: Workspace;
+  /** The user's own icon settings when it was taken (older snapshots have none). */
+  view?: { autoArrange: boolean; snapToGrid: boolean; iconSize: number };
 }
 
 export interface Move { id: string; from: Point; to: Point }

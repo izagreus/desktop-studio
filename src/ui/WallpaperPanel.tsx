@@ -37,7 +37,7 @@ function FileThumb({ file, on, screen, pick, forget }: { file: WallFile; on: boo
 const LAST = "last-wallpaper";
 function lastWallpaper(): Wallpaper {
   try { const w = normalizeWallpaper(JSON.parse(localStorage.getItem(LAST) ?? "null")); if (w) return w; } catch { /* damaged: use the first scene */ }
-  return { type: "scene", id: SCENES[0].id, moving: true, height: 1080 };
+  return { type: "scene", id: SCENES[0].id, moving: true, height: 0 };
 }
 
 export function WallpaperPanel({ s }: { s: Studio }) {
@@ -74,7 +74,7 @@ export function WallpaperPanel({ s }: { s: Studio }) {
       <div className="wp-grid">
         {SCENES.map((x) => (
           <div key={x.id} className={`wp-tile ${scene?.id === x.id ? "on" : ""}`}>
-            <button aria-pressed={scene?.id === x.id} onClick={() => set({ type: "scene", id: x.id, moving: scene?.moving ?? true, height: scene?.height ?? 1080 })}>
+            <button aria-pressed={scene?.id === x.id} onClick={() => set({ type: "scene", id: x.id, moving: scene?.moving ?? true, height: scene?.height ?? 0 })}>
               <img src={sceneThumb(x.id)} alt="" /><span className="wp-tag">{t(x.name)}</span>
             </button>
           </div>
@@ -87,10 +87,10 @@ export function WallpaperPanel({ s }: { s: Studio }) {
           </div>
           {scene.moving ? (
             <div className="seg small" role="group" aria-label={t("Resolution")}>
-              {SCENE_HEIGHTS.map((q) => <button key={q.h} className={scene.height === q.h ? "on" : ""} aria-pressed={scene.height === q.h} onClick={() => set({ ...scene, height: q.h })}>{q.label}</button>)}
+              {SCENE_HEIGHTS.map((q) => <button key={q.h} className={scene.height === q.h ? "on" : ""} aria-pressed={scene.height === q.h} onClick={() => set({ ...scene, height: q.h })}>{q.h ? q.label : t(q.label)}</button>)}
             </div>
           ) : <small>{t("Drawn at your screen's full resolution")}</small>}
-          {scene.moving && <small>{t("Higher looks sharper and uses more of the graphics card.")}</small>}
+          {scene.moving && <small>{scene.height === 0 ? t("Picks the sharpness and smoothness this PC keeps up with, and goes lighter when the PC is busy, so the notch and your apps stay smooth.") : t("Higher looks sharper and uses more of the graphics card.")}</small>}
         </div>
       )}
 

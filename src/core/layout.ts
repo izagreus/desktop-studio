@@ -19,6 +19,16 @@ export const DEFAULT_LAYOUT: LayoutOptions = {
   includeHidden: true,
 };
 
+/**
+ * Files that come and go on their own: Office's owner files ("~$Report.docx", made while the document is open) and
+ * hidden temp files. They never join a group (a group would grow and shrink each time Word opens a file); they
+ * wait in the bottom-right corner instead.
+ */
+export function isTransient(it: Pick<DesktopItem, "name" | "parsingPath" | "hidden">): boolean {
+  const base = it.parsingPath.split(/[\\/]/).pop() ?? it.name;
+  return base.startsWith("~$") || it.name.startsWith("~$") || (it.hidden && /^~|\.tmp$/i.test(base));
+}
+
 const KIND_ORDER = ["system", "folder", "application", "shortcut", "internetShortcut", "file"];
 
 /** Items of each group in final order. Groups sorted by `order`; unknown groups fall into Unsorted. */
@@ -26,7 +36,7 @@ export function orderedGroups(items: DesktopItem[], ws: Workspace, opts: LayoutO
   const byId = new Map(ws.groups.map((g) => [g.id, g]));
   const buckets = new Map<string, DesktopItem[]>();
   for (const it of items) {
-    if (it.hidden && !opts.includeHidden) continue;
+    if ((it.hidden && !opts.includeHidden) || isTransient(it)) continue;
     const gid = byId.has(ws.assignments[it.id]) ? ws.assignments[it.id] : UNSORTED.id;
     (buckets.get(gid) ?? buckets.set(gid, []).get(gid)!).push(it);
   }
@@ -291,10 +301,12 @@ function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: Lay
 }
 
 /**
- * Cells under the notch / island at the top centre of the main screen, with one free cell around it, so groups
- * keep a gap from it. Null when the grid is on another monitor.
+ * Cells under the notch / island (closed) at the top centre of the main screen. No extra border: groups already keep
+ * their side gap from it like from any other box, and their name row is the gap below it. Null on another monitor.
+ * `size`: the closed shape in logical px (notch 290 + its shoulders x 32; island up to ~280 x 38, 10 px from the top).
  */
-export function islandArea(state: DesktopState, grid: MonitorGrid, size = { w: 318, h: 50 }): Rect | null {
+export const ISLAND_SIZE = { notch: { w: 318, h: 32 }, island: { w: 280, h: 48 } } as const;
+export function islandArea(state: DesktopState, grid: MonitorGrid, size: { w: number; h: number } = ISLAND_SIZE.notch): Rect | null {
   const m = grid.monitor;
   if (!m.primary) return null;
   const k = m.dpi / 96, w = size.w * k, h = size.h * k;
@@ -302,7 +314,7 @@ export function islandArea(state: DesktopState, grid: MonitorGrid, size = { w: 3
   const col0 = Math.floor((left - grid.origin.x) / grid.spacing.x) - grid.colStart;
   const col1 = Math.ceil((left + w - grid.origin.x) / grid.spacing.x) - grid.colStart; // first column past it
   const row1 = Math.ceil((top + h - grid.origin.y) / grid.spacing.y) - grid.rowStart; // first row below it
-  const x = Math.max(0, col0 - 1), xe = Math.min(grid.cols, col1 + 1), ye = Math.min(grid.rows, Math.max(0, row1) + 1);
+  const x = Math.max(0, col0), xe = Math.min(grid.cols, col1), ye = Math.min(grid.rows, Math.max(1, row1));
   return ye > 0 && xe > x ? { x, y: 0, w: xe - x, h: ye } : null;
 }
 
@@ -327,7 +339,26 @@ export function computeLayout(items: DesktopItem[], ws: Workspace, grid: Monitor
   else dock(groups, grid, opts, ctx);
 
   if (opts.anchor === "right" && (opts.kind === "columns" || opts.kind === "zones")) mirror(res, grid.cols, ctx.frameOf);
+  parkTransient(res, items.filter(isTransient), grid, avoid);
   return res;
+}
+
+/** Temporary files take the free cells from the bottom-right corner upwards, clear of every group and widget. */
+function parkTransient(res: LayoutResult, items: DesktopItem[], g: MonitorGrid, avoid: Rect[]) {
+  if (!items.length) return;
+  const used = new Set<string>();
+  const mark = (r: Rect) => { for (let x = r.x; x < r.x + r.w; x++) for (let y = r.y; y < r.y + r.h; y++) used.add(`${x},${y}`); };
+  for (const c of Object.values(res.placements)) used.add(`${c.col},${c.row}`);
+  for (const fr of res.frames) mark({ x: fr.cells.x, y: fr.cells.y - 1, w: fr.cells.w, h: fr.cells.h + 1 });
+  for (const w of res.widgets ?? []) mark(w.cells);
+  avoid.forEach(mark);
+  const sorted = [...items].sort((a, b) => a.name.localeCompare(b.name));
+  let k = 0;
+  for (let x = g.cols - 1; x >= 0 && k < sorted.length; x--) {
+    for (let y = g.rows - 1; y >= 0 && k < sorted.length; y--) {
+      if (!used.has(`${x},${y}`)) res.placements[sorted[k++].id] = { col: x, row: y };
+    }
+  }
 }
 
 /** Move blocks to grow from the right edge while keeping reading order inside each block. */

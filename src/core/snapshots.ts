@@ -33,6 +33,7 @@ export function snapshotFromState(state: DesktopState, name: string, kind: Snaps
     gridOrigin: inferGridOrigin(state),
     positions,
     names,
+    view: { autoArrange: state.view.autoArrange, snapToGrid: state.view.snapToGrid, iconSize: state.view.iconSize },
     workspace: workspace ? structuredClone(workspace) : undefined,
   };
 }

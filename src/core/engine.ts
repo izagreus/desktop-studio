@@ -52,6 +52,101 @@ function verify(state: DesktopState, moves: { id: string; to: Point }[]) {
   return failures;
 }
 
+type Step = { id: string; to: Point };
+
+/**
+ * Order moves so no icon is ever sent to a spot another icon holds at that moment. Explorer on Windows 10 (with
+ * "Align icons to grid") does not stack two icons: it bumps the moved one to the next free spot, so a plain
+ * batch scrambled the desktop there. Icons whose target is free go first; a ring of icons that wait on each other
+ * is broken by parking one of them on a free spot first (that icon then appears twice). An icon the plan does not
+ * move that sits on a target is left alone; that one move goes last and may be bumped.
+ */
+export function orderMoves(state: DesktopState, moves: Step[]): Step[] {
+  const origin = inferGridOrigin(state);
+  const { spacing } = state.view;
+  const at = (p: Point) => (state.view.snapToGrid ? snapPoint(origin, spacing, p) : p);
+  const key = (p: Point) => { const q = at(p); return `${q.x},${q.y}`; };
+  const occ = new Map<string, string>(); // spot -> id of the icon there now
+  const pos = new Map<string, Point>();
+  for (const it of state.items) { occ.set(key(it.position), it.id); pos.set(it.id, it.position); }
+  const targets = new Set(moves.map((m) => key(m.to)));
+  const moving = new Set(moves.map((m) => m.id));
+  const go = (out: Step[], id: string, to: Point) => {
+    const from = pos.get(id);
+    if (from && occ.get(key(from)) === id) occ.delete(key(from));
+    occ.set(key(to), id);
+    pos.set(id, to);
+    out.push({ id, to });
+  };
+  // Free spots for parking: grid points on the screens, from the bottom-right corner, never a target.
+  let parking: Point[] | null = null;
+  const park = (): Point | null => {
+    parking ??= state.monitors.flatMap((m) => {
+      const out: Point[] = [];
+      const x0 = m.work.x - state.view.origin.x, y0 = m.work.y - state.view.origin.y;
+      const c0 = Math.ceil((x0 - origin.x) / spacing.x), c1 = Math.floor((x0 + m.work.w - origin.x) / spacing.x) - 1;
+      const r0 = Math.ceil((y0 - origin.y) / spacing.y), r1 = Math.floor((y0 + m.work.h - origin.y) / spacing.y) - 1;
+      for (let c = c1; c >= c0; c--) for (let r = r1; r >= r0; r--) out.push({ x: origin.x + c * spacing.x, y: origin.y + r * spacing.y });
+      return out;
+    });
+    return parking.find((p) => !occ.has(key(p)) && !targets.has(key(p))) ?? null;
+  };
+  const out: Step[] = [];
+  let pending = [...moves];
+  while (pending.length) {
+    const ready = pending.filter((m) => { const who = occ.get(key(m.to)); return !who || who === m.id; });
+    if (ready.length) {
+      for (const m of ready) {
+        const who = occ.get(key(m.to));
+        if (!who || who === m.id) go(out, m.id, m.to);
+      }
+      const done = new Set(out.map((x) => x.id));
+      pending = pending.filter((m) => !(done.has(m.id) && pos.get(m.id) === m.to));
+      continue;
+    }
+    // Everything left waits on another icon. One that waits on an icon the plan moves: park that icon.
+    const ring = pending.find((m) => moving.has(occ.get(key(m.to))!));
+    const spot = ring && park();
+    if (ring && spot) { go(out, occ.get(key(ring.to))!, spot); continue; }
+    // Held by icons the plan does not move (or no free spot at all): send the rest as they are.
+    for (const m of pending) go(out, m.id, m.to);
+    break;
+  }
+  return out;
+}
+
+/** Batches in order, never the same icon twice in one call (Explorer gets one position per icon per call). */
+function batchesOf(steps: Step[], size: number): Step[][] {
+  const out: Step[][] = [];
+  let cur: Step[] = [];
+  for (const st of steps) {
+    if (cur.length >= size || cur.some((c) => c.id === st.id)) { out.push(cur); cur = []; }
+    cur.push(st);
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+/** Write the moves in a safe order, then up to two repair passes for icons that still did not land. */
+async function place(adapter: DesktopAdapter, start: DesktopState, moves: Step[], batchSize: number, retries: number, log: string[]) {
+  let state = start;
+  let todo = moves;
+  let failures: ApplyResult["failures"] = [];
+  for (let pass = 0; pass < 3 && todo.length; pass++) {
+    let written = 0;
+    for (const b of batchesOf(orderMoves(state, todo), batchSize)) {
+      try { await withRetry(() => adapter.setPositions(b), retries, log); } catch (e) { throw new Error(`Write failed after ${written} move(s): ${(e as Error).message}`); }
+      written += b.length;
+    }
+    try { state = await withRetry(() => adapter.read(), retries, log); } catch (e) { throw new Error(`Could not read the desktop to verify ${written} move(s): ${(e as Error).message}`); }
+    failures = verify(state, moves);
+    if (failures.length && pass < 2) log.push(`${failures.length} icon(s) did not land yet; placing them again.`);
+    const missed = new Set(failures.map((f) => f.id));
+    todo = moves.filter((m) => missed.has(m.id));
+  }
+  return failures;
+}
+
 /**
  * Transactional apply: fresh read -> staleness check -> "before" snapshot -> batched writes -> verify.
  * Any write error or verification mismatch rolls every touched item back to the snapshot.
@@ -80,41 +175,30 @@ export async function applyPlan(adapter: DesktopAdapter, plan: Plan, store: Snap
   await store.save(before);
   log.push(`Saved rollback snapshot ${before.id}.`);
 
+  // A write error or a failed verification read (Explorer gone, RPC error) means we cannot prove the moves
+  // landed, so the desktop goes back to the snapshot.
   let writeError: unknown = null;
-  let applied = 0;
+  let failures: ApplyResult["failures"] = [];
+  const applied = live.length;
   try {
-    for (let i = 0; i < live.length; i += batchSize) {
-      const batch = live.slice(i, i + batchSize).map((m) => ({ id: m.id, to: m.to }));
-      await withRetry(() => adapter.setPositions(batch), retries, log);
-      applied += batch.length;
-    }
+    failures = await place(adapter, fresh, live.map((m) => ({ id: m.id, to: m.to })), batchSize, retries, log);
   } catch (e) {
     writeError = e;
-    log.push(`Write failed after ${applied} move(s): ${(e as Error).message}`);
+    log.push((e as Error).message);
   }
-
-  // Verification read can fail too (Explorer gone, RPC error). Treat that like a write failure:
-  // we cannot prove the moves landed, so roll back to the snapshot.
-  let failures: ApplyResult["failures"] = [];
-  if (!writeError) {
-    try {
-      failures = verify(await withRetry(() => adapter.read(), retries, log), live);
-    } catch (e) {
-      writeError = e;
-      log.push(`Could not read the desktop to verify ${applied} move(s): ${(e as Error).message}`);
-    }
-  }
-  if (!writeError && !failures.length) {
-    log.push(`Applied and verified ${applied} move(s).`);
-    return { status: "applied", beforeSnapshotId: before.id, applied, failures, log };
+  // A few icons that cannot land (an icon the layout does not manage sits on their spot) do not undo the rest.
+  const few = Math.max(1, Math.floor(live.length * 0.1));
+  if (!writeError && failures.length <= few) {
+    log.push(failures.length ? `Applied ${applied - failures.length} move(s); ${failures.length} icon(s) could not land.` : `Applied and verified ${applied} move(s).`);
+    return { status: "applied", beforeSnapshotId: before.id, applied: applied - failures.length, failures, log };
   }
   if (failures.length) log.push(`${failures.length} item(s) did not land where planned. Rolling back.`);
 
-  // Rollback: put every item we may have touched back to the snapshot position.
+  // Rollback: put every item we may have touched back to the snapshot position (in the same safe order).
   const back = live.map((m) => ({ id: m.id, to: before.positions[m.id] }));
   try {
-    for (let i = 0; i < back.length; i += batchSize) await withRetry(() => adapter.setPositions(back.slice(i, i + batchSize)), retries, log);
-    const left = verify(await withRetry(() => adapter.read(), retries, log), back);
+    const now = await withRetry(() => adapter.read(), retries, log);
+    const left = await place(adapter, now, back, batchSize, retries, log);
     if (left.length) {
       log.push(`Rollback incomplete for ${left.length} item(s). Snapshot ${before.id} is kept for a manual restore.`);
       return { status: "rollback-failed", beforeSnapshotId: before.id, applied, failures: left, log };

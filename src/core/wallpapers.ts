@@ -1,7 +1,8 @@
 // Wallpapers drawn by the live layer. Windows' own wallpaper setting is never changed: "none" simply shows it again.
 // The built-in scenes are small shaders, so they are sharp at any resolution, work offline and need no licence.
 
-export type SceneHeight = 720 | 1080 | 1440 | 2160;
+/** 0 = Auto: sharpness and smoothness follow what this PC can keep up with (see AUTO_LEVELS). */
+export type SceneHeight = 0 | 720 | 1080 | 1440 | 2160;
 export type Wallpaper =
   | { type: "scene"; id: string; moving: boolean; height: SceneHeight }
   | { type: "file"; path: string; video: boolean; fit: "cover" | "contain" };
@@ -9,7 +10,7 @@ export type Wallpaper =
 export interface WallFile { path: string; name: string; video: boolean; bytes: number; /** from the chosen folder, not added one by one */ folder: boolean }
 export interface WallLibrary { folder: string | null; files: WallFile[] }
 
-export const SCENE_HEIGHTS: { h: SceneHeight; label: string }[] = [{ h: 720, label: "720p" }, { h: 1080, label: "1080p" }, { h: 1440, label: "1440p" }, { h: 2160, label: "4K" }];
+export const SCENE_HEIGHTS: { h: SceneHeight; label: string }[] = [{ h: 0, label: "Auto" }, { h: 720, label: "720p" }, { h: 1080, label: "1080p" }, { h: 1440, label: "1440p" }, { h: 2160, label: "4K" }];
 
 const HEAD = `precision highp float; uniform vec2 r; uniform float t;
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -48,13 +49,63 @@ export const WALL_SITES: { id: string; name: string; what: string }[] = [
 /** Settings come from a file: anything unknown means "Windows wallpaper". */
 export function normalizeWallpaper(w: unknown): Wallpaper | null {
   const x = w as any;
-  if (x?.type === "scene" && SCENES.some((s) => s.id === x.id)) return { type: "scene", id: x.id, moving: !!x.moving, height: SCENE_HEIGHTS.some((s) => s.h === x.height) ? x.height : 1080 };
+  if (x?.type === "scene" && SCENES.some((s) => s.id === x.id)) return { type: "scene", id: x.id, moving: !!x.moving, height: SCENE_HEIGHTS.some((s) => s.h === x.height) ? x.height : 0 };
   if (x?.type === "file" && typeof x.path === "string" && x.path) return { type: "file", path: x.path, video: !!x.video, fit: x.fit === "contain" ? "contain" : "cover" };
   return null;
 }
 
-/** Canvas size of a scene: a still always uses the full screen, a moving one at most the chosen height. */
-export function sceneSize(w: Extract<Wallpaper, { type: "scene" }>, screen: { w: number; h: number }) {
-  const k = w.moving ? Math.min(1, w.height / Math.min(screen.w, screen.h)) : 1;
+/** Canvas size of a scene: a still always uses the full screen, a moving one at most the chosen height
+ *  (`auto`: the height of the Auto level in use). */
+export function sceneSize(w: Extract<Wallpaper, { type: "scene" }>, screen: { w: number; h: number }, auto = 1080) {
+  const k = w.moving ? Math.min(1, (w.height || auto) / Math.min(screen.w, screen.h)) : 1;
   return { w: Math.max(1, Math.round(screen.w * k)), h: Math.max(1, Math.round(screen.h * k)) };
+}
+
+/** Auto quality steps for a moving scene, from the lightest. A scene is soft by nature, so a smaller picture scaled up
+ *  still looks fine; frames per second matter more for how smooth it feels. */
+export const AUTO_LEVELS: { h: number; fps: number }[] = [
+  { h: 360, fps: 15 }, { h: 540, fps: 20 }, { h: 720, fps: 24 }, { h: 900, fps: 30 }, { h: 1080, fps: 30 }, { h: 1440, fps: 30 },
+];
+
+/** What the PC tells about itself, read once (graphics card name, processor threads, memory in GB, on battery). */
+export interface PcHints { renderer: string; software: boolean; threads: number; memory: number; battery: boolean; screenH: number }
+
+/** Built into the processor (shares memory and power with everything else) rather than a graphics card of its own. */
+export const integratedGpu = (renderer: string) => !/\barc\b/i.test(renderer) &&
+  /intel|uhd|iris|hd graphics|radeon\(tm\) (vega )?graphics|radeon graphics|vega \d|adreno|mali|qualcomm|microsoft basic/i.test(renderer);
+
+/** Where Auto starts and the highest it may go on this PC. */
+export function autoRange(p: PcHints): { start: number; max: number } {
+  if (p.software) return { start: 0, max: 1 };
+  const top = AUTO_LEVELS.length - 1;
+  // Never sharper than the screen.
+  const screenMax = AUTO_LEVELS.reduce((best, l, i) => (l.h <= Math.max(360, p.screenH) ? i : best), 0);
+  let max = integratedGpu(p.renderer) ? 3 : top;
+  if (p.threads > 0 && p.threads <= 4) max = Math.min(max, 2);
+  if (p.memory > 0 && p.memory <= 4) max = Math.min(max, 2);
+  if (p.battery) max = Math.min(max, 2);
+  max = Math.min(max, screenMax);
+  const start = Math.min(max, integratedGpu(p.renderer) ? 2 : 4);
+  return { start, max };
+}
+
+/**
+ * One step of Auto, every few seconds. `interval`: the average time between the page's frames (ms) over that time;
+ * `base`: the best average seen so far (the screen's own pace: ~17 ms at 60 Hz, ~33 ms when Windows saves battery).
+ * When the graphics card or processor is busy the frames come late. Busy: one step down at once. Smooth for a while:
+ * one step up, but a level that was too much before (`ceiling`) only after a long calm, so it does not go up and
+ * down all day.
+ */
+export interface AutoState { level: number; calm: number; ceiling: number }
+export function autoStep(st: AutoState, interval: number, base: number, max: number): AutoState {
+  const { level, calm, ceiling } = st;
+  if (interval > Math.max(26, base * 1.6)) return { level: Math.max(0, level - 1), calm: 0, ceiling: Math.max(0, level - 1) };
+  if (interval < base * 1.15 + 2) {
+    const c = calm + 1;
+    if (level >= max) return { level, calm: c, ceiling };
+    if (level < ceiling && c >= 6) return { level: level + 1, calm: 0, ceiling };
+    if (c >= 60) return { level: level + 1, calm: 0, ceiling: level + 1 };
+    return { level, calm: c, ceiling };
+  }
+  return { level, calm: 0, ceiling };
 }

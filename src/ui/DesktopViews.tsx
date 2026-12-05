@@ -326,6 +326,10 @@ export function EditView() {
     void desktopLayer.sendDrag({ groupId: id, ...t }); // the glass panel behind the icons moves in the same step
     if (!g || !ids.length) return;
     const moves = ids.map((iid, i) => ({ id: iid, to: point(t.x + (i % t.w), t.y + Math.floor(i / t.w)) }));
+    // A group moved a little lands partly on its own icons. Windows 10 bumps an icon sent onto another one, so the
+    // icons that would land on a spot still held go last: moving down or right, the last icons move first.
+    const f = frames.get(id);
+    if (f && (t.y > f.y || (t.y === f.y && t.x > f.x))) moves.reverse();
     const job = () => desktopLayer.moveIcons(moves).catch(() => 0);
     const pump = (j: () => Promise<unknown>) => {
       const q = queue.current;

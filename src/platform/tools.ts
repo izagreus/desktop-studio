@@ -11,6 +11,8 @@ export const tools = {
   feedback: (kind: "bug" | "idea") => (isTauri() ? call<void>("open_feedback", { kind }) : Promise.resolve(void window.open("https://github.com/izagreus/desktop-studio/issues/new", "_blank"))),
   /** Saves into Documents\Desktop Studio and shows it in Explorer; returns the path. */
   saveLook: (text: string) => call<string>("save_look", { text }),
+  /** Saves a problem report (with the app and Windows version and the desktop window tree added) the same way. */
+  saveReport: (text: string) => call<string>("save_report", { text }),
   /** Ctrl+Alt+F on or off. */
   searchShortcut: (enabled: boolean) => call<void>("search_shortcut", { enabled }),
   /** Ctrl+Alt+N: a new note from anywhere, without opening the app. */
