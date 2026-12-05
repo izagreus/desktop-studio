@@ -157,6 +157,34 @@ export function glassScene(state: DesktopState, grid: MonitorGrid, layout: Layou
     if (bare(f.groupId)) return { groupId: f.groupId, name: f.name, color: f.color, icon: f.icon, rect, label: null, labelAbove: false, r0 } as { groupId: string; name: string; color: string; icon: typeof f.icon; rect: Rect; label: Rect | null; labelAbove: boolean; fold?: number; r0: Rect };
     return { groupId: f.groupId, name: f.name, color: f.color, icon: f.icon, rect, label, labelAbove: rowAboveFree, ...(fold !== undefined ? { fold } : {}), r0 };
   });
+  // A group at the screen edge widens on its far side too (edgeFit keeps its icons centred). With two columns of groups
+  // close together (big icons on a small screen) that reached under the neighbour's box. Boxes side by side are pulled
+  // apart: first that extra width goes, then both give way equally, but never closer to the icons than `cut`.
+  {
+    const keep = minGap > 0 ? G : Math.round(4 * s);
+    const inner = new Map(layout.frames.map((f) => [f.groupId, cellsRect(state, grid, f.cells)]));
+    for (const fa of layout.frames) for (const fb of layout.frames) {
+      if (fa === fb || fb.cells.x < fa.cells.x + fa.cells.w) continue;
+      const [a0, a1] = rowsOf(fa.cells), [b0, b1] = rowsOf(fb.cells);
+      if (a0 > b1 || b0 > a1) continue; // not side by side
+      const a = panels.find((p) => p.groupId === fa.groupId)!, b = panels.find((p) => p.groupId === fb.groupId)!;
+      const ia = inner.get(fa.groupId)!, ib = inner.get(fb.groupId)!;
+      let over = a.rect.x + a.rect.w + keep - b.rect.x;
+      if (over <= 0) continue;
+      const trimA = (n: number) => {
+        n = Math.max(0, Math.min(n, a.rect.x + a.rect.w - (ia.x + ia.w - cut)));
+        // It grew the same on both sides (towards its neighbours), so it gives back the same on the left too: the icons
+        // stay in the middle. Not at the screen edge, where the left side reaches the edge on purpose.
+        const l = fa.cells.x > 0 ? Math.max(0, Math.min(n, ia.x - a.rect.x)) : 0;
+        a.rect = { ...a.rect, x: a.rect.x + l, w: a.rect.w - n - l }; over -= n;
+      };
+      const trimB = (n: number) => { n = Math.max(0, Math.min(n, ib.x + cut - b.rect.x)); b.rect = { ...b.rect, x: b.rect.x + n, w: b.rect.w - n }; over -= n; };
+      trimA(Math.min(over, a.rect.x + a.rect.w - (ia.x + ia.w)));
+      trimB(Math.min(over, ib.x - b.rect.x));
+      if (over > 0) { const h = Math.ceil(over / 2); trimA(h); trimB(over); trimA(over); }
+    }
+    for (const p of panels) if (p.label) p.label = { ...p.label, x: p.rect.x, w: Math.min(p.label.w, p.rect.w) };
+  }
   // Without names there is no title row to keep apart, so boxes above each other end up exactly as far apart as boxes
   // side by side: the real side gap (smaller than the slider when groups were dropped touching), else the slider's.
   let V = G;
@@ -203,6 +231,12 @@ export function glassScene(state: DesktopState, grid: MonitorGrid, layout: Layou
       else half = Math.min(half, cx - (q.rect.x + q.rect.w + G));
     }
     half = Math.min(half, cx - Math.round(4 * s), m.bounds.w - Math.round(4 * s) - cx);
+    // In a column with bigger boxes above or below, stay inside their edges so the column's sides stay straight.
+    const col = panels.filter((q) => {
+      const g = layout.frames.find((x) => x.groupId === q.groupId);
+      return q !== p && !(g && g.cells.w === 1 && g.cells.h === 1) && q.rect.x < p.rect.x + p.rect.w && p.rect.x < q.rect.x + q.rect.w;
+    });
+    if (col.length) half = Math.min(half, Math.max(...col.map((q) => q.rect.x + q.rect.w)) - cx, cx - Math.min(...col.map((q) => q.rect.x)));
     if (half * 2 <= p.rect.w) continue;
     const x = Math.round(cx - half), w = Math.round(half * 2);
     p.rect = { ...p.rect, x, w };

@@ -26,7 +26,7 @@ export const DEFAULT_LAYOUT: LayoutOptions = {
  */
 export function isTransient(it: Pick<DesktopItem, "name" | "parsingPath" | "hidden">): boolean {
   const base = it.parsingPath.split(/[\\/]/).pop() ?? it.name;
-  return base.startsWith("~$") || it.name.startsWith("~$") || (it.hidden && /^~|\.tmp$/i.test(base));
+  return base.startsWith("~$") || it.name.startsWith("~$") || (it.hidden && /^(~|\.~|\.tmp)|\.(tmp|crdownload|part)$/i.test(base));
 }
 
 const KIND_ORDER = ["system", "folder", "application", "shortcut", "internetShortcut", "file"];

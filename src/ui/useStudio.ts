@@ -167,6 +167,18 @@ export function useStudio() {
   // Groups keep clear of the notch / island when it is on.
   const avoid = useMemo(() => { const a = islandMode !== "off" && state && grid ? islandArea(state, grid, ISLAND_SIZE[islandMode]) : null; return a ? [a] : []; }, [islandMode, state, grid]);
   const layout = useMemo(() => (state && workspace && grid ? computeLayout(state.items, workspace, grid, opts, avoid) : null), [state, workspace, grid, opts, avoid]);
+  // Big icons on a small screen: some groups have no room and stay where they are. Say so once (per set of groups).
+  const noRoom = useMemo(() => {
+    if (!layout?.overflow.length || !workspace) return "";
+    const ids = new Set(layout.overflow.map((id) => workspace.assignments[id]));
+    return workspace.groups.filter((g) => ids.has(g.id)).map((g) => g.name).join(getLang() === "ar" ? "، " : ", ");
+  }, [layout, workspace]);
+  const toldNoRoom = useRef("");
+  useEffect(() => {
+    if (noRoom === toldNoRoom.current) return;
+    toldNoRoom.current = noRoom;
+    if (noRoom) setError(t("Not enough room on the screen for: {g}. Make the desktop icons smaller (hold Ctrl and turn the mouse wheel on the desktop) or the groups narrower.", { g: noRoom }));
+  }, [noRoom]);
   const caps = platform.adapterFor(sourceId).capabilities();
   const plan: Plan | null = useMemo(() => (state && grid && layout ? planFromLayout(state, grid, layout, caps) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps

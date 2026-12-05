@@ -897,6 +897,25 @@ describe("one-column groups", () => {
       expect(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h).toBe(false);
     }
   });
+
+  it("a single icon under a wider group stays inside that group's sides (straight column edges)", () => {
+    const s = single();
+    const grid = monitorGrid(s, s.monitors[0]);
+    const ws = { ...suggestWorkspace(s.items), style: { folder: true } };
+    const [one, wide, ...rest] = ws.groups;
+    const ids = s.items.filter((it) => !it.hidden).map((it) => it.id);
+    for (const id of ids.slice(1, 7)) ws.assignments[id] = wide.id;
+    ws.assignments[ids[0]] = one.id;
+    wide.width = 2; wide.pin = { col: grid.cols - 6, row: 0 };
+    one.width = 1; one.pin = { col: grid.cols - 5, row: 8 };
+    rest.forEach((g, i) => { g.pin = { col: 1, row: i * 4 }; });
+    const layout = computeLayout(s.items, ws, grid, { ...DEFAULT_LAYOUT, kind: "panels", panelSpacing: "compact" });
+    const scene = glassScene(s, grid, layout, 1, 8, false);
+    const p = scene.panels.find((x) => x.groupId === one.id)!, q = scene.panels.find((x) => x.groupId === wide.id)!;
+    expect(layout.frames.find((f) => f.groupId === one.id)!.cells).toMatchObject({ w: 1, h: 1 });
+    expect(p.rect.x + p.rect.w).toBeLessThanOrEqual(q.rect.x + q.rect.w);
+    expect(p.rect.x).toBeGreaterThanOrEqual(q.rect.x);
+  });
 });
 
 describe("dropped groups keep a column apart", () => {
@@ -960,6 +979,10 @@ describe("temporary files (Word ~$ owner files)", () => {
     expect(isTransient({ name: "notes.txt", parsingPath: "C:\Users\a\Desktop\notes.txt", hidden: true })).toBe(false);
     expect(isTransient({ name: "~$notes.docx", parsingPath: "C:\Users\a\Desktop\~$notes.docx", hidden: true })).toBe(true);
     expect(isTransient({ name: "Report.docx", parsingPath: "C:\Users\a\Desktop\Report.docx", hidden: false })).toBe(false);
+    // Google Drive's upload folder and LibreOffice lock files.
+    expect(isTransient({ name: ".tmp.driveupload", parsingPath: "C:\\Users\\a\\Desktop\\.tmp.driveupload", hidden: true })).toBe(true);
+    expect(isTransient({ name: ".~lock.a.odt#", parsingPath: "C:\\Users\\a\\Desktop\\.~lock.a.odt#", hidden: true })).toBe(true);
+    expect(isTransient({ name: ".tmp.driveupload", parsingPath: "C:\\Users\\a\\Desktop\\.tmp.driveupload", hidden: false })).toBe(false);
   });
 });
 
@@ -999,5 +1022,29 @@ describe("Windows 10: icons sent to an occupied spot get bumped", () => {
     // The other icons still land; only the blocked one may miss, and the desktop is not thrown back.
     expect(r.status).toBe("applied");
     expect(r.failures.length).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("boxes at the screen edge", () => {
+  it("never reach under the box beside them (edge growth on a crowded screen)", () => {
+    for (const edge of ["left", "right"] as const) {
+      const s = single();
+      // Like a laptop: the icon grid ends well short of the screen edges, so edge groups widen a lot.
+      const m = s.monitors[0];
+      m.bounds = { ...m.bounds, w: m.bounds.w + 100 }; m.work = { ...m.work, w: m.work.w + 100 };
+      s.view = { ...s.view, origin: { x: 50, y: s.view.origin.y } };
+      const grid = monitorGrid(s, m);
+      const ws = { ...suggestWorkspace(s.items), style: { folder: true } };
+      ws.groups.forEach((g, i) => {
+        g.width = 2;
+        const col = i % 2 === 0 ? 0 : 3;
+        g.pin = { col: edge === "left" ? col : grid.cols - 2 - col, row: Math.floor(i / 2) * 5 };
+      });
+      const layout = computeLayout(s.items, ws, grid, { ...DEFAULT_LAYOUT, kind: "panels", panelSpacing: "compact" });
+      const scene = glassScene(s, grid, layout, 1, 8, false);
+      const boxes = scene.panels.map((p) => ({ ...p.rect, y: p.fold ?? p.rect.y, h: p.rect.h + p.rect.y - (p.fold ?? p.rect.y) }));
+      for (const a of boxes) for (const b of boxes) if (a !== b)
+        expect(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h).toBe(false);
+    }
   });
 });
