@@ -276,10 +276,11 @@ export function EditView() {
   const frames = new Map(scene.frames.map((f) => [f.groupId, f]));
   const head = 1; // the free row above a group (its name, its folder top, or the gap the boxes share), always kept
   const lo = 0, hi = scene.edges?.cols ?? g?.cols ?? 9999, rows = scene.edges?.rows ?? g?.rows ?? 9999, gap = g?.gap ?? 1;
-  // Groups and widgets keep the same free column at the screen sides that Arrange keeps (flush with the edge, a box
-  // hugs the screen border and cuts into the names).
+  // Widgets keep the free column at the screen sides that Arrange keeps. A group the user drags may go right to the
+  // edge, as in the app's preview (the layout keeps a dropped group where it was put).
   const edge = g?.margin ?? 0;
-  const loOf = (_f?: unknown) => lo + edge, hiOf = (_f?: unknown) => Math.max(lo + edge + 1, hi - edge);
+  const side = (f?: { sizes?: unknown }) => (f?.sizes ? edge : 0);
+  const loOf = (f?: { sizes?: unknown }) => lo + side(f), hiOf = (f?: { sizes?: unknown }) => Math.max(lo + side(f) + 1, hi - side(f));
 
   /** Where the dragged group would land, in icon cells. */
   const targetOf = (d: Drag): Cells | null => {
@@ -296,7 +297,7 @@ export function EditView() {
       return { x: Math.max(lo, Math.min(f.x, hi - best.w)), y: Math.max(0, Math.min(f.y, rows - best.h)), ...best }; // at the edge it grows inwards
     }
     const n = scene.members?.[d.id]?.length ?? f.w * f.h;
-    const w = Math.max(1, Math.min(n, Math.max(hi - (g?.margin ?? 0), f.x + f.w) - f.x, f.w + Math.round(d.dx / sx)));
+    const w = Math.max(1, Math.min(n, hi - f.x, f.w + Math.round(d.dx / sx)));
     return { x: f.x, y: f.y, w, h: Math.ceil(n / w) };
   };
   /** Would this spot overlap another group (name row included, plus the side gap)? */

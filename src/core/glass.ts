@@ -189,11 +189,11 @@ export function glassScene(state: DesktopState, grid: MonitorGrid, layout: Layou
     const up = Math.min(Math.floor(grid.spacing.y / 2), b.rect.y - limit);
     if (up > 0) b.rect = { ...b.rect, y: b.rect.y - up, h: b.rect.h + up };
   }
-  // A one-column group (often a single icon) would be a tall thin strip: its box widens to a square around the icon,
-  // as far as the boxes beside it and the screen edge allow (the icon stays in the middle).
+  // A single-icon group would be a thin strip: its box widens to a square around the icon, as far as the boxes beside
+  // it and the screen edge allow (the icon stays in the middle). A column of several icons keeps its narrow box.
   for (const p of panels) {
     const f = layout.frames.find((x) => x.groupId === p.groupId);
-    if (!f || f.cells.w !== 1) continue;
+    if (!f || f.cells.w !== 1 || f.cells.h !== 1) continue;
     const top = (q: typeof p) => q.fold ?? q.rect.y;
     const cx = p.rect.x + p.rect.w / 2;
     let half = Math.max(p.rect.w, p.rect.h + p.rect.y - top(p)) / 2;

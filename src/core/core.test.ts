@@ -639,6 +639,25 @@ describe("name tags never cover icons", () => {
   });
 });
 
+describe("one-column groups", () => {
+  it("a column of several icons keeps a narrow box; only a single icon gets a square one", () => {
+    const s = single();
+    const grid = monitorGrid(s, s.monitors[0]);
+    // A lone column in the middle of an empty screen (nothing beside it to stop the box from widening).
+    const ids = s.items.slice(0, 5).map((i) => i.id);
+    const ws = { groups: [{ id: "g", name: "Games", color: "#3d8bff", order: 0, itemOrder: [], width: 1, pin: { col: 10, row: 1 } }],
+      assignments: Object.fromEntries(ids.map((id) => [id, "g"])) };
+    const layout = computeLayout(s.items.slice(0, 5), ws, grid, { ...DEFAULT_LAYOUT, kind: "panels" });
+    const scene = glassScene(s, grid, layout);
+    const tall = layout.frames.filter((f) => f.cells.w === 1 && f.cells.h > 1);
+    expect(tall.length).toBeGreaterThan(0);
+    for (const f of tall) {
+      const p = scene.panels.find((x) => x.groupId === f.groupId)!;
+      expect(p.rect.w).toBeLessThan(grid.spacing.x * 2);
+    }
+  });
+});
+
 describe("panels stay on screen", () => {
   it("first-row panels do not start above the top edge", () => {
     const s = single();
