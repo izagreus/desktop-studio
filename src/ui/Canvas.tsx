@@ -1,10 +1,10 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { groupRect, widgetRect } from "../core/glass";
-import { panelColor, panelCss } from "../core/style";
+import { WIDGET_GAP, panelColor, panelCss } from "../core/style";
 import { UNSORTED } from "../core/layout";
 import type { DesktopItem, Rect } from "../core/types";
 import { t } from "../core/i18n";
-import { clampCell, groupContents, weatherKey } from "../core/widgets";
+import { clampCell, noGlass, weatherKey } from "../core/widgets";
 import type { Studio } from "./useStudio";
 import { WallpaperView } from "./WallpaperView";
 import { WidgetFace } from "./WidgetFace";
@@ -64,7 +64,7 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
   /** Where a group or widget is drawn: the same box as on the real desktop. */
   const place = (cells: Rect, mine: boolean, widget: boolean) => {
     const to = mine ? clampCell({ col: cells.x + moveBy.col, row: cells.y + moveBy.row }, cells, s.grid!) : { col: cells.x, row: cells.y };
-    const r = (widget ? widgetRect : groupRect)(cur, s.grid!, { ...cells, x: to.col, y: to.row }), b = s.grid!.monitor.bounds;
+    const r = widget ? widgetRect(cur, s.grid!, { ...cells, x: to.col, y: to.row }, Math.min(s.style.boxSpace, WIDGET_GAP)) : groupRect(cur, s.grid!, { ...cells, x: to.col, y: to.row }), b = s.grid!.monitor.bounds;
     return { left: vx(b.x + r.x), top: vy(b.y + r.y), width: r.w * scale, height: r.h * scale };
   };
   // Windows gives the top left of the icon picture; its name is centred under it, one cell wide.
@@ -96,9 +96,14 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
       })}
 
       {s.grid && s.layout?.frames.map((f) => {
-        const mine = drag?.id === f.groupId, box = place(f.cells, mine, false);
+        const mine = drag?.id === f.groupId, box0 = place(f.cells, mine, false), fs = s.styleFor(f.groupId);
+        // Folder look: the box also covers the name row above, with the name inside its top.
+        const folder = panelsMode && fs.folder, bare = panelsMode && !folder; // only the folder shape has a name
+        // Folder look: room for the name; names off: a strip for the grip (the free row is there on the desktop too).
+        const head = folder ? Math.round(Math.min(tileH * 0.42, 22)) + 8 : bare ? 14 : 0;
+        const box = head ? { ...box0, top: box0.top - head, height: box0.height + head } : box0;
         return (
-          <div key={f.groupId} className={`frame ${panelsMode ? "panel" : ""} ${mine ? "dragging" : ""}`}
+          <div key={f.groupId} className={`frame ${panelsMode ? "panel" : ""} ${folder ? "folder" : ""} ${mine ? "dragging" : ""}`}
             title={panelsMode ? `${f.name} · ${t("drag to move the whole group · drop an icon here to add it")}` : `${f.name} · ${t("drop an icon here to move it into this group")}`}
             onDragOver={(e) => e.preventDefault()} onDrop={onDrop(f.groupId)}
             onClick={(e) => e.stopPropagation()}
@@ -118,7 +123,8 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
             onPointerCancel={() => setDrag(null)}
             style={{ ...(s.features.groups ? panelCss(s.styleFor(f.groupId), f.color, Math.max(0.2, scale * (s.monitor?.dpi ?? 96) / 96), { w: box.width, h: box.height }) : {}), ...box, ["--c" as string]: panelColor(s.styleFor(f.groupId), f.color),
               ["--tag" as string]: `${Math.round(Math.min(tileH * 0.42, 22))}px` }}>
-            {(!panelsMode || s.style.labels) && <span className={`frame-label ${f.icon ? "with-icon" : ""}`}><GroupGlyph icon={f.icon} />{f.name}</span>}
+            {(folder || bare) && <span className="frame-grip" title={t("Drag to move")} />}
+            {(!panelsMode || folder) && <span className={`frame-label ${f.icon ? "with-icon" : ""}`}><GroupGlyph icon={f.icon} />{f.name}</span>}
             {panelsMode && (
               <span className="resize-handle" title={t("Drag to resize: wider spreads icons into rows, narrower stacks them in a column")}
                 onPointerDown={(e) => {
@@ -161,8 +167,8 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
               if (dc || dr) s.placeWidget(widget.id, { cell: { col: cells.x + dc, row: cells.y + dr } });
             }}
             onPointerCancel={() => setDrag(null)}
-            style={{ ...(widget.plain ? {} : panelCss(s.styleFor(id), widget.color, Math.max(0.2, scale * (s.monitor?.dpi ?? 96) / 96), { w: box.width, h: box.height })), ...box }}>
-            <WidgetFace w={widget} weather={widget.place && s.weather[weatherKey(widget.place)]} group={widget.kind === "group" && s.workspace && s.state ? groupContents(s.workspace, s.state.items, widget.group) : undefined} />
+            style={{ ...(noGlass(widget) ? {} : panelCss(s.styleFor(id), widget.color, Math.max(0.2, scale * (s.monitor?.dpi ?? 96) / 96), { w: box.width, h: box.height })), ...box }}>
+            <WidgetFace w={widget} weather={widget.place && s.weather[weatherKey(widget.place)]} />
           </div>
         );
       })}

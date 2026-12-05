@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { parseLook } from "../core/look";
 import { tools } from "../platform/tools";
-import { STYLE_PRESETS, type PanelStyle } from "../core/style";
+import { BOX_SPACE_MAX, BOX_SPACE_MIN, presetOf, STYLE_PRESETS, type PanelStyle } from "../core/style";
 import type { LayoutOptions } from "../core/types";
 import { LANGS, t } from "../core/i18n";
 import { GLASS_TINT, island, showOf, type IslandShow } from "../platform/island";
 import { Canvas } from "./Canvas";
 import { GroupsPanel } from "./GroupsPanel";
 import { Icon, Logo, Mini } from "./icons";
-import { StylePanel } from "./StylePanel";
+import { Slider, StylePanel } from "./StylePanel";
 import { Toggle } from "./Toggle";
 import { useStudio, type Studio } from "./useStudio";
 import { WallpaperPanel } from "./WallpaperPanel";
@@ -24,22 +24,22 @@ const ARRANGE: Arrange[] = [
   { id: "center", label: "Center", hint: "Gathered in the middle", patch: { panelArrange: "center" } },
   { id: "edges", label: "Edges", hint: "Both sides, middle left clear", patch: { panelArrange: "edges" } },
 ];
-const SPACING: { id: NonNullable<LayoutOptions["panelSpacing"]>; label: string }[] = [
-  { id: "compact", label: "Tight" },
-  { id: "comfortable", label: "Normal" },
-  { id: "airy", label: "Airy" },
-];
 const PRESET_SWATCH: Record<string, string> = {
   glass: "linear-gradient(140deg, rgba(255,255,255,.55), rgba(120,160,255,.25))",
   clear: "linear-gradient(140deg, rgba(255,255,255,.25), rgba(255,255,255,.05))",
   frosted: "linear-gradient(140deg, rgba(255,255,255,.85), rgba(200,215,240,.6))",
   dark: "linear-gradient(140deg, #2a2f3a, #0e1016)",
   color: "linear-gradient(140deg, #3d8bff, #c678dd)",
+  folders: "linear-gradient(180deg, rgba(255,255,255,.75) 0 28%, rgba(140,170,255,.35) 28%)",
+  mono: "linear-gradient(140deg, rgba(160,170,190,.6), rgba(70,78,96,.5))",
+  pastel: "linear-gradient(140deg, #ffb3ba, #bae1ff 55%, #d7baff)",
+  neon: "linear-gradient(140deg, #00e5ff, #ff2bd6 60%, #a6ff00)",
+  sunset: "linear-gradient(140deg, #ff7e5f, #feb47b 50%, #c471ed)",
 };
 
 /** The preset that matches the shared look, if any. */
 function lookId(st: PanelStyle) {
-  return STYLE_PRESETS.find((p) => (Object.keys(p.style) as (keyof PanelStyle)[]).every((k) => p.style[k] === st[k]))?.id;
+  return presetOf(st)?.id;
 }
 
 function arrangeId(o: LayoutOptions) {
@@ -139,6 +139,7 @@ function Settings({ s, up, onClose }: { s: Studio; up: Updates; onClose: () => v
         <h3 className="set-head">{t("Shortcuts")}</h3>
         <Toggle on={s.shortcut} onChange={s.setShortcut} label={t("Edit shortcut")} hint={t("Ctrl+Alt+E opens desktop editing from anywhere in Windows")} />
         <Toggle on={s.searchKeys} onChange={s.setSearchKeys} label={t("Quick search shortcut")} hint={t("Ctrl+Alt+F finds anything on your desktop and opens it")} />
+        <Toggle on={s.noteKeys} onChange={s.setNoteKeys} label={t("Quick note shortcut")} hint={t("Ctrl+Alt+N opens a new note from anywhere")} />
         {s.searchKeys && <Toggle on={s.searchApps} onChange={s.setSearchApps} label={t("Also find apps")} hint={t("Apps from the Start menu show up after your desktop")} />}
         {s.searchKeys && <button className="menu-btn sub" onClick={() => { s.openSearch(); onClose(); }}>{t("Search your desktop")}<small>Ctrl+Alt+F</small></button>}
         <Toggle on={s.cleanKeys} onChange={s.setCleanKeys} label={t("Clean screen shortcut")} hint={t("Ctrl+Alt+H hides icons, taskbar, groups, widgets and the island. Press it again to bring them back.")} />
@@ -287,7 +288,6 @@ export function App() {
     return () => { document.removeEventListener("mousedown", out); document.removeEventListener("keydown", esc); };
   }, [menu]);
   const arrange = ARRANGE.find((a) => a.id === arrangeId(o));
-  const spacing = SPACING.find((x) => x.id === (o.panelSpacing ?? "comfortable")) ?? SPACING[1];
   const look = STYLE_PRESETS.find((p) => p.id === lookId(s.style));
   const swatch = (id: string) => `${PRESET_SWATCH[id]}, linear-gradient(160deg, #3f8df0, #5a3fc0 55%, #16244a)`;
   const openDrawer = (d: "style" | "wallpaper" | "notch") => { setMenu(null); setDrawer((v) => (v === d ? null : d)); };
@@ -353,22 +353,17 @@ export function App() {
             <div className="bar-group">
               <div className="anchor">
                 <button className={`pick choice ${menu === "layout" ? "on" : ""}`} aria-haspopup="true" aria-expanded={menu === "layout"} title={t("Layout")} onClick={() => setMenu((m) => (m === "layout" ? null : "layout"))}>
-                  <Mini id={arrange?.id ?? "left"} /><span>{t(arrange?.label ?? "Layout")} · {t(spacing.label)}</span><Icon name="down" size={13} />
+                  <Mini id={arrange?.id ?? "left"} /><span>{t(arrange?.label ?? "Layout")}</span><Icon name="down" size={13} />
                 </button>
                 {menu === "layout" && (
                   <div className="bar-pop">
                     <h3>{t("Layout")}</h3>
                     <div className="bar-pop-grid" role="group" aria-label={t("Layout")}>
                       {ARRANGE.map((a) => (
-                        <button key={a.id} title={t(a.hint)} className={`pick ${arrange?.id === a.id ? "on" : ""}`} aria-pressed={arrange?.id === a.id} onClick={() => s.setArrange(a.patch)}><Mini id={a.id} />{t(a.label)}</button>
+                        <button key={a.id} title={t(a.hint)} className={`pick ${arrange?.id === a.id ? "on" : ""}`} aria-pressed={arrange?.id === a.id} onClick={() => s.setArrange({ ...a.patch, panelSpacing: "compact" })}><Mini id={a.id} />{t(a.label)}</button>
                       ))}
                     </div>
-                    <h3>{t("Spacing")}</h3>
-                    <div className="bar-pop-grid" role="group" aria-label={t("Spacing")}>
-                      {SPACING.map((a) => (
-                        <button key={a.id} title={t(a.label)} className={`pick ${spacing.id === a.id ? "on" : ""}`} aria-pressed={spacing.id === a.id} onClick={() => s.setArrange({ panelSpacing: a.id })}><Mini id={a.id} />{t(a.label)}</button>
-                      ))}
-                    </div>
+                    <Slider label={t("Space between boxes")} value={s.style.boxSpace} min={BOX_SPACE_MIN} max={BOX_SPACE_MAX} step={2} fmt={(v) => `${v} px`} onChange={(v) => s.setStyle({ boxSpace: v })} />
                   </div>
                 )}
               </div>
@@ -381,7 +376,7 @@ export function App() {
                     <h3>{t("Look")}</h3>
                     <div className="bar-pop-grid" role="group" aria-label={t("Look")}>
                       {STYLE_PRESETS.map((p) => (
-                        <button key={p.id} title={t(p.label)} className={`pick look ${look?.id === p.id ? "on" : ""}`} aria-pressed={look?.id === p.id} onClick={() => s.setStyle(p.style)}><i style={{ background: swatch(p.id) }} />{t(p.label)}</button>
+                        <button key={p.id} title={t(p.label)} className={`pick look ${look?.id === p.id ? "on" : ""}`} aria-pressed={look?.id === p.id} onClick={() => s.applyPreset(p)}><i style={{ background: swatch(p.id) }} />{t(p.label)}</button>
                       ))}
                     </div>
                   </div>

@@ -75,6 +75,9 @@ export interface Workspace {
   style?: Partial<import("./style").PanelStyle>;
   /** Clock, calendar, weather (see widgets.ts). */
   widgets?: import("./widgets").Widget[];
+  /** The groups' own colours from before a look with a palette recoloured them (groupId -> colour); picking a look
+   *  without a palette puts them back. */
+  colorsBefore?: Record<string, string>;
   /** itemId -> groupId */
   assignments: Record<string, string>;
 }

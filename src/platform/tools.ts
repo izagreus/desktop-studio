@@ -2,6 +2,8 @@
 const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 const call = async <T>(cmd: string, args?: Record<string, unknown>) => (await import("@tauri-apps/api/core")).invoke<T>(cmd, args);
 
+export type Portal = { path: string; rect?: { x: number; y: number; w: number; h: number } };
+
 export const tools = {
   available: isTauri,
   /** Like a double-click in Explorer. */
@@ -11,21 +13,26 @@ export const tools = {
   saveLook: (text: string) => call<string>("save_look", { text }),
   /** Ctrl+Alt+F on or off. */
   searchShortcut: (enabled: boolean) => call<void>("search_shortcut", { enabled }),
+  /** Ctrl+Alt+N: a new note from anywhere, without opening the app. */
+  noteShortcut: (enabled: boolean) => call<void>("note_shortcut", { enabled }),
   searchToggle: () => call<void>("search_toggle"),
   /** Listen for double-clicks on empty spots of the desktop (physical screen px), for folder widgets. */
   desktopClicks: (on: boolean) => call<void>("desktop_clicks", { on }),
   onDesktopDblClick: async (cb: (p: { x: number; y: number }) => void) => (await import("@tauri-apps/api/event")).listen<{ x: number; y: number }>("desktop-dblclick", (e) => cb(e.payload)),
   /** Windows' folder window; null when cancelled. */
   pickFolder: () => call<string | null>("pick_folder"),
-  /** Asks the desktop layers which folder-widget row (if any) is at this screen point. */
-  probePortal: async (x: number, y: number): Promise<string | null> => {
+  /** The note edit box, over the note on the desktop (physical screen px). */
+  noteOpen: (r: { x: number; y: number; w: number; h: number }) => call<void>("note_open", r),
+  noteHide: () => call<void>("note_hide"),
+  /** Asks the desktop layers which folder-widget row or note (if any) is at this screen point. */
+  probePortal: async (x: number, y: number): Promise<Portal | null> => {
     const ev = await import("@tauri-apps/api/event");
     const req = Math.floor(Math.random() * 1e9);
     return new Promise((done) => {
       let un: (() => void) | undefined;
-      const finish = (path: string | null) => { clearTimeout(timer); un?.(); done(path); };
+      const finish = (hit: Portal | null) => { clearTimeout(timer); un?.(); done(hit); };
       const timer = setTimeout(() => finish(null), 300);
-      void ev.listen<{ req: number; path: string | null }>("portal-answer", (e) => { if (e.payload.req === req && e.payload.path) finish(e.payload.path); })
+      void ev.listen<{ req: number; path: string | null; rect?: Portal["rect"] }>("portal-answer", (e) => { if (e.payload.req === req && e.payload.path) finish({ path: e.payload.path, rect: e.payload.rect }); })
         .then((u) => { un = u; void ev.emit("portal-probe", { req, x, y }); });
     });
   },

@@ -1,9 +1,10 @@
 import { t } from "../core/i18n";
-import { CORNER_PRESETS, MAX_ROUNDNESS, overriddenKeys, type PanelFill, type PanelStyle } from "../core/style";
+import { CORNER_PRESETS, MAX_ROUNDNESS, normalizeStyle, overriddenKeys, panelColor, panelCss, presetOf, STYLE_PRESETS, type PanelFill, type PanelStyle } from "../core/style";
 import { widgetKey } from "../platform/desktopLayer";
+import { noGlass } from "../core/widgets";
 import type { Studio } from "./useStudio";
 
-function Slider(p: { label: string; value: number; min: number; max: number; step: number; custom?: boolean; fmt?: (v: number) => string; onChange: (v: number) => void; onReset?: () => void }) {
+export function Slider(p: { label: string; value: number; min: number; max: number; step: number; custom?: boolean; fmt?: (v: number) => string; onChange: (v: number) => void; onReset?: () => void }) {
   return (
     <label className={`slider ${p.custom ? "custom" : ""}`}>
       <span>{p.label}{p.custom && <button type="button" className="mini-reset" title={t("Use the All groups value")} onClick={(e) => { e.preventDefault(); p.onReset?.(); }}>↺</button>}</span>
@@ -21,7 +22,7 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
  */
 export function StylePanel({ s, scope, setScope }: { s: Studio; scope: string; setScope: (id: string) => void }) {
   const groups = [...(s.workspace?.groups ?? [])].sort((a, b) => a.order - b.order);
-  const parts = [...groups, ...s.widgets.filter((w) => !w.plain).map((w) => ({ id: widgetKey(w.id), name: t(w.kind[0].toUpperCase() + w.kind.slice(1)), color: w.color, style: w.style }))];
+  const parts = [...groups, ...s.widgets.filter((w) => !noGlass(w)).map((w) => ({ id: widgetKey(w.id), name: t(w.kind[0].toUpperCase() + w.kind.slice(1)), color: w.color, style: w.style }))];
   const group = parts.find((g) => g.id === scope);
   const st: PanelStyle = group ? s.styleFor(group.id) : s.style;
   const custom = new Set(overriddenKeys(group?.style));
@@ -50,6 +51,37 @@ export function StylePanel({ s, scope, setScope }: { s: Studio; scope: string; s
           <button className="btn small" onClick={() => s.resetGroupStyle(group.id)}>{t("Reset “{name}” to All groups", { name: group.name })}</button>
         )}
       </div>
+
+      <div className="field">{t("Suggested looks")}
+        <div className="look-grid" role="group" aria-label={t("Suggested looks")}>
+          {STYLE_PRESETS.map((p) => {
+            const ps = normalizeStyle({ ...st, ...p.style });
+            const cols = group ? [group.color, group.color] : p.palette ?? (parts.length ? parts.slice(0, 2).map((g) => g.color) : ["#3d8bff", "#c678dd"]);
+            const on = presetOf(st)?.id === p.id;
+            return (
+              <button key={p.id} className={`look-tile ${on ? "on" : ""}`} aria-pressed={on} title={t(p.label)} onClick={() => s.applyPreset(p, group?.id)}>
+                <span className="look-bg">
+                  {[0, 1].map((i) => (
+                    <i key={i} className={ps.folder ? "folder" : ""} style={{ ...panelCss(ps, cols[i % cols.length], 0.5, { w: 34, h: 26 }), ["--c" as string]: panelColor(ps, cols[i % cols.length]) }} />
+                  ))}
+                </span>
+                {t(p.label)}
+              </button>
+            );
+          })}
+        </div>
+        <span className="hint">{group ? t("Applies to “{name}” only. Change anything below to make it yours.", { name: group.name }) : t("Shape, colors and glass in one click. Change anything below to make it yours.")}</span>
+      </div>
+
+      {!group?.id.startsWith("w:") && (
+        <div className={`field ${isCustom("folder") ? "custom" : ""}`}>{t("Shape")}{isCustom("folder") && <button className="mini-reset" title={t("Use the All groups value")} onClick={() => reset("folder")}>↺</button>}
+          <div className="seg" role="group" aria-label={t("Shape")}>
+            <button className={!st.folder ? "on" : ""} onClick={() => set({ folder: false })}>{t("Panel")}</button>
+            <button className={st.folder ? "on" : ""} onClick={() => set({ folder: true })}>{t("Folder")}</button>
+          </div>
+        </div>
+      )}
+
 
       <div className={`field ${isCustom("fill") ? "custom" : ""}`}>{t("Behind the panel")}{isCustom("fill") && <button className="mini-reset" title={t("Use the All groups value")} onClick={() => reset("fill")}>↺</button>}
         <div className="seg" role="group" aria-label={t("Behind the panel")}>
@@ -94,12 +126,6 @@ export function StylePanel({ s, scope, setScope }: { s: Studio; scope: string; s
         </div>
       </div>
       <Slider label={t("Roundness")} value={st.roundness} min={0} max={MAX_ROUNDNESS} step={0.01} fmt={(v) => pct(v / MAX_ROUNDNESS)} custom={isCustom("roundness")} onReset={() => reset("roundness")} onChange={(v) => set({ roundness: v })} />
-      {!group && (
-        <label className="check">
-          <input type="checkbox" checked={st.labels} onChange={(e) => set({ labels: e.target.checked })} />
-          {t("Show group names")}
-        </label>
-      )}
 
     </div>
   );

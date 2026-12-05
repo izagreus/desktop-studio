@@ -23,7 +23,17 @@ export interface PanelStyle {
   roundness: number;
   /** Show the name tag above each panel. */
   labels: boolean;
+  /** Folder look: the name sits inside the top of the box, like a folder, instead of on a tag above it. */
+  folder: boolean;
+  /** Space between two boxes side by side, px at 100 % (look only: the icons never move for it). At the most the boxes
+   *  hug their icons; less makes them reach towards each other. (Was `boxGap`, which grew the boxes by default.) */
+  boxSpace: number;
 }
+
+/** The space slider: from a small safe gap (boxes never touch) up to boxes that just hug their icons. */
+export const BOX_SPACE_MIN = 8, BOX_SPACE_MAX = 64;
+/** Widgets sit inside their own cells, so they keep a small gap whatever the box space. */
+export const WIDGET_GAP = 10;
 
 export const DEFAULT_STYLE: PanelStyle = {
   fill: "image",
@@ -37,6 +47,8 @@ export const DEFAULT_STYLE: PanelStyle = {
   radius: 12,
   roundness: 0.14,
   labels: true,
+  folder: false,
+  boxSpace: BOX_SPACE_MAX,
 };
 
 /** Quick corner shapes for the Roundness control. */
@@ -54,13 +66,34 @@ export function cornerRadius(style: PanelStyle, w: number, h: number) {
   return Math.round(style.roundness * Math.min(w, h) / 2);
 }
 
-export const STYLE_PRESETS: { id: string; label: string; style: Partial<PanelStyle> }[] = [
-  { id: "glass", label: "Glass", style: { fill: "image", tint: 0.16, opacity: 0.85, blur: 18, brightness: 0.85, contrast: 1.05 } },
-  { id: "clear", label: "Clear", style: { fill: "image", tint: 0.08, opacity: 0.55, blur: 4, brightness: 0.95, contrast: 1 } },
-  { id: "frosted", label: "Frosted", style: { fill: "image", tint: 0.1, opacity: 0.95, blur: 34, brightness: 1.08, contrast: 0.9 } },
-  { id: "dark", label: "Dark", style: { fill: "solid", tint: 0.18, opacity: 0.72, blur: 0, brightness: 0.6, contrast: 1.1 } },
-  { id: "color", label: "Color", style: { fill: "gradient", tint: 0.55, opacity: 0.78, blur: 0, brightness: 0.9, contrast: 1 } },
+/** The keys a look preset sets: everything about how a box looks (never the box space, which is about layout). */
+export type LookKeys = "fill" | "perGroupColor" | "color" | "tint" | "opacity" | "blur" | "brightness" | "contrast" | "roundness" | "folder";
+/** A suggested look: shape, corners, colours and glass in one click. Anything can be changed afterwards. A palette
+ *  gives the groups new colours, in order (applied to All groups only). */
+export interface LookPreset { id: string; label: string; style: Pick<PanelStyle, LookKeys>; palette?: string[] }
+const look = (fill: PanelFill, tint: number, opacity: number, blur: number, brightness: number, contrast: number, roundness: number, more: Partial<PanelStyle> = {}) =>
+  ({ fill, perGroupColor: true, color: DEFAULT_STYLE.color, tint, opacity, blur, brightness, contrast, roundness, folder: false, ...more });
+export const STYLE_PRESETS: LookPreset[] = [
+  { id: "glass", label: "Glass", style: look("image", 0.16, 0.85, 18, 0.85, 1.05, 0.14) },
+  { id: "clear", label: "Clear", style: look("image", 0.08, 0.55, 4, 0.95, 1, 0.14) },
+  { id: "frosted", label: "Frosted", style: look("image", 0.1, 0.95, 34, 1.08, 0.9, 0.22) },
+  { id: "dark", label: "Dark", style: look("solid", 0.18, 0.72, 0, 0.6, 1.1, 0.08) },
+  { id: "color", label: "Color", style: look("gradient", 0.55, 0.78, 0, 0.9, 1, 0.22) },
+  { id: "folders", label: "Folders", style: look("image", 0.22, 0.88, 22, 0.8, 1.08, 0.12, { folder: true }) },
+  { id: "mono", label: "Minimal", style: look("image", 0.06, 0.7, 26, 0.7, 1.12, 0.06, { perGroupColor: false, color: "#8a94a8" }) },
+  { id: "pastel", label: "Pastel", style: look("gradient", 0.32, 0.72, 20, 1.08, 0.94, 0.3),
+    palette: ["#ffb3ba", "#ffdfba", "#fff2a8", "#baffc9", "#bae1ff", "#d7baff", "#ffc6e8", "#c4f1f9"] },
+  { id: "neon", label: "Neon", style: look("image", 0.42, 0.82, 12, 0.7, 1.3, 0.2),
+    palette: ["#00e5ff", "#ff2bd6", "#a6ff00", "#ffb000", "#7c4dff", "#ff3d57", "#00ffa3", "#2979ff"] },
+  { id: "sunset", label: "Sunset", style: look("gradient", 0.48, 0.8, 10, 0.88, 1.06, 0.18),
+    palette: ["#ff7e5f", "#feb47b", "#ff5e62", "#ffcc70", "#c471ed", "#f64f59", "#fd9d5d", "#e96443"] },
 ];
+
+/** The preset this look still matches (colour only counts when one colour is used for all), if any. */
+export function presetOf(st: PanelStyle) {
+  const near = (a: unknown, b: unknown) => (typeof a === "number" && typeof b === "number" ? Math.abs(a - b) < 0.005 : a === b);
+  return STYLE_PRESETS.find((p) => (Object.keys(p.style) as LookKeys[]).every((k) => (k === "color" && p.style.perGroupColor) || near(p.style[k], st[k])));
+}
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo));
 
@@ -78,6 +111,8 @@ export function normalizeStyle(s: Partial<PanelStyle> | undefined): PanelStyle {
     contrast: clamp(m.contrast, 0.5, 1.6),
     radius: clamp(m.radius, 0, 32),
     roundness: clamp(m.roundness, 0, MAX_ROUNDNESS),
+    folder: m.folder === true,
+    boxSpace: Math.round(clamp(typeof m.boxSpace === "number" ? m.boxSpace : BOX_SPACE_MAX, BOX_SPACE_MIN, BOX_SPACE_MAX)),
   };
 }
 

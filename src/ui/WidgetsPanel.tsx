@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { tools } from "../platform/tools";
 import { LANGS, t } from "../core/i18n";
-import { CLOCK_FACES, type Widget, type WidgetKind, type WidgetSize } from "../core/widgets";
+import { CLOCK_FACES, NOTE_TEXT_MAX, NOTE_TITLE_MAX, noGlass, type Widget, type WidgetKind, type WidgetSize } from "../core/widgets";
 import { widgetKey } from "../platform/desktopLayer";
 import { searchPlaces } from "../platform/weather";
 import { Icon } from "./icons";
 import { SWATCHES, type Studio } from "./useStudio";
 
-const KINDS: { id: WidgetKind; label: string }[] = [{ id: "clock", label: "Clock" }, { id: "calendar", label: "Calendar" }, { id: "weather", label: "Weather" }, { id: "folder", label: "Folder" }, { id: "note", label: "Note" }, { id: "group", label: "Group" }];
+const KINDS: { id: WidgetKind; label: string }[] = [{ id: "clock", label: "Clock" }, { id: "calendar", label: "Calendar" }, { id: "weather", label: "Weather" }, { id: "folder", label: "Folder" }, { id: "note", label: "Note" }];
 const SIZES: { id: WidgetSize; label: string }[] = [{ id: "s", label: "Small" }, { id: "m", label: "Medium" }, { id: "l", label: "Large" }];
 
 function Seg<T extends string>({ label, value, options, onPick, raw }: { label: string; value: T; options: { id: T; label: string }[]; onPick: (v: T) => void; raw?: boolean }) {
@@ -49,15 +49,19 @@ function CityPicker({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }
 
 /** The note's text: saved a moment after typing stops, so each key press is not an Undo step. */
 function NoteEditor({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }) {
-  const [text, setText] = useState(w.note ?? "");
+  const [v, setV] = useState({ title: w.title ?? "", note: w.note ?? "" });
   const timer = useRef<ReturnType<typeof setTimeout>>();
-  const last = useRef(text);
-  last.current = text;
-  useEffect(() => () => { clearTimeout(timer.current); if (last.current !== (w.note ?? "")) set({ note: last.current }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const last = useRef(v);
+  last.current = v;
+  const flush = () => { clearTimeout(timer.current); const c = last.current; if (c.title !== (w.title ?? "") || c.note !== (w.note ?? "")) set(c); };
+  useEffect(() => flush, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const change = (p: Partial<typeof v>) => { const n = { ...last.current, ...p }; setV(n); last.current = n; clearTimeout(timer.current); timer.current = setTimeout(flush, 500); };
   return (
-    <textarea className="wid-note" dir="auto" rows={4} maxLength={600} value={text} placeholder={t("Write a note…")} aria-label={t("Note")}
-      onChange={(e) => { const v = e.target.value; setText(v); clearTimeout(timer.current); timer.current = setTimeout(() => set({ note: v }), 500); }}
-      onBlur={() => { clearTimeout(timer.current); if (text !== (w.note ?? "")) set({ note: text }); }} />
+    <div className="wid-note-box">
+      <input className="wid-note-title" dir="auto" maxLength={NOTE_TITLE_MAX} value={v.title} placeholder={t("Title")} aria-label={t("Title")} onChange={(e) => change({ title: e.target.value })} onBlur={flush} />
+      <textarea className="wid-note" dir="auto" rows={4} maxLength={NOTE_TEXT_MAX} value={v.note} placeholder={t("Write a note…")} aria-label={t("Note")} onChange={(e) => change({ note: e.target.value })} onBlur={flush} />
+      <small className="wid-note-hint"><span>{t("Double-click the note on the desktop to change it there.")}</span><span className={v.note.length >= NOTE_TEXT_MAX ? "full" : ""}>{v.note.length}/{NOTE_TEXT_MAX}</span></small>
+    </div>
   );
 }
 
@@ -87,7 +91,7 @@ export function WidgetsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) 
             return (
               <li key={w.id} className={`grp ${isOpen ? "open" : ""}`} style={{ ["--c" as string]: w.color }}>
                 <button className="grp-row wid-row" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : w.id)}>
-                  <span className="grp-dot kind-dot"><Icon name={w.kind} size={16} /></span><span className="grp-name">{label}{w.place ? ` · ${w.place.name}` : ""}{w.kind === "folder" ? ` · ${folderName(w.folder)}` : ""}{w.kind === "group" ? ` · ${s.workspace?.groups.find((g) => g.id === w.group)?.name ?? t("No group")}` : ""}{w.kind === "note" && w.note?.trim() ? ` · ${w.note.trim().split("\n")[0].slice(0, 24)}` : ""}</span>
+                  <span className="grp-dot kind-dot"><Icon name={w.kind} size={16} /></span><span className="grp-name">{label}{w.place ? ` · ${w.place.name}` : ""}{w.kind === "folder" ? ` · ${folderName(w.folder)}` : ""}{w.kind === "note" && (w.title?.trim() || w.note?.trim()) ? ` · ${(w.title?.trim() || w.note!.trim().split("\n")[0]).slice(0, 24)}` : ""}</span>
                 </button>
                 {isOpen && (
                   <div className="wid-set">
@@ -102,16 +106,6 @@ export function WidgetsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) 
                       </div>
                     )}
                     {w.kind === "note" && <NoteEditor w={w} set={set} />}
-                    {w.kind === "group" && (
-                      <div className="wid-group">
-                        <select value={w.group ?? ""} onChange={(e) => set({ group: e.target.value || undefined })} aria-label={t("Group")}>
-                          {!s.workspace?.groups.some((g) => g.id === w.group) && <option value="">{t("Pick a group")}</option>}
-                          {[...(s.workspace?.groups ?? [])].sort((a, b) => a.order - b.order).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-                        </select>
-                        <Seg label={t("Show as")} value={w.grid ? "grid" : "list"} options={[{ id: "grid", label: "Grid" }, { id: "list", label: "List" }]} onPick={(v) => set({ grid: v === "grid" })} />
-                        <small>{t("Double-click an icon on the desktop to open it.")}</small>
-                      </div>
-                    )}
                     <Seg label={t("Size")} value={w.size} options={SIZES} onPick={(size) => s.placeWidget(w.id, { size })} />
                     <Seg raw label={t("Language")} value={w.lang} options={LANGS.map((l) => ({ id: l.id, label: l.name }))} onPick={(lang) => set({ lang })} />
                     {w.kind === "clock" && (w.face === "digital" || w.face === "flip") && <Check label="12-hour" on={!!w.hour12} set={(hour12) => set({ hour12 })} />}
@@ -123,12 +117,12 @@ export function WidgetsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) 
                       </label>
                     )}
                     {w.kind === "weather" && <Check label="Fahrenheit" on={!!w.fahrenheit} set={(fahrenheit) => set({ fahrenheit })} />}
-                    <Check label="Glass background" on={!w.plain} set={(v) => set({ plain: !v })} />
+                    {w.kind !== "note" && <Check label="Glass background" on={!w.plain} set={(v) => set({ plain: !v })} />}
                     <div className="looks">{SWATCHES.map((c) => <button key={c} className={`sw ${c === w.color ? "on" : ""}`} style={{ background: c }} aria-label={c} onClick={() => set({ color: c })} />)}
                       <label className="sw any" title={t("Any color")}><input type="color" value={w.color} onChange={(e) => set({ color: e.target.value })} aria-label={t("Any color")} /></label></div>
                     <div className="wid-colors">
                       <label><input type="color" value={w.text ?? "#ffffff"} onChange={(e) => set({ text: e.target.value })} />{t("Text color")}</label>
-                      {!w.plain && <button className="btn small" onClick={() => onStyle(widgetKey(w.id))}>{t("Style…")}</button>}
+                      {!noGlass(w) && <button className="btn small" onClick={() => onStyle(widgetKey(w.id))}>{t("Style…")}</button>}
                     </div>
                     <div className="wid-foot"><button className="link danger" onClick={() => s.removeWidget(w.id)}>{t("Remove")}</button></div>
                   </div>

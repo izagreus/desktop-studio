@@ -5,7 +5,7 @@ import { t, type Lang } from "./i18n";
 import type { GroupStyle } from "./style";
 import type { Cell, LayoutOptions, LayoutResult, Rect, Workspace } from "./types";
 
-export type WidgetKind = "clock" | "calendar" | "weather" | "folder" | "note" | "group";
+export type WidgetKind = "clock" | "calendar" | "weather" | "folder" | "note";
 export type WidgetSize = "s" | "m" | "l";
 export type ClockFace = "digital" | "analog" | "minimal" | "flip" | "words";
 export interface Place { name: string; lat: number; lon: number }
@@ -34,13 +34,35 @@ export interface Widget {
   fahrenheit?: boolean;
   /** Folder widget: the folder shown (unset = Downloads). */
   folder?: string;
-  /** Note widget: its text (kept in the app's settings, never in a file of its own). */
+  /** Note widget: its title and text (kept in the app's settings, never in a file of its own). */
+  title?: string;
   note?: string;
-  /** Group widget: which group it shows. */
-  group?: string;
-  /** Group widget: icons in a grid instead of a list. */
-  grid?: boolean;
+  /** Note widget as a checklist: these lines with a tick each, instead of the text. */
+  list?: boolean;
+  items?: NoteItem[];
 }
+
+export interface NoteItem { text: string; done: boolean }
+
+/** Drawn without the glass panel: plain widgets, and notes (which are their own sheet of paper). */
+/** A note is a small sheet: its title and text stop here (they must fit on the desktop). */
+export const NOTE_TITLE_MAX = 40, NOTE_TEXT_MAX = 300;
+/** A checklist keeps to the same room as a text note: at most this many lines, and the same characters in all. */
+export const NOTE_ITEMS_MAX = 12;
+export function clampNote(p: { title: string; note: string; list?: boolean; items?: NoteItem[] }) {
+  let room = NOTE_TEXT_MAX;
+  const items = (p.items ?? []).slice(0, NOTE_ITEMS_MAX).map((i) => {
+    const text = String(i.text ?? "").replace(/\n/g, " ").slice(0, Math.max(0, room));
+    room -= text.length;
+    return { text, done: !!i.done };
+  });
+  return { title: p.title.slice(0, NOTE_TITLE_MAX), note: p.note.slice(0, NOTE_TEXT_MAX), list: !!p.list, items };
+}
+/** Switching a note between text and checklist keeps what was written: one line becomes one item, and back. */
+export const textToItems = (note: string, old: NoteItem[] = []): NoteItem[] =>
+  note.split("\n").map((l) => l.trim()).filter(Boolean).map((text) => ({ text, done: old.find((o) => o.text === text)?.done ?? false }));
+export const itemsToText = (items: NoteItem[]) => items.map((i) => i.text.trim()).filter(Boolean).join("\n");
+export const noGlass = (w: Widget) => !!w.plain || w.kind === "note";
 
 export const CLOCK_FACES: { id: ClockFace; label: string }[] = [
   { id: "digital", label: "Digital" },
@@ -57,7 +79,6 @@ export const WIDGET_SIZES: Record<WidgetKind, Record<WidgetSize, { w: number; h:
   weather: { s: { w: 2, h: 2 }, m: { w: 3, h: 2 }, l: { w: 4, h: 3 } },
   folder: { s: { w: 3, h: 3 }, m: { w: 4, h: 4 }, l: { w: 5, h: 5 } },
   note: { s: { w: 2, h: 2 }, m: { w: 3, h: 3 }, l: { w: 4, h: 4 } },
-  group: { s: { w: 3, h: 3 }, m: { w: 4, h: 4 }, l: { w: 5, h: 5 } },
 };
 
 export interface WidgetFrame { widget: Widget; cells: Rect }
@@ -72,15 +93,16 @@ export function usableColumns(grid: MonitorGrid, opts: LayoutOptions) {
 const hit = (a: Rect, b: Rect, gap = 0) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /** Widgets on this grid, pulled back on screen when the resolution changed. One that can't fit anywhere is left out. */
-export function widgetFrames(ws: Workspace, grid: MonitorGrid, opts: LayoutOptions): WidgetFrame[] {
+export function widgetFrames(ws: Workspace, grid: MonitorGrid, opts: LayoutOptions, avoid: Rect[] = []): WidgetFrame[] {
   const { lo, hi } = usableColumns(grid, opts);
-  // The empty column at the sides is for icon labels: a widget may be dropped right at the screen edge.
+  // Same rules as groups: the free column at the screen sides, and never on the notch / island.
   const out: WidgetFrame[] = [];
   for (const widget of ws.widgets ?? []) {
     const size = WIDGET_SIZES[widget.kind]?.[widget.size];
     if (!size || size.w > grid.cols || size.h > grid.rows) continue;
-    const c = clampCell(widget.cell, size, grid), want = { x: c.col, y: c.row, ...size };
-    const cells = out.some((o) => hit(o.cells, want)) ? scan(size, lo, hi, grid.rows, out.map((o) => o.cells)) : want;
+    const c = clampCell(widget.cell, size, grid), want = { x: Math.min(Math.max(lo, c.col), hi - size.w), y: c.row, ...size };
+    const taken = [...avoid, ...out.map((o) => o.cells)];
+    const cells = taken.some((o) => hit(o, want)) ? scan(size, lo, hi, grid.rows, taken) : want;
     if (cells) out.push({ widget, cells });
   }
   return out;
@@ -108,18 +130,19 @@ function occupied(layout: LayoutResult, gap: number): Rect[] {
 }
 
 /** A place for a new widget that moves nothing; null when the desktop is full. */
-export function freeWidgetCell(kind: WidgetKind, size: WidgetSize, layout: LayoutResult, grid: MonitorGrid, opts: LayoutOptions): Cell | null {
+export function freeWidgetCell(kind: WidgetKind, size: WidgetSize, layout: LayoutResult, grid: MonitorGrid, opts: LayoutOptions, avoid: Rect[] = []): Cell | null {
   const { lo, hi, gap } = usableColumns(grid, opts);
   const s = WIDGET_SIZES[kind][size];
-  const r = scan(s, lo, hi, grid.rows, occupied(layout, gap)) ?? scan(s, lo, hi, grid.rows, occupied(layout, 1));
+  const r = scan(s, lo, hi, grid.rows, [...avoid, ...occupied(layout, gap)]) ?? scan(s, lo, hi, grid.rows, [...avoid, ...occupied(layout, 1)]);
   return r && { col: r.x, row: r.y };
 }
 
 /** Can this widget sit at `cell` in `size` without touching a group or another widget? */
-export function widgetFits(w: Widget, cell: Cell, size: WidgetSize, layout: LayoutResult, grid: MonitorGrid, opts: LayoutOptions): boolean {
-  const { gap } = usableColumns(grid, opts);
+export function widgetFits(w: Widget, cell: Cell, size: WidgetSize, layout: LayoutResult, grid: MonitorGrid, opts: LayoutOptions, avoid: Rect[] = []): boolean {
+  const { lo, hi, gap } = usableColumns(grid, opts);
   const r = { x: cell.col, y: cell.row, ...WIDGET_SIZES[w.kind][size] };
-  if (r.x < 0 || r.y < 0 || r.x + r.w > grid.cols || r.y + r.h > grid.rows) return false;
+  if (r.x < lo || r.y < 0 || r.x + r.w > hi || r.y + r.h > grid.rows) return false;
+  if (avoid.some((a) => hit(a, r))) return false;
   return !layout.frames.some((f) => hit({ x: f.cells.x, y: f.cells.y - 1, w: f.cells.w, h: f.cells.h + 1 }, r, gap))
     && !(layout.widgets ?? []).some((f) => f.widget.id !== w.id && hit(f.cells, r));
 }
@@ -200,14 +223,3 @@ export function parseWeather(j: any, at: number): Weather {
 }
 
 export const degrees = (celsius: number, fahrenheit?: boolean) => `${Math.round(fahrenheit ? celsius * 1.8 + 32 : celsius)}°`;
-
-/** What a group widget shows: the group's name, colour and icon, and its items in the group's own order. */
-export interface GroupContents { name: string; color: string; icon?: string; items: { name: string; path: string }[] }
-export function groupContents(ws: Workspace, items: { id: string; name: string; parsingPath: string; hidden?: boolean }[], groupId: string | undefined): GroupContents | null {
-  const g = ws.groups.find((x) => x.id === groupId);
-  if (!g) return null;
-  const mine = items.filter((i) => !i.hidden && ws.assignments[i.id] === g.id);
-  const at = (id: string) => { const n = g.itemOrder.indexOf(id); return n < 0 ? 1e9 : n; };
-  mine.sort((a, b) => at(a.id) - at(b.id) || a.name.localeCompare(b.name));
-  return { name: g.name, color: g.color, ...(g.icon ? { icon: g.icon } : {}), items: mine.map((i) => ({ name: i.name, path: i.parsingPath })) };
-}

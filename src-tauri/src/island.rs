@@ -8,8 +8,9 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
 const SMALL: (f64, f64) = (318.0, 50.0);
-/// The whole window, logical px: room for the biggest shape.
-const FULL: (f64, f64) = (480.0, 210.0);
+/// The whole window, logical px: room for the biggest shape (island open with weather, a song with its cover, the
+/// volume and the tools row is ~270). Too small cut off the bottom corners; the window is cut to the shape anyway.
+const FULL: (f64, f64) = (480.0, 300.0);
 
 #[derive(Default)]
 struct Inner {

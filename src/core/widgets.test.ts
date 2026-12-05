@@ -5,7 +5,7 @@ import { groupRect, widgetRect } from "./glass";
 import { monitorGrid } from "./grid";
 import { computeLayout, DEFAULT_LAYOUT } from "./layout";
 import { stateFromScan } from "./scan";
-import { degrees, freeWidgetCell, hijriDate, monthGrid, parseWeather, skyOf, timeInWords, widgetFits, widgetFrames, type Widget } from "./widgets";
+import { clampNote, degrees, freeWidgetCell, hijriDate, itemsToText, monthGrid, NOTE_ITEMS_MAX, NOTE_TEXT_MAX, NOTE_TITLE_MAX, parseWeather, skyOf, textToItems, timeInWords, widgetFits, widgetFrames, type Widget } from "./widgets";
 
 const state = stateFromScan(structuredClone(singleMonitor4k), "fixture");
 const grid = monitorGrid(state, state.monitors[0]);
@@ -52,10 +52,11 @@ describe("screen edge", () => {
       expect(l.warnings.filter((x) => x.includes("overlaps"))).toEqual([]);
     }
   });
-  it("widgets may use the outer columns, and groups still stay clear of them", () => {
+  it("widgets keep the free side column like groups, and groups still stay clear of them", () => {
     const ws = { ...suggestWorkspace(state.items), widgets: [w("a", 0, 0), w("b", grid.cols - 3, 0)] };
     const l = computeLayout(state.items, ws, grid, opts);
-    expect(l.widgets!.map((f) => f.cells.x)).toEqual([0, grid.cols - 3]);
+    const m = grid.cols >= 8 ? (opts.edgeMargin ?? 1) : 0;
+    expect(l.widgets!.map((f) => f.cells.x)).toEqual([m, grid.cols - m - 3]);
     for (const f of l.frames) for (const x of l.widgets!) expect(over({ ...f.cells, y: f.cells.y - 1, h: f.cells.h + 1 }, x.cells)).toBe(false);
   });
 });
@@ -86,12 +87,42 @@ describe("text", () => {
   });
 });
 
-describe("group widget", () => {
-  it("lists the group's items in the group's order, without hidden ones", async () => {
-    const { groupContents } = await import("./widgets");
-    const ws = { groups: [{ id: "g", name: "Games", color: "#f00", order: 0, itemOrder: ["b", "a"], icon: "game" }], assignments: { a: "g", b: "g", c: "g", d: "x" } };
-    const items = [{ id: "a", name: "Alpha", parsingPath: "A" }, { id: "b", name: "Beta", parsingPath: "B" }, { id: "c", name: "Ce", parsingPath: "C", hidden: true }, { id: "d", name: "Other", parsingPath: "D" }];
-    expect(groupContents(ws, items, "g")).toEqual({ name: "Games", color: "#f00", icon: "game", items: [{ name: "Beta", path: "B" }, { name: "Alpha", path: "A" }] });
-    expect(groupContents(ws, items, "gone")).toBeNull();
+describe("note widget", () => {
+  it("is its own sheet of paper, never glass", async () => {
+    const { noGlass } = await import("./widgets");
+    expect(noGlass({ kind: "note" } as never)).toBe(true);
+    expect(noGlass({ kind: "clock" } as never)).toBe(false);
+    expect(noGlass({ kind: "clock", plain: true } as never)).toBe(true);
+  });
+});
+
+describe("widget gaps", () => {
+  it("two widgets side by side or stacked keep exactly the box gap, never overlap", async () => {
+    const { widgetRect } = await import("./glass");
+    for (const gap of [6, 8, 20, 48]) {
+      const a = widgetRect(state, grid, { x: 10, y: 3, w: 3, h: 3 }, gap), b = widgetRect(state, grid, { x: 13, y: 3, w: 2, h: 2 }, gap);
+      const c = widgetRect(state, grid, { x: 10, y: 6, w: 3, h: 2 }, gap), s = grid.monitor.dpi / 96;
+      expect(Math.abs(b.x - (a.x + a.w) - gap * s)).toBeLessThanOrEqual(2);
+      expect(Math.abs(c.y - (a.y + a.h) - gap * s)).toBeLessThanOrEqual(3);
+    }
+  });
+});
+
+describe("note checklist", () => {
+  it("switches text <-> checklist keeping what was written, and keeps ticks", () => {
+    const items = textToItems("milk\n\n  bread \neggs");
+    expect(items.map((i) => i.text)).toEqual(["milk", "bread", "eggs"]);
+    expect(itemsToText(items)).toBe("milk\nbread\neggs");
+    const again = textToItems("milk\nbread", [{ text: "milk", done: true }]);
+    expect(again[0].done).toBe(true);
+    expect(again[1].done).toBe(false);
+  });
+  it("keeps a checklist to the same room as a text note", () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({ text: `${i}`.repeat(40), done: i % 2 === 0 }));
+    const c = clampNote({ title: "x".repeat(99), note: "", list: true, items: many });
+    expect(c.items.length).toBeLessThanOrEqual(NOTE_ITEMS_MAX);
+    expect(c.items.reduce((n, i) => n + i.text.length, 0)).toBeLessThanOrEqual(NOTE_TEXT_MAX);
+    expect(c.title.length).toBeLessThanOrEqual(NOTE_TITLE_MAX);
+    expect(clampNote({ title: "", note: "", items: [{ text: "a\nb", done: false }] }).items[0].text).toBe("a b");
   });
 });

@@ -68,7 +68,7 @@ export function WallpaperPanel({ s }: { s: Studio }) {
     <div className="drawer-body wp">
       {s.isLive && !s.widgetsOn && <p className="note">{t("Wallpapers need “Live layer behind icons”.")} <button className="link" onClick={() => void s.setWidgetsOn(true)}>{t("Turn on")}</button></p>}
       {power}
-      {moving && !gpu && <p className="note">{t("Moving wallpapers play smoothly after Desktop Studio starts again: quit it from the tray icon and open it.")}</p>}
+      {moving && !gpu && <p className="note">{t("Moving wallpapers play smoothly after Desktop Studio starts again.")} <button className="link" onClick={() => void desktopLayer.restartApp()}>{t("Restart now")}</button></p>}
 
       <h3>{t("Built in")}</h3>
       <div className="wp-grid">

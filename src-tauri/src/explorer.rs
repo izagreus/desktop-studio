@@ -231,7 +231,7 @@ mod imp {
         std::thread::spawn(scan_on_this_thread).join().map_err(|_| "scan thread panicked".to_string())?
     }
 
-    fn write_on_this_thread(moves: Vec<MoveIn>) -> Result<usize, String> {
+    fn write_on_this_thread(moves: Vec<MoveIn>, persist: bool) -> Result<usize, String> {
         if moves.is_empty() {
             return Ok(0);
         }
@@ -277,6 +277,10 @@ mod imp {
             // SelectAndPositionItems only changes the live view. Explorer writes positions to its saved view
             // state (the IconLayouts bag) lazily, so a refresh (F5) or Explorer restart reloaded the OLD layout
             // and the icons jumped back. Ask the view to persist now (documented IShellView method).
+            // Skipped for the many small moves of a drag (it writes to disk each time); the drop persists.
+            if !persist {
+                return Ok(targets.len());
+            }
             if let Ok(sv) = fv.cast::<IShellView>() {
                 let _ = sv.SaveViewState();
             }
@@ -285,8 +289,8 @@ mod imp {
     }
 
     /// Positions icons only. Callers (the TS apply engine) snapshot first and verify with a fresh scan after.
-    pub fn set_positions(moves: Vec<MoveIn>) -> Result<usize, String> {
-        std::thread::spawn(move || write_on_this_thread(moves)).join().map_err(|_| "write thread panicked".to_string())?
+    pub fn set_positions(moves: Vec<MoveIn>, persist: bool) -> Result<usize, String> {
+        std::thread::spawn(move || write_on_this_thread(moves, persist)).join().map_err(|_| "write thread panicked".to_string())?
     }
 
     /// How many desktop icons are selected (read only). A click on an empty spot leaves none selected.
@@ -356,7 +360,7 @@ pub fn match_moves(ids: &[String], moves: &[MoveIn]) -> Result<Vec<(usize, WireP
 pub use imp::set_positions;
 
 #[cfg(not(windows))]
-pub fn set_positions(_moves: Vec<MoveIn>) -> Result<usize, String> {
+pub fn set_positions(_moves: Vec<MoveIn>, _persist: bool) -> Result<usize, String> {
     Err("not-available: the Explorer desktop exists only on Windows".into())
 }
 

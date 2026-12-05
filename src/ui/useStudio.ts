@@ -12,10 +12,10 @@ import { ALL_ON, normalizeFeatures, type Features, addProfile as withProfile, cl
 import { computeLayout, DEFAULT_LAYOUT, islandArea, PANEL_SPACING, UNSORTED } from "../core/layout";
 import { planFromLayout, planFromSnapshot } from "../core/plan";
 import { newId } from "../core/snapshots";
-import { groupStyle, normalizeStyle, type GroupStyle, type PanelStyle } from "../core/style";
+import { WIDGET_GAP, groupStyle, normalizeStyle, type GroupStyle, type LookPreset, type PanelStyle } from "../core/style";
 import type { DesktopState, Group, LayoutOptions, Plan, Point, Workspace } from "../core/types";
-import { groupContents, clampCell, freeWidgetCell, widgetFits, WIDGET_SIZES, weatherKey, type Widget, type WidgetKind, type WidgetSize } from "../core/widgets";
-import { useWeather } from "../platform/weather";
+import { clampCell, clampNote, freeWidgetCell, usableColumns, widgetFits, WIDGET_SIZES, weatherKey, type NoteItem, type Widget, type WidgetKind, type WidgetSize } from "../core/widgets";
+import { homePlace, useWeather } from "../platform/weather";
 import { island, ISLAND_LOOK, type IslandLook, type IslandMode } from "../platform/island";
 import { autostartApi, installerLanguage, platform, wallpaperApi, type WallInfo } from "../platform/api";
 import { desktopLayer, widgetKey, type LayerScene } from "../platform/desktopLayer";
@@ -63,6 +63,7 @@ export function useStudio() {
   const [shortcut, setShortcut] = useState(true);
   const [cleanKeys, setCleanKeys] = useState(true); // Ctrl+Alt+H
   const [searchKeys, setSearchKeys] = useState<boolean | null>(null); // Ctrl+Alt+F; null until the saved choice is read
+  const [noteKeys, setNoteKeys] = useState<boolean | null>(null); // Ctrl+Alt+N; null until the saved choice is read
   const [searchApps, setSearchApps] = useState(true); // quick search also finds Start menu apps
   const [cleanOn, setCleanOn] = useState(false); // everything is hidden right now
   const [langPref, setLangPrefState] = useState<LangPref>(storedLangPref);
@@ -95,7 +96,9 @@ export function useStudio() {
       const persisted = loaded.current ? null : await platform.load();
       const seen = stateRef.current?.items ?? [];
       setWorkspace((ws) => {
-        const base = ws ?? persisted?.workspace ?? null;
+        // Widget kinds that no longer exist (the old group widget: groups have a folder look now) are dropped.
+        const saved = persisted?.workspace && { ...persisted.workspace, widgets: persisted.workspace.widgets?.filter((w) => w.kind in WIDGET_SIZES) };
+        const base = ws ?? saved ?? null;
         return base ? mergeNewItems(carryRenames(base, seen, fresh.items), fresh.items).workspace : suggestWorkspace(fresh.items);
       });
       const first = !loaded.current;
@@ -115,6 +118,7 @@ export function useStudio() {
       }
       if (first) setSearchKeys(persisted?.prefs?.searchShortcut !== false);
       if (first) setSearchApps(persisted?.prefs?.searchApps !== false);
+      if (first) setNoteKeys(persisted?.prefs?.noteShortcut !== false);
       if (first && persisted?.recovered) {
         setError(persisted.recovered === "backup" ? t("Your settings file was damaged, so the last good copy was used.") : t("Your settings file was damaged, so the groups were started over. The damaged file was kept."));
       }
@@ -151,8 +155,8 @@ export function useStudio() {
     if (!workspace || !loaded.current) return;
     const { monitorId: _m, ...keep } = opts;
     // Never lose settings silently: if the file can't be written, say so (the change is still on screen).
-    void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused, island: islandMode, islandLook, wallpaper, profiles, features, shortcut, lang: langPref, theme, cleanShortcut: cleanKeys, searchShortcut: searchKeys ?? true, searchApps } }).catch((e) => setError(t("Your changes could not be saved: {e}", { e: String(e) })));
-  }, [workspace, opts, consent, paused, islandMode, islandLook, wallpaper, profiles, features, shortcut, langPref, theme, cleanKeys, searchKeys, searchApps]);
+    void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused, island: islandMode, islandLook, wallpaper, profiles, features, shortcut, lang: langPref, theme, cleanShortcut: cleanKeys, searchShortcut: searchKeys ?? true, searchApps, noteShortcut: noteKeys ?? true } }).catch((e) => setError(t("Your changes could not be saved: {e}", { e: String(e) })));
+  }, [workspace, opts, consent, paused, islandMode, islandLook, wallpaper, profiles, features, shortcut, langPref, theme, cleanKeys, searchKeys, searchApps, noteKeys]);
 
   // ---------------- derived layout ----------------
   const monitor = state?.monitors.find((m) => m.id === opts.monitorId) ?? state?.monitors[0];
@@ -261,7 +265,7 @@ export function useStudio() {
     if (widgetsOn || weActive || !features.groups || !wallpaperApi.available()) return;
     const info = await wallpaperApi.info();
     const slot = wallMonitorFor(info, g);
-    if (slot) await wallpaperApi.set(slot.devicePath, await renderForMonitor(st, g, l, info, style, styleFor)).catch(() => {});
+    if (slot) await wallpaperApi.set(slot.devicePath, await renderForMonitor(st, g, l, info, style, styleFor, undefined, PANEL_SPACING[opts.panelSpacing ?? "comfortable"].h, style.boxSpace)).catch(() => {});
     await refreshWall();
   };
   // Group panels switched on or off while they are drawn into the wallpaper.
@@ -439,7 +443,12 @@ export function useStudio() {
     return r.moved;
   };
   const renameGroup = (id: string, name: string) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, name: name.trim() || g.name } : g)));
-  const recolorGroup = (id: string, color: string) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, color } : g)));
+  // A colour picked by hand stays, even when a look later gives the other groups their old colours back.
+  const recolorGroup = (id: string, color: string) => setWorkspace((ws) => {
+    if (!ws) return ws;
+    const { [id]: _mine, ...before } = ws.colorsBefore ?? {};
+    return { ...ws, groups: ws.groups.map((g) => (g.id === id ? { ...g, color } : g)), ...(ws.colorsBefore ? { colorsBefore: before } : {}) };
+  });
   const addGroup = () => {
     const id = newId("group");
     updateGroups((gs) => [...gs, { id, name: t("New group"), color: SWATCHES[gs.length % SWATCHES.length], order: gs.length, itemOrder: [] }]);
@@ -490,6 +499,18 @@ export function useStudio() {
   // ---------------- clock, calendar, weather ----------------
   const widgets = workspace?.widgets ?? [];
   const weather = useWeather(widgets.flatMap((w) => (w.kind === "weather" && w.place ? [w.place] : [])));
+  // A weather widget without a city gets the city this PC is in; the user only picks one to see another place.
+  const needPlace = widgets.some((w) => w.kind === "weather" && !w.place);
+  useEffect(() => {
+    if (!needPlace || !tools.available()) return;
+    let stop = false;
+    void homePlace(getLang()).then((place) => {
+      if (stop || !place) return;
+      // Not an Undo step: nothing the user did.
+      setWorkspace((ws) => (ws ? { ...ws, widgets: (ws.widgets ?? []).map((w) => (w.kind === "weather" && !w.place ? { ...w, place } : w)) } : ws));
+    });
+    return () => { stop = true; };
+  }, [needPlace]);
   // Notch / floating island: speaks the widgets' language and shows the first weather widget's city.
   const clock = widgets.find((w) => w.kind === "clock"), sky = widgets.find((w) => w.kind === "weather" && w.place);
   // The island always sits on the main screen; the picked wallpaper is drawn only on the layer's screen.
@@ -515,15 +536,17 @@ export function useStudio() {
     setWorkspace((ws) => (ws ? { ...ws, widgets: fn(ws.widgets ?? []) } : ws));
     if (consent) changed(); // an Undo step; widgets only take free cells, so no icon has to move
   };
+  const lastAdded = useRef<Widget | null>(null);
   const addWidget = (kind: WidgetKind): string | null => {
     if (!layout || !grid) return null;
-    const size = (["m", "s"] as const).find((z) => freeWidgetCell(kind, z, layout, grid, opts));
-    const cell = size && freeWidgetCell(kind, size, layout, grid, opts);
+    const size = (["m", "s"] as const).find((z) => freeWidgetCell(kind, z, layout, grid, opts, avoid));
+    const cell = size && freeWidgetCell(kind, size, layout, grid, opts, avoid);
     if (!size || !cell) { setError(t("There is no free space on the desktop for another widget.")); return null; }
     const lang = getLang();
-    const w: Widget = { id: newId("widget"), kind, cell, size, color: SWATCHES[0], lang, ...(kind === "clock" ? { face: "digital" } : kind === "calendar" ? { hijri: lang === "ar" } : kind === "group" ? { group: [...(workspace?.groups ?? [])].sort((a, b) => a.order - b.order)[0]?.id, grid: true } : kind === "note" ? { color: "#f5c84c", note: "" } : {}) };
+    const w: Widget = { id: newId("widget"), kind, cell, size, color: SWATCHES[0], lang, ...(kind === "clock" ? { face: "digital" } : kind === "calendar" ? { hijri: lang === "ar" } : kind === "note" ? { color: "#f5c84c", note: "" } : {}) };
     setFeatures((f) => (f.widgets ? f : { ...f, widgets: true })); // adding one means they should show
     updateWidgets((ws) => [...ws, w]);
+    lastAdded.current = w;
     return w.id;
   };
   const removeWidget = (id: string) => updateWidgets((ws) => ws.filter((w) => w.id !== id));
@@ -541,20 +564,55 @@ export function useStudio() {
     // While icons are not arranged, the planned groups are not on the desktop: they must not block a widget.
     const layout = (paused || !consent) && !lastScene.current?.panels.length ? { ...planned, frames: [] } : planned;
     const size = to.size ?? f.widget.size, now = { col: f.cells.x, row: f.cells.y };
-    let cell = to.cell ? clampCell(to.cell, WIDGET_SIZES[f.widget.kind][size], grid) : now;
-    if (!widgetFits(f.widget, cell, size, layout, grid, opts)) {
+    const span = WIDGET_SIZES[f.widget.kind][size], use = usableColumns(grid, opts);
+    let cell = to.cell ? clampCell(to.cell, span, grid) : now;
+    if (to.cell) cell = { ...cell, col: Math.min(Math.max(use.lo, cell.col), use.hi - span.w) }; // the free column at the sides, like groups
+    if (!widgetFits(f.widget, cell, size, layout, grid, opts, avoid)) {
       if (to.cell) return false;
       // Growing next to the screen edge or a group: try the spots that still cover the old one, then any free one.
       const s = WIDGET_SIZES[f.widget.kind][size];
       const near = [];
       for (let dx = 0; dx < s.w; dx++) for (let dy = 0; dy < s.h; dy++) near.push({ col: now.col - dx, row: now.row - dy });
       const others = { ...layout, widgets: layout.widgets!.filter((x) => x.widget.id !== id) };
-      const found = near.find((c) => widgetFits(f.widget, c, size, layout, grid, opts)) ?? freeWidgetCell(f.widget.kind, size, others, grid, opts);
+      const found = near.find((c) => widgetFits(f.widget, c, size, layout, grid, opts, avoid)) ?? freeWidgetCell(f.widget.kind, size, others, grid, opts, avoid);
       if (!found) { setError(t("There is no free space for that size.")); return false; }
       cell = found;
     }
     updateWidgets((ws) => ws.map((w) => (w.id === id ? { ...w, cell, size } : w)));
     return true;
+  };
+
+  /** The note box was moved and/or resized on the desktop: land the note on the nearest free spot to where it was let go. */
+  const moveNote = (p: { id: string; dx: number; dy: number; size?: WidgetSize }) => {
+    const f = planned?.widgets?.find((x) => x.widget.id === p.id);
+    if (!f || !grid) return;
+    const size = p.size ?? f.widget.size;
+    const dc = Math.round(p.dx / grid.spacing.x), dr = Math.round(p.dy / grid.spacing.y);
+    if (!dc && !dr) { if (size !== f.widget.size) placeWidget(p.id, { size }); else void desktopLayer.sendDrag({ groupId: widgetKey(p.id), reset: true }); return; }
+    const spot = noteSpot(p);
+    if (spot && placeWidget(p.id, { cell: spot.cell, size })) return;
+    void desktopLayer.sendDrag({ groupId: widgetKey(p.id), reset: true });
+    setError(t("There is no free space for that size."));
+  };
+  /** Where a note let go at this offset (physical px) would land: the nearest free spot, without moving it. */
+  const noteSpot = (p: { id: string; dx: number; dy: number; size?: WidgetSize }) => {
+    const f = planned?.widgets?.find((x) => x.widget.id === p.id);
+    if (!f || !planned || !grid) return null;
+    const layout = (paused || !consent) && !lastScene.current?.panels.length ? { ...planned, frames: [] } : planned;
+    const size = p.size ?? f.widget.size, span = WIDGET_SIZES[f.widget.kind][size], use = usableColumns(grid, opts);
+    const base = { col: f.cells.x + Math.round(p.dx / grid.spacing.x), row: f.cells.y + Math.round(p.dy / grid.spacing.y) };
+    for (let d = 0; d <= 8; d++) for (let a = -d; a <= d; a++) for (let b = -d; b <= d; b++) {
+      if (Math.max(Math.abs(a), Math.abs(b)) !== d) continue;
+      let cell = clampCell({ col: base.col + a, row: base.row + b }, span, grid);
+      cell = { ...cell, col: Math.min(Math.max(use.lo, cell.col), use.hi - span.w) };
+      if (widgetFits(f.widget, cell, size, layout, grid, opts, avoid)) return { cell, span };
+    }
+    return null;
+  };
+  /** While the note box is dragged, the desktop shows the note where it would land, at its real size. */
+  const noteDrag = (p: { id: string; dx: number; dy: number; size?: WidgetSize }) => {
+    const s = noteSpot(p);
+    void desktopLayer.sendDrag(s ? { groupId: widgetKey(p.id), x: s.cell.col, y: s.cell.row, w: s.span.w, h: s.span.h } : { groupId: widgetKey(p.id), reset: true });
   };
 
   // ---------------- arrangement ----------------
@@ -584,6 +642,32 @@ export function useStudio() {
     ...(ws.widgets ? { widgets: ws.widgets.map((w) => (widgetKey(w.id) === id ? { ...w, style: fn(w.style) } : w)) } : {}),
   } : ws));
   const setGroupStyle = (id: string, patch: GroupStyle) => editStyle(id, (st) => ({ ...(st ?? {}), ...patch }));
+  /** A suggested look in one step (one Undo). For All groups it also clears the groups' own look values, so every
+   *  group shows it, and a palette recolours the groups in order; for one group it sets only that group. */
+  const applyPreset = (p: LookPreset, groupId?: string) => {
+    if (groupId) return editStyle(groupId, (st) => ({ ...(st ?? {}), ...p.style }));
+    const keys = Object.keys(p.style);
+    const clean = <T extends { style?: GroupStyle }>(x: T): T => {
+      if (!x.style) return x;
+      const rest = Object.fromEntries(Object.entries(x.style).filter(([k]) => !keys.includes(k))) as GroupStyle;
+      return { ...x, style: Object.keys(rest).length ? rest : undefined };
+    };
+    setWorkspace((ws) => {
+      if (!ws) return ws;
+      const order = [...ws.groups].sort((a, b) => a.order - b.order).map((g) => g.id);
+      // A palette keeps the groups' own colours aside the first time; a look without one gives them back.
+      const before = ws.colorsBefore ?? Object.fromEntries(ws.groups.map((g) => [g.id, g.color]));
+      const color = (g: Group) => (p.palette ? p.palette[order.indexOf(g.id) % p.palette.length] : ws.colorsBefore?.[g.id] ?? g.color);
+      const { colorsBefore: _old, ...rest } = ws;
+      return {
+        ...rest,
+        ...(p.palette ? { colorsBefore: before } : {}),
+        style: normalizeStyle({ ...normalizeStyle(ws.style), ...p.style }),
+        groups: ws.groups.map((g) => clean({ ...g, color: color(g) })),
+        ...(ws.widgets ? { widgets: ws.widgets.map(clean) } : {}),
+      };
+    });
+  };
   const resetGroupStyle = (groupId: string, keys?: (keyof PanelStyle)[]) =>
     editStyle(groupId, (st) => {
       if (!keys) return undefined;
@@ -609,13 +693,14 @@ export function useStudio() {
   const lastScene = useRef<Omit<LayerScene, "style"> | null>(null);
   const appliedScene = useMemo(() => {
     if (!isLive || !state || !grid || !layout || !plan || plan.moves.length > tolerance) return null;
-    const sc = glassScene(state, grid, layout);
+    const sc = glassScene(state, grid, layout, PANEL_SPACING[opts.panelSpacing ?? "comfortable"].h, style.boxSpace, (id) => !styleFor(id).folder);
     const positions: Record<string, Point> = {};
-    for (const id of Object.keys(layout.placements)) { const it = state.items.find((i) => i.id === id); if (it) positions[id] = it.position; }
+    const items: Record<string, { name: string; path: string }> = {}; // the edit overlay draws them while a group is dragged
+    for (const id of Object.keys(layout.placements)) { const it = state.items.find((i) => i.id === id); if (it) { positions[id] = it.position; items[id] = { name: it.name, path: it.parsingPath }; } }
     return {
       monitor: grid.monitor.bounds, panels: sc.panels,
       frames: layout.frames.map((f) => ({ groupId: f.groupId, name: f.name, x: f.cells.x, y: f.cells.y, w: f.cells.w, h: f.cells.h })),
-      spacing: grid.spacing, scale: sc.scale, positions, wallpaper: originalWallpaper(wallInfo, grid),
+      spacing: grid.spacing, scale: sc.scale, positions, items, wallpaper: originalWallpaper(wallInfo, grid),
       grid: {
         ox: grid.origin.x, oy: grid.origin.y, colStart: grid.colStart, rowStart: grid.rowStart, cols: grid.cols, rows: grid.rows,
         margin: grid.cols >= 8 ? (opts.edgeMargin ?? 1) : 0, gap: PANEL_SPACING[opts.panelSpacing ?? "comfortable"].h,
@@ -625,15 +710,14 @@ export function useStudio() {
         .filter(([, c]) => c.col >= f.cells.x && c.col < f.cells.x + f.cells.w && c.row >= f.cells.y && c.row < f.cells.y + f.cells.h)
         .sort(([, a], [, b]) => a.row - b.row || a.col - b.col).map(([id]) => id)])),
     };
-  }, [isLive, state, grid, layout, plan, wallInfo, tolerance, opts.edgeMargin, opts.panelSpacing, avoid]);
+  }, [isLive, state, grid, layout, plan, wallInfo, tolerance, opts.edgeMargin, opts.panelSpacing, avoid, style.boxSpace, style.folder, workspace]);
 
   /** Widgets are drawn even while icons are out of place. */
   const widgetScene = useMemo(() => {
     if (!isLive || !state || !grid || !layout?.widgets) return { widgets: [], frames: [] };
     return {
       edges: screenEdges(state, grid),
-      widgets: layout.widgets.map((f) => ({ widget: f.widget, rect: widgetRect(state, grid, f.cells), style: styleFor(widgetKey(f.widget.id)), weather: f.widget.place && weather[weatherKey(f.widget.place)],
-        ...(f.widget.kind === "group" && workspace ? { group: groupContents(workspace, state.items, f.widget.group) } : {}) })),
+      widgets: layout.widgets.map((f) => ({ widget: f.widget, rect: widgetRect(state, grid, f.cells, Math.min(style.boxSpace, WIDGET_GAP)), style: styleFor(widgetKey(f.widget.id)), weather: f.widget.place && weather[weatherKey(f.widget.place)] })),
       frames: layout.widgets.map((f) => ({ groupId: widgetKey(f.widget.id), name: f.widget.kind, ...f.cells, sizes: WIDGET_SIZES[f.widget.kind] })),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -704,8 +788,8 @@ export function useStudio() {
     await desktopLayer.openEdit(grid.monitor.bounds).catch((e) => setError(String(e)));
   };
   const closeEdit = () => desktopLayer.closeEdit().catch(() => {});
-  const ref = useRef({ openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets, dressed, switchProfile });
-  ref.current = { openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets, dressed, switchProfile };
+  const ref = useRef({ openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets, dressed, switchProfile, workspace, setWidget, removeWidget, moveNote, noteDrag, addWidget });
+  ref.current = { openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets, dressed, switchProfile, workspace, setWidget, removeWidget, moveNote, noteDrag, addWidget };
   // Profiles with a switch time: checked every half minute. Moving icons waits while a game or other full-screen
   // app runs, while editing, and while icons are still moving; a profile picked by hand afterwards stays.
   const profRef = useRef(profiles);
@@ -809,7 +893,7 @@ export function useStudio() {
     void desktopLayer.cleanShortcut(cleanKeys).catch((e) => setError(t("Ctrl+Alt+H could not be changed: {e}", { e: String(e) })));
   }, [cleanKeys]);
   // Double-clicks on the desktop open files in folder and group widgets: only listened for while one is on the desktop.
-  const portals = (workspace?.widgets ?? []).some((w) => w.kind === "folder" || w.kind === "group");
+  const portals = (workspace?.widgets ?? []).some((w) => w.kind === "folder" || w.kind === "note");
   useEffect(() => {
     if (!isLive || !tools.available()) return;
     void tools.desktopClicks(portals).catch(() => {});
@@ -818,17 +902,63 @@ export function useStudio() {
     if (!isLive || !tools.available()) return;
     let off: (() => void) | undefined, gone = false;
     void tools.onDesktopDblClick(async ({ x, y }) => {
-      const path = await tools.probePortal(x, y).catch(() => null);
-      if (path) void tools.open(path).catch((e) => setError(String(e)));
+      const hit = await tools.probePortal(x, y).catch(() => null);
+      if (!hit) return;
+      if (hit.path.startsWith("note:")) {
+        noteOpen.current = hit.path.slice(5);
+        noteRect.current = hit.rect ?? null;
+        noteFresh.current = false;
+        if (hit.rect) void tools.noteOpen(hit.rect).catch((e) => setError(String(e)));
+        sendNote();
+        return;
+      }
+      void tools.open(hit.path).catch((e) => setError(String(e)));
     }).then((u) => { if (gone) u(); else off = u; });
     return () => { gone = true; off?.(); };
   }, [isLive]);
+  // The note box (double-click on a note): it asks for the note when it is ready, and sends changes and deletes back.
+  const noteOpen = useRef<string | null>(null);
+  const noteRect = useRef<{ x: number; y: number; w: number; h: number } | null>(null); // where the note is (physical px): the box grows out of it
+  const noteFresh = useRef(false); // made by the shortcut: closed empty, it goes away again
+  const sendNote = (made?: Widget) => {
+    const w = made ?? ref.current.workspace?.widgets?.find((x) => x.id === noteOpen.current);
+    if (w) void import("@tauri-apps/api/event").then((ev) => ev.emitTo("note", "note-load", {
+      id: w.id, title: w.title ?? "", note: w.note ?? "", list: !!w.list, items: w.items ?? [], lang: w.lang, color: w.color, size: w.size,
+      from: noteRect.current, fresh: noteFresh.current,
+    })).catch(() => {});
+  };
+  /** Ctrl+Alt+N: the box is already open in the middle of the screen (Rust); make the note and fill it. */
+  const quickNote = () => {
+    const id = ref.current.addWidget("note");
+    const w = id ? lastAdded.current : null;
+    if (!w) { void tools.noteHide().catch(() => {}); return; }
+    noteOpen.current = w.id; noteRect.current = null; noteFresh.current = true;
+    sendNote(w);
+  };
+  useEffect(() => {
+    if (!tools.available()) return;
+    const offs = import("@tauri-apps/api/event").then((ev) => Promise.all([
+      ev.listen("note-ready", () => sendNote()),
+      ev.listen("note-quick", () => quickNote()),
+      ev.listen<{ id: string; title: string; note: string; list?: boolean; items?: NoteItem[] }>("note-save", ({ payload: p }) => ref.current.setWidget(p.id, clampNote(p))),
+      ev.listen<{ id: string }>("note-delete", ({ payload: p }) => ref.current.removeWidget(p.id)),
+      ev.listen<{ id: string; dx: number; dy: number; size?: WidgetSize }>("note-place", ({ payload: p }) => ref.current.moveNote(p)),
+      ev.listen<{ id: string; dx: number; dy: number; size?: WidgetSize }>("note-drag", ({ payload: p }) => ref.current.noteDrag(p)),
+    ]));
+    return () => void offs.then((l) => l.forEach((u) => u()));
+  }, []);
   const searchSet = useRef(false); // not registered until the saved choice is known
   useEffect(() => {
     if (searchKeys === null || searchSet.current === searchKeys || !tools.available() || !isLive) return;
     searchSet.current = searchKeys;
     void tools.searchShortcut(searchKeys).catch((e) => setError(t("Ctrl+Alt+F could not be changed: {e}", { e: String(e) })));
   }, [searchKeys, isLive]);
+  const noteSet = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (noteKeys === null || noteSet.current === noteKeys || !tools.available() || !isLive) return;
+    noteSet.current = noteKeys;
+    void tools.noteShortcut(noteKeys).catch((e) => setError(t("Ctrl+Alt+N could not be changed: {e}", { e: String(e) })));
+  }, [noteKeys, isLive]);
   useEffect(() => {
     if (!desktopLayer.available()) return;
     let off: (() => void) | undefined, gone = false;
@@ -873,11 +1003,11 @@ export function useStudio() {
     consent, askConsent, allow, notNow, paused, setPaused, arrange, undo, canUndo: undoCount > 0, restoreOriginal,
     renameGroup, recolorGroup, setGroupIcon, setGroupRules, sortByRules, addGroup, removeGroup, moveGroup, assignItem, resetGroups, resetSettings,
     setArrange, pinGroup, resizeGroup, tidyUp,
-    style, styleFor, setStyle, setGroupStyle, resetGroupStyle,
+    style, styleFor, setStyle, setGroupStyle, resetGroupStyle, applyPreset,
     widgets, weather, addWidget, removeWidget, setWidget, placeWidget,
     profiles, addProfile, renameProfile, removeProfile, switchProfile, setProfileTime,
     islandMode, setIslandMode, islandLook, setIslandLook, wallpaper, setWallpaper,
-    features, setFeature: (patch: Partial<Features>) => setFeatures((f) => ({ ...f, ...patch })), shortcut, setShortcut, cleanKeys, setCleanKeys, searchKeys: searchKeys ?? true, setSearchKeys, searchApps, setSearchApps, openSearch: () => void tools.searchToggle(), cleanOn, toggleClean, langPref, setLangPref, theme, setTheme,
+    features, setFeature: (patch: Partial<Features>) => setFeatures((f) => ({ ...f, ...patch })), shortcut, setShortcut, cleanKeys, setCleanKeys, searchKeys: searchKeys ?? true, setSearchKeys, noteKeys: noteKeys ?? true, setNoteKeys, searchApps, setSearchApps, openSearch: () => void tools.searchToggle(), cleanOn, toggleClean, langPref, setLangPref, theme, setTheme,
     widgetsOn, setWidgetsOn, widgetError, weActive, editing, openEdit, closeEdit, autostart, setAutostart,
   };
 }

@@ -1,5 +1,5 @@
 // Renders the desktop wallpaper with frosted-glass group panels and name tags (canvas, runs in the webview).
-import type { GlassPanel, GlassScene } from "../core/glass";
+import { panelBox, type GlassPanel, type GlassScene } from "../core/glass";
 import { cornerRadius, panelColor, rgba, type PanelStyle } from "../core/style";
 import type { Rect } from "../core/types";
 import { GROUP_ICONS, isGroupIcon } from "../core/groupIcons";
@@ -81,18 +81,18 @@ function glassShape(ctx: OffscreenCanvasRenderingContext2D, base: OffscreenCanva
   ctx.beginPath(); ctx.roundRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, radius); ctx.stroke();
 }
 
-function nameTag(ctx: OffscreenCanvasRenderingContext2D, base: OffscreenCanvas, p: GlassPanel, s: number, st: PanelStyle) {
-  const fontPx = Math.round(15 * s);
+function nameTag(ctx: OffscreenCanvasRenderingContext2D, base: OffscreenCanvas, p: GlassPanel, s: number, st: PanelStyle, inside?: Rect & { head: number }) {
+  const fontPx = inside ? Math.round(Math.min(inside.head * 0.3, 18.6 * s)) : Math.round(15 * s);
   ctx.font = `600 ${fontPx}px "Segoe UI Variable Display", "Segoe UI", sans-serif`;
   const dot = Math.round(4.5 * s);
   const padX = Math.round(12 * s);
   const textW = ctx.measureText(p.name).width;
-  const h = p.label!.h;
+  const h = inside ? inside.head : p.label!.h;
   const icon = isGroupIcon(p.icon) ? GROUP_ICONS[p.icon] : null;
   const lead = icon ? Math.round(fontPx * 1.05) : dot * 2; // the icon, or the coloured dot, before the name
   const w = Math.min(padX * 2 + lead + Math.round(8 * s) + textW, p.rect.w);
-  const r = { x: p.label!.x, y: p.label!.y, w, h };
-  glassShape(ctx, base, r, h / 2, s, panelColor(st, p.color), { ...st, opacity: Math.max(st.opacity, 0.6) }, 0.5);
+  const r = inside ? { x: inside.x + Math.round(4 * s), y: inside.y, w: inside.w - Math.round(8 * s), h } : { x: p.label!.x, y: p.label!.y, w, h };
+  if (!inside) glassShape(ctx, base, r, h / 2, s, panelColor(st, p.color), { ...st, opacity: Math.max(st.opacity, 0.6) }, 0.5);
   const cy = r.y + h / 2;
   if (icon) {
     const k = lead / 24;
@@ -127,8 +127,9 @@ export async function renderGlassWallpaper(scene: GlassScene, bg: Background, st
   const out = new OffscreenCanvas(W, H);
   const ctx = out.getContext("2d")!;
   ctx.drawImage(base, 0, 0);
-  for (const p of scene.panels) { const st = p.style ?? style; glassShape(ctx, base, p.rect, cornerRadius(st, p.rect.w, p.rect.h), s, panelColor(st, p.color), st, 1); }
-  if (style.labels) for (const p of scene.panels) if (p.label) nameTag(ctx, base, p, s, p.style ?? style);
+  for (const p of scene.panels) { const st = p.style ?? style, b = panelBox(p, st); glassShape(ctx, base, b, cornerRadius(st, b.w, b.h), s, panelColor(st, p.color), st, 1); }
+  // Folder look: the name goes inside the top of the box, without its own tag.
+  for (const p of scene.panels) if (p.label && (p.style ?? style).folder) { const b = panelBox(p, p.style ?? style); nameTag(ctx, base, p, s, p.style ?? style, b.head ? b : undefined); }
   return out.convertToBlob({ type: "image/png" });
 }
 

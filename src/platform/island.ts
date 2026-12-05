@@ -17,6 +17,7 @@ export const GLASS_TINT = 0.35;
 export interface Backdrop { monitor: Rect; wallpaper: { path: string | null; mode: number; color: string }; custom: Wallpaper | null }
 export interface IslandInfo { backdrop?: Backdrop | null; mode: "notch" | "island"; look: IslandLook; lang: Lang; hour12: boolean; weather?: Weather; place?: string; fahrenheit?: boolean }
 /** From Windows: battery (null without one), apps using the microphone / camera now, the microphone's mute. */
+export interface IslandVolume { level: number; muted: boolean }
 export interface IslandStatus { battery: { percent: number; charging: boolean; plugged: boolean } | null; mic: string[]; camera: string[]; micMuted: boolean | null }
 export interface Media { title: string; artist: string; playing: boolean }
 export interface Art { title: string; artist: string; url: string }
@@ -49,5 +50,8 @@ export const island = {
   onHidden: (cb: (hidden: boolean) => void) => on<boolean>("island-hidden", cb),
   status: (battery: boolean, privacy: boolean) => (isTauri() ? call<IslandStatus>("island_status", { battery, privacy })
     : Promise.resolve<IslandStatus>({ battery: q().has("nobattery") ? null : { percent: 64, charging: false, plugged: false }, mic: q().has("mic") ? ["Discord"] : [], camera: q().has("cam") ? ["Teams"] : [], micMuted: false })),
+  /** The PC sound volume 0..1 and mute; null without a sound device. */
+  volume: () => (isTauri() ? call<IslandVolume | null>("volume_get") : Promise.resolve<IslandVolume | null>({ level: 0.45, muted: false })),
+  setVolume: (level: number | null, mute: boolean | null = null) => (isTauri() ? call<void>("volume_set", { level, mute }) : Promise.resolve()),
   micMute: (mute: boolean) => (isTauri() ? call<boolean>("mic_mute", { mute }) : Promise.resolve(mute)),
 };

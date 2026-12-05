@@ -1,6 +1,6 @@
 //! Small facts for the notch / island: the battery, which apps are using the microphone or the camera right now,
 //! and the microphone's mute switch. Everything is read from what Windows already keeps; nothing is listened to.
-//! The only change it can make is muting or unmuting the microphones, and only when the user presses the button.
+//! It changes only the microphones' mute switch and the sound volume, and only when the user presses or drags in the island.
 use serde::Serialize;
 
 #[derive(Serialize, Default)]
@@ -66,6 +66,44 @@ pub async fn mic_mute(mute: bool) -> Result<bool, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// The PC's sound volume (0..1) and mute switch, for the slider in the notch / island.
+#[derive(Serialize, Clone, Copy)]
+pub struct Volume {
+    level: f32,
+    muted: bool,
+}
+
+/// None when there is no sound device.
+#[tauri::command]
+pub async fn volume_get() -> Option<Volume> {
+    tauri::async_runtime::spawn_blocking(|| {
+        #[cfg(windows)]
+        unsafe {
+            return win::volume();
+        }
+        #[cfg(not(windows))]
+        None
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// Sets the volume and/or the mute switch (only when the user moves the slider or presses the button).
+#[tauri::command]
+pub async fn volume_set(level: Option<f32>, mute: Option<bool>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(windows)]
+        unsafe {
+            return win::set_volume(level, mute).map_err(|e| e.to_string());
+        }
+        #[cfg(not(windows))]
+        Err::<(), String>(format!("not on this system ({level:?} {mute:?})"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// "C:#Program Files#Discord#app#Discord.exe" -> "Discord"; "Microsoft.WindowsCamera_8wekyb3d8bbwe" -> "WindowsCamera".
 pub fn app_name(key: &str, packaged: bool) -> String {
     if packaged {
@@ -87,7 +125,7 @@ mod win {
     use windows::core::Interface;
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::Media::Audio::{
-        eCapture, AudioSessionStateActive, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator,
+        eCapture, eMultimedia, eRender, AudioSessionStateActive, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator,
         MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
     };
     use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
@@ -231,6 +269,33 @@ mod win {
             let _ = v.SetMute(mute, std::ptr::null());
         }
         Ok(mic_muted().unwrap_or(false))
+    }
+
+    /// The speakers or headphones Windows plays to now (the same one the taskbar's volume shows).
+    unsafe fn speaker() -> windows::core::Result<IAudioEndpointVolume> {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+        all.GetDefaultAudioEndpoint(eRender, eMultimedia)?.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None)
+    }
+
+    pub unsafe fn volume() -> Option<super::Volume> {
+        let v = speaker().ok()?;
+        Some(super::Volume { level: v.GetMasterVolumeLevelScalar().ok()?, muted: v.GetMute().ok()?.as_bool() })
+    }
+
+    /// Raising the volume also unmutes, like the taskbar's slider.
+    pub unsafe fn set_volume(level: Option<f32>, mute: Option<bool>) -> windows::core::Result<()> {
+        let v = speaker()?;
+        if let Some(l) = level {
+            v.SetMasterVolumeLevelScalar(l.clamp(0.0, 1.0), std::ptr::null())?;
+            if l > 0.0 && mute.is_none() {
+                let _ = v.SetMute(false, std::ptr::null());
+            }
+        }
+        if let Some(m) = mute {
+            v.SetMute(m, std::ptr::null())?;
+        }
+        Ok(())
     }
 
 }

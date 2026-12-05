@@ -8,6 +8,7 @@ mod clean;
 mod status;
 mod render;
 mod tools;
+mod note;
 mod search;
 mod apps;
 mod icons;
@@ -32,9 +33,11 @@ async fn scan_desktop() -> Result<explorer::ScanPayload, String> {
 
 /// Live icon positioning (Stage 3). Only called by the UI after the user confirms a specific plan;
 /// the TS engine snapshots before and verifies/rolls back after. Returns the number of icons positioned.
+/// `persist: false` while a group is being dragged in the edit overlay: the view is only saved on the drop.
 #[tauri::command]
-async fn set_desktop_positions(moves: Vec<explorer::MoveIn>) -> Result<usize, String> {
-    tauri::async_runtime::spawn_blocking(move || explorer::set_positions(moves)).await.map_err(|e| e.to_string())?
+async fn set_desktop_positions(moves: Vec<explorer::MoveIn>, persist: Option<bool>) -> Result<usize, String> {
+    let persist = persist.unwrap_or(true);
+    tauri::async_runtime::spawn_blocking(move || explorer::set_positions(moves, persist)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -371,6 +374,14 @@ pub fn run() {
                     desktop_layer::prewarm_edit(&h);
                 });
             }
+            // The note box too, so the quick-note shortcut (Ctrl+Alt+N) opens it at once.
+            {
+                let h = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio_sleep(3500).await;
+                    note::prewarm(&h);
+                });
+            }
             // Ctrl+Alt+E from anywhere (e.g. the desktop) toggles "Edit desktop" mode in the main window;
             // Ctrl+Alt+H hides / shows everything on the desktop, taskbar included.
             #[cfg(desktop)]
@@ -387,6 +398,8 @@ pub fn run() {
                                 clean::toggle(app);
                             } else if shortcut.key == Code::KeyF {
                                 search::toggle(app);
+                            } else if shortcut.key == Code::KeyN {
+                                note::quick(app);
                             } else {
                                 let _ = app.emit_to("main", "edit-toggle", ());
                             }
@@ -398,6 +411,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             render::render_gpu,
+            render::render_restart,
             tools::open_item,
             tools::open_feedback,
             tools::save_look,
@@ -406,6 +420,9 @@ pub fn run() {
             icons::item_icons,
             desktop_clicks::desktop_clicks,
             search::search_ready,
+            note::note_open,
+            note::note_hide,
+            note::note_shortcut,
             apps::start_apps,
             search::search_hide,
             search::search_toggle,
@@ -417,6 +434,8 @@ pub fn run() {
             clean_toggle,
             status::island_status,
             status::mic_mute,
+            status::volume_get,
+            status::volume_set,
             scan_desktop,
             set_desktop_positions,
             list_snapshots,

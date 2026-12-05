@@ -47,7 +47,7 @@ export function makeLook(ws: Workspace, extras: LookExtras): LookFile {
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isColor = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{3,8}$/i.test(v);
-const WIDGET_KINDS = ["clock", "calendar", "weather", "folder", "note", "group"];
+const WIDGET_KINDS = ["clock", "calendar", "weather", "folder", "note"];
 
 /** Reads a look file. Anything broken or unknown is left out; a file that is not a look at all gives null. */
 export function parseLook(text: string): LookFile | null {

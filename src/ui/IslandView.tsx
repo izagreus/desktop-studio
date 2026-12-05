@@ -1,8 +1,8 @@
 // The notch / floating island: time and weather, and the playing song with its buttons while the mouse is on it.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type WheelEvent } from "react";
 import { degrees, skyOf } from "../core/widgets";
-import { t as tr } from "../core/i18n";
-import { island, showOf, type Art, type IslandInfo, type IslandStatus, type Media } from "../platform/island";
+import { t as tr, type Lang } from "../core/i18n";
+import { island, showOf, type Art, type IslandInfo, type IslandStatus, type IslandVolume, type Media } from "../platform/island";
 import { rgba } from "../core/style";
 import { IslandGlass } from "./IslandGlass";
 import { clockParts, SkyIcon, useNow } from "./WidgetFace";
@@ -40,6 +40,56 @@ function Bars() {
   return <span className="isl-bars" ref={box} aria-hidden><i /><i /><i /><i /></span>;
 }
 
+/** Speaker with as many sound waves as the volume is high; crossed out when muted. */
+function Speaker({ level, muted }: { level: number; muted: boolean }) {
+  const waves = muted || level === 0 ? 0 : level < 0.34 ? 1 : level < 0.67 ? 2 : 3;
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden>
+      <path d="M3.5 9.2v5.6h3.8l4.9 4.2V5L7.3 9.2z" fill="currentColor" />
+      <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+        {muted ? <path d="M16 9.5l5 5M21 9.5l-5 5" /> : <>
+          <path d="M15.2 9.6a3.4 3.4 0 0 1 0 4.8" opacity={waves >= 1 ? 1 : 0.25} />
+          <path d="M17.6 7.4a6.6 6.6 0 0 1 0 9.2" opacity={waves >= 2 ? 1 : 0.25} />
+          <path d="M20 5.2a9.8 9.8 0 0 1 0 13.6" opacity={waves >= 3 ? 1 : 0.25} />
+        </>}
+      </g>
+    </svg>
+  );
+}
+
+/** The PC's volume: a thin line that grows thicker under the mouse, dragged or clicked anywhere along it. Changes go
+ *  to Windows as you drag (one at a time, the newest wins), so it follows the finger without flooding. */
+function VolumeRow({ vol, setVol, lang }: { vol: IslandVolume; setVol: (v: IslandVolume) => void; lang: Lang }) {
+  const track = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState(false);
+  const level = vol.muted ? 0 : vol.level;
+  const at = (x: number) => { const r = track.current!.getBoundingClientRect(); return Math.min(1, Math.max(0, (x - r.left) / r.width)); };
+  const change = (l: number) => { const v = { level: Math.round(l * 100) / 100, muted: false }; setVol(v); sendVolume(v.level); };
+  return (
+    <div className={`isl-vol ${drag ? "drag" : ""} ${vol.muted ? "muted" : ""}`}>
+      <button className="isl-vol-btn" aria-label={vol.muted ? tr("Unmute sound", undefined, lang) : tr("Mute sound", undefined, lang)}
+        onClick={() => { const v = { ...vol, muted: !vol.muted }; setVol(v); void island.setVolume(null, v.muted); }}>
+        <Speaker level={vol.level} muted={vol.muted} />
+      </button>
+      <div ref={track} className="isl-vol-track" dir="ltr" role="slider" tabIndex={0} aria-label={tr("Volume", undefined, lang)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)}
+        style={{ ["--v" as string]: `${level * 100}%` }}
+        onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); setDrag(true); change(at(e.clientX)); }}
+        onPointerMove={(e) => { if (drag) change(at(e.clientX)); }}
+        onPointerUp={() => setDrag(false)} onPointerCancel={() => setDrag(false)}
+        onKeyDown={(e) => { const d = e.key === "ArrowRight" || e.key === "ArrowUp" ? 0.02 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -0.02 : 0; if (d) { e.preventDefault(); change(Math.min(1, Math.max(0, level + d))); } }}>
+        <i className="fill" /><i className="knob" />
+      </div>
+      <bdi className="isl-vol-pct" dir="ltr">{Math.round(level * 100)}</bdi>
+    </div>
+  );
+}
+let volBusy = false, volNext: number | null = null;
+function sendVolume(level: number) {
+  if (volBusy) { volNext = level; return; }
+  volBusy = true;
+  void island.setVolume(level).catch(() => {}).finally(() => { volBusy = false; if (volNext !== null) { const n = volNext; volNext = null; sendVolume(n); } });
+}
+
 export function IslandView() {
   const [info, setInfo] = useState<IslandInfo | null>(null);
   const [media, setMedia] = useState<Media | null>(null);
@@ -49,6 +99,8 @@ export function IslandView() {
   const [timerEnd, setTimerEnd] = useState<number | null>(() => { const v = Number(localStorage.getItem(TIMER_KEY)); return v > Date.now() ? v : null; });
   const [ring, setRing] = useState(false); // the timer just ended
   const [plugFlash, setPlugFlash] = useState(false);
+  const [vol, setVol] = useState<IslandVolume | null>(null);
+  const volHeld = useRef(0); // just changed here: the next reads may still show the old value
   const now = useNow(timerEnd !== null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -83,6 +135,15 @@ export function IslandView() {
     const t = setTimeout(() => { startTimer(null); setRing(true); setTimeout(() => setRing(false), 15000); }, Math.max(0, timerEnd - Date.now()));
     return () => clearTimeout(t);
   }, [timerEnd]);
+  // The volume is read while it is open (it also changes from the keyboard's volume keys and the taskbar).
+  const setVolHere = (v: IslandVolume) => { volHeld.current = Date.now(); setVol(v); };
+  useEffect(() => {
+    if (!open || hidden) return;
+    const get = () => { if (Date.now() - volHeld.current > 1200) void island.volume().then(setVol).catch(() => {}); };
+    get();
+    const t = setInterval(get, 700);
+    return () => clearInterval(t);
+  }, [open, hidden]);
   const ask = () => void island.media().then(setMedia).catch(() => setMedia(null));
   useEffect(() => {
     if (hidden) return; // a game is running: no polling
@@ -115,7 +176,7 @@ ${media.artist}` : "";
   const badge = ring ? "ring" : timerEnd ? "timer" : batAlert ? "battery" : null;
   const tools = timerOn || micKnown || !!bat;
   // The notch's grid puts an 8 px gap before the row, the island's column does not: measured row height.
-  const extra = open && tools ? (mode === "notch" ? 46 : 40) : 0;
+  const extra = (open && tools ? (mode === "notch" ? 46 : 40) : 0) + (open && vol ? 34 : 0);
   const shape = shapeOf(mode, open, media, !!info?.weather, !!coverUrl, extra, badge ? 64 : 0);
   // The window is cut to the shape (clicks beside it reach the desktop): wider before the animation, tight again after it.
   const win = useRef({ w: 0, h: 0 });
@@ -168,16 +229,19 @@ ${media.artist}` : "";
         : <span className="isl-timers"><Icon d="timer" />{[5, 15, 25].map((m) => <button key={m} className="isl-tool" onClick={() => startTimer(m)}><bdi dir="ltr">{m}</bdi></button>)}</span>)}
     </div>
   );
+  const volRow = open && vol && <VolumeRow vol={vol} setVol={setVolHere} lang={info.lang} />;
+  // The mouse wheel over the open notch / island turns the sound up or down.
+  const onWheel = (e: WheelEvent) => { if (!open || !vol) return; const l = Math.min(1, Math.max(0, (vol.muted ? 0 : vol.level) - Math.sign(e.deltaY) * 0.02)); setVolHere({ level: l, muted: false }); sendVolume(l); };
   const quiet = !w && !media && <div className="isl-place" dir="auto">{tr("Nothing playing", undefined, info.lang)}</div>;
   return (
-    <div className={`isl ${mode} ${open ? "open" : ""} ${info.look.glass ? "glass" : ""} ${ring ? "ringing" : ""}`} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}
+    <div className={`isl ${mode} ${open ? "open" : ""} ${info.look.glass ? "glass" : ""} ${ring ? "ringing" : ""}`} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} onWheel={onWheel}
       style={{ ["--isl" as string]: rgba(info.look.color, info.look.opacity), ["--top" as string]: `${-shape.top}px`, color: info.look.text, width: shape.w, height: shape.h, marginTop: shape.top }}>
       {info.look.glass && <IslandGlass backdrop={info.backdrop ?? null} />}
       <div className="isl-in" key={mode + open}>
         {!open && mode === "notch" && <><span className="isl-side">{dots}{time}</span><span className="isl-side end">{badgeEl}{bars}{bars && cover}{!badgeEl && (sky || (!bars && day))}</span></>}
         {!open && mode === "island" && <>{dots}{media?.playing && cover}{time}{badgeEl ?? (media?.playing ? <span className="isl-song"><em dir="auto">{media.title}</em></span> : sky)}{bars}</>}
-        {open && mode === "notch" && <><div className="isl-col">{time}{date}</div><div className="isl-col end">{sky}{place}{quiet}</div>{song}{toolRow}</>}
-        {open && mode === "island" && <><div className="isl-row">{dots}{time}{date}{sky}</div>{place}{quiet}{song}{toolRow}</>}
+        {open && mode === "notch" && <><div className="isl-col">{time}{date}</div><div className="isl-col end">{sky}{place}{quiet}</div>{song}{volRow}{toolRow}</>}
+        {open && mode === "island" && <><div className="isl-row">{dots}{time}{date}{sky}</div>{place}{quiet}{song}{volRow}{toolRow}</>}
       </div>
     </div>
   );

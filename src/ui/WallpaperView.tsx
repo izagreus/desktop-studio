@@ -28,7 +28,25 @@ function setup(canvas: HTMLCanvasElement, id: string): ((t: number) => void) | n
   return (time) => { gl.viewport(0, 0, canvas.width, canvas.height); gl.uniform2f(r, canvas.width, canvas.height); gl.uniform1f(t, time); gl.drawArrays(gl.TRIANGLES, 0, 3); };
 }
 
-function Scene({ id, w, h, moving }: { id: string; w: number; h: number; moving: boolean }) {
+/** WebGL drawn by the processor (the app started without the graphics card, see render.rs): a full 4K frame took
+ *  ~130 ms there, so the scene lagged and stalled the page. A moving scene then draws fewer pixels (scaled up, it is a
+ *  soft picture anyway) until the app starts again with the graphics card. */
+let soft: boolean | null = null;
+function softwareGl() {
+  if (soft === null) {
+    const c = document.createElement("canvas");
+    const gl = typeof c.getContext === "function" ? c.getContext("webgl") : null;
+    const ext = gl?.getExtension("WEBGL_debug_renderer_info");
+    soft = /basic render|swiftshader|llvmpipe|software/i.test(ext ? String(gl!.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : "");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+  }
+  return soft;
+}
+const SOFT_PIXELS = 400_000;
+
+function Scene({ id, w: w0, h: h0, moving }: { id: string; w: number; h: number; moving: boolean }) {
+  const k = moving && softwareGl() ? Math.min(1, Math.sqrt(SOFT_PIXELS / (w0 * h0))) : 1;
+  const w = Math.round(w0 * k), h = Math.round(h0 * k);
   const ref = useRef<HTMLCanvasElement>(null);
   const clock = useRef(STILL_T);
   const [gen, setGen] = useState(0); // the graphics driver restarted: start over

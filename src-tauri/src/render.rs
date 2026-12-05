@@ -64,6 +64,12 @@ pub fn render_gpu() -> bool {
     GPU.load(Ordering::SeqCst)
 }
 
+/// Start the app again, so a moving wallpaper picked while it ran without the graphics card gets it.
+#[tauri::command]
+pub fn render_restart(app: tauri::AppHandle) {
+    app.restart();
+}
+
 #[cfg(test)]
 mod tests {
     use super::moving;

@@ -1,5 +1,5 @@
 // Weather from Open-Meteo.com (free for non-commercial use, no key, data CC BY 4.0). Only contacted while the user has a
-// weather widget with a city; only the typed search text and the city's rounded coordinates are sent.
+// weather widget; only the city search text and the rounded coordinates are sent. The home city comes from GeoJS (homePlace).
 import { useEffect, useState } from "react";
 import { parseWeather, weatherKey, type Place, type Weather } from "../core/widgets";
 
@@ -14,6 +14,36 @@ async function getJson(url: string) {
 export async function searchPlaces(name: string, lang: string): Promise<(Place & { detail: string })[]> {
   const j = await getJson(`https://geocoding-api.open-meteo.com/v1/search?count=6&language=${lang}&name=${encodeURIComponent(name.trim())}`);
   return (j.results ?? []).map((p: any) => ({ name: p.name, lat: +p.latitude.toFixed(2), lon: +p.longitude.toFixed(2), detail: [p.admin1, p.country].filter(Boolean).join(", ") }));
+}
+
+const HOME = "desktop-studio.home";
+const HOME_AGE = 3 * 24 * 3600000; // looked up again after a few days (people travel)
+
+/** The place this PC is in, so a new weather widget shows the local weather without asking. Found once from the
+ *  internet address (GeoJS: city level, no key, nothing else is sent), named in the app's language, and remembered.
+ *  Null when offline; the widget then asks for a city as before. */
+export async function homePlace(lang: string): Promise<Place | null> {
+  try {
+    const c = JSON.parse(localStorage.getItem(HOME) ?? "null");
+    if (c?.place && c.lang === lang && Date.now() - c.at < HOME_AGE) return c.place;
+  } catch { /* ignore */ }
+  try {
+    const j = await getJson("https://get.geojs.io/v1/ip/geo.json");
+    const lat = Number(j.latitude), lon = Number(j.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    let name: string = j.city || j.region || j.country || "";
+    // The same city from the weather service's own list, for its name in the app's language.
+    if (name) {
+      const near = (await searchPlaces(name, lang).catch(() => [])).map((p) => ({ p, d: Math.hypot(p.lat - lat, (p.lon - lon) * Math.cos((lat * Math.PI) / 180)) }))
+        .sort((a, b) => a.d - b.d)[0];
+      if (near && near.d < 0.6) name = near.p.name; // about 60 km
+    }
+    const place = { name: name || "📍", lat: +lat.toFixed(2), lon: +lon.toFixed(2) };
+    try { localStorage.setItem(HOME, JSON.stringify({ place, lang, at: Date.now() })); } catch { /* ignore */ }
+    return place;
+  } catch {
+    return null;
+  }
 }
 
 async function fetchWeather(p: Place): Promise<Weather> {

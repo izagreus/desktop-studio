@@ -4,8 +4,8 @@ import { MockDesktopAdapter } from "./adapter";
 import { suggestCategory, suggestWorkspace, mergeNewItems } from "./categorize";
 import { detectChanges } from "./diff";
 import { applyPlan, History } from "./engine";
-import { glassScene } from "./glass";
-import { cornerRadius, DEFAULT_STYLE, groupStyle, normalizeStyle, overriddenKeys, panelCss, rgba } from "./style";
+import { glassScene, panelBox } from "./glass";
+import { cornerRadius, DEFAULT_STYLE, groupStyle, normalizeStyle, overriddenKeys, panelCss, presetOf, rgba, STYLE_PRESETS } from "./style";
 import { cellToPoint, inferGridOrigin, monitorGrid } from "./grid";
 import { buildItems, identityKey } from "./identity";
 import { cellCollisions, computeLayout, DEFAULT_LAYOUT, islandArea } from "./layout";
@@ -447,23 +447,11 @@ describe("panels layout + glass", () => {
     void ws;
   });
 
-  it("lets groups use the top row when group names are hidden", () => {
-    const { layout, s } = setup((w) => {
-      w.style = { labels: false };
-      w.groups.find((g) => g.id === "games")!.pin = { col: 20, row: -1 }; // dragged to the very top
-    });
-    expect(layout.frames.find((f) => f.groupId === "games")!.cells).toMatchObject({ x: 20, y: 0 });
-    expect(layout.frames.filter((f) => f.cells.y === 0).length).toBeGreaterThan(1); // automatic places start at the top too
-    for (const a of layout.frames) for (const b of layout.frames) { // still one empty row between groups above each other
-      if (a === b || a.cells.x >= b.cells.x + b.cells.w || b.cells.x >= a.cells.x + a.cells.w) continue;
-      expect(a.cells.y + a.cells.h < b.cells.y || b.cells.y + b.cells.h < a.cells.y).toBe(true);
-    }
-    expect(cellCollisions(layout.placements)).toEqual([]);
-    expect(Object.keys(layout.placements)).toHaveLength(s.items.length);
-    // Switching names off keeps a dropped group's icons where they were.
+  it("keeps the free row above groups when names are hidden (switching names never moves icons)", () => {
     const { layout: named } = setup((w) => { w.groups.find((g) => g.id === "games")!.pin = { col: 20, row: 4 }; });
     const { layout: bare } = setup((w) => { w.style = { labels: false }; w.groups.find((g) => g.id === "games")!.pin = { col: 20, row: 4 }; });
-    expect(bare.frames.find((f) => f.groupId === "games")!.cells.y).toBe(named.frames.find((f) => f.groupId === "games")!.cells.y);
+    expect(bare.placements).toEqual(named.placements);
+    for (const f of bare.frames) expect(f.cells.y).toBeGreaterThanOrEqual(1);
   });
 
   it("keeps groups clear of the notch / island at the top centre, with a gap", () => {
@@ -499,7 +487,7 @@ describe("panels layout + glass", () => {
     expect(games.cells.y + games.cells.h).toBeLessThanOrEqual(grid.rows);
   });
 
-  it("clamps a pin dropped off-screen and auto-places a pin that would overlap", () => {
+  it("clamps a pin dropped off-screen and moves a pin that would overlap to the nearest free spot", () => {
     const { layout } = setup((w) => {
       w.groups.find((g) => g.id === "games")!.pin = { col: 99, row: 99 };
       w.groups.find((g) => g.id === "media")!.pin = { col: 31, row: 12 }; // overlaps the clamped Games panel
@@ -507,7 +495,9 @@ describe("panels layout + glass", () => {
     const games = layout.frames.find((f) => f.groupId === "games")!;
     expect(games.cells.x + games.cells.w).toBe(34); // dropped by hand: right at the edge
     expect(games.cells.y + games.cells.h).toBe(16);
-    expect(layout.warnings.some((w) => w.includes("Media"))).toBe(true);
+    const media = layout.frames.find((f) => f.groupId === "media")!;
+    expect(Math.abs(media.cells.x - 31) + Math.abs(media.cells.y - 13)).toBeLessThanOrEqual(8); // near where it was dropped
+    expect(layout.warnings.some((w) => w.includes("Media"))).toBe(false);
     expect(cellCollisions(layout.placements)).toEqual([]);
   });
 
@@ -744,5 +734,174 @@ describe("right-side panels hug the edge", () => {
     expect(right.length).toBeGreaterThan(1);
     expect(new Set(right.map((f) => f.cells.x + f.cells.w)).size).toBe(1);
     expect(cellCollisions(layout.placements)).toEqual([]);
+  });
+});
+
+describe("boxes fill the space between groups", () => {
+  for (const panelSpacing of ["compact", "comfortable", "airy"] as const) {
+    it(`never touch each other or another group's icons (${panelSpacing}, folder look)`, () => {
+      const s = single();
+      const grid = monitorGrid(s, s.monitors[0]);
+      const ws = { ...suggestWorkspace(s.items), style: { folder: true, labels: false } };
+      const opts = { ...DEFAULT_LAYOUT, kind: "panels" as const, panelSpacing };
+      const layout = computeLayout(s.items, ws, grid, opts);
+      const gap = { compact: 1, comfortable: 2, airy: 3 }[panelSpacing];
+      const scene = glassScene(s, grid, layout, gap);
+      const boxes = scene.panels.map((p) => ({ id: p.groupId, ...panelBox(p, { folder: true }) }));
+      const hit = (a: { x: number; y: number; w: number; h: number }, b: typeof a, pad: number) =>
+        a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad;
+      for (const a of boxes) {
+        expect(a.head).toBeGreaterThan(0); // the folder top is there
+        for (const b of boxes) if (a.id !== b.id) expect(hit(a, b, Math.round(8 * scene.scale) - 1)).toBe(false);
+        // Each other group's icon cells stay outside this box.
+        for (const f of layout.frames) if (f.groupId !== a.id) {
+          const own = scene.panels.find((p) => p.groupId === f.groupId)!.rect;
+          expect(hit(a, own, 0)).toBe(false);
+        }
+      }
+    });
+  }
+});
+
+describe("groups dropped right next to each other", () => {
+  it("keep equal boxes for equal columns, the same space between every pair, and no overlap (folder look)", () => {
+    const s = single();
+    const grid = monitorGrid(s, s.monitors[0]);
+    const ws = { ...suggestWorkspace(s.items), style: { folder: true } };
+    // Stack them in two touching columns of 3, like a hand-made layout.
+    ws.groups.forEach((g, i) => { g.width = 3; g.pin = { col: 1 + (i % 2) * 3, row: Math.floor(i / 2) * 4 }; });
+    const layout = computeLayout(s.items, ws, grid, { ...DEFAULT_LAYOUT, kind: "panels", panelSpacing: "compact" });
+    const scene = glassScene(s, grid, layout, 1, 24);
+    const boxes = scene.panels.map((p) => ({ p, b: panelBox(p, { folder: true }), f: layout.frames.find((f) => f.groupId === p.groupId)! }));
+    const three = boxes.filter((x) => x.f.cells.w === 3).map((x) => x.b.w);
+    expect(new Set(three).size).toBe(1);
+    const gaps = new Set<number>();
+    for (const a of boxes) for (const b of boxes) {
+      if (a === b) continue;
+      const overlapY = a.b.y < b.b.y + b.b.h && b.b.y < a.b.y + a.b.h;
+      const overlapX = a.b.x < b.b.x + b.b.w && b.b.x < a.b.x + a.b.w;
+      expect(overlapX && overlapY).toBe(false);
+      if (overlapY && b.b.x > a.b.x) gaps.add(b.b.x - (a.b.x + a.b.w));
+    }
+    expect(gaps.size).toBeLessThanOrEqual(1);
+    for (const g of gaps) expect(g).toBeGreaterThan(0);
+  });
+});
+
+describe("panel look without names", () => {
+  it("keeps the same space between boxes above each other as side by side", () => {
+    const s = single();
+    const grid = monitorGrid(s, s.monitors[0]);
+    const ws = { ...suggestWorkspace(s.items), style: { folder: false, labels: false } };
+    ws.groups.forEach((g, i) => { g.width = 3; g.pin = { col: 1 + (i % 2) * 3, row: Math.floor(i / 2) * 4 }; });
+    const layout = computeLayout(s.items, ws, grid, { ...DEFAULT_LAYOUT, kind: "panels", panelSpacing: "compact" });
+    const scene = glassScene(s, grid, layout, 1, 24, true);
+    const gx = new Set<number>(), gy = new Set<number>();
+    const cellsOf = (r: { x: number }) => layout.frames.find((f) => f.groupId === scene.panels.find((p) => p.rect === r)!.groupId)!.cells;
+    for (const { rect: a } of scene.panels) for (const { rect: b } of scene.panels) {
+      if (a === b) continue;
+      const oneRow = cellsOf(b).y - (cellsOf(a).y + cellsOf(a).h) === 1; // only the name row between them
+      const oy = a.y < b.y + b.h && b.y < a.y + a.h, ox = a.x < b.x + b.w && b.x < a.x + a.w;
+      expect(ox && oy).toBe(false);
+      if (oy && b.x > a.x) gx.add(b.x - (a.x + a.w));
+      if (oneRow && ox && b.y > a.y && !scene.panels.some(({ rect: c }) => c !== a && c !== b && c.y > a.y && c.y < b.y && c.x < b.x + b.w && b.x < c.x + c.w)) gy.add(b.y - (a.y + a.h));
+    }
+    expect(gx.size).toBe(1);
+    const x = [...gx][0];
+    expect(gy.size).toBeGreaterThan(0);
+    for (const y of gy) expect(Math.abs(y - x)).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("space slider", () => {
+  it("keeps a safe gap at its lowest value, so boxes never touch", () => {
+    expect(normalizeStyle({ boxSpace: 0 }).boxSpace).toBeGreaterThanOrEqual(8);
+    const s = single();
+    const grid = monitorGrid(s, s.monitors[0]);
+    for (const [folder, labels] of [[true, true], [false, false]] as const) {
+      const ws = { ...suggestWorkspace(s.items), style: { folder, labels } };
+      ws.groups.forEach((g, i) => { g.width = 3; g.pin = { col: 1 + (i % 2) * 3, row: Math.floor(i / 2) * 4 }; });
+      for (const panelSpacing of ["compact", "comfortable"] as const) {
+        const layout = computeLayout(s.items, ws, grid, { ...DEFAULT_LAYOUT, kind: "panels", panelSpacing });
+        const scene = glassScene(s, grid, layout, panelSpacing === "compact" ? 1 : 2, normalizeStyle({ boxSpace: 0 }).boxSpace, !folder && !labels);
+        const boxes = scene.panels.map((p) => panelBox(p, { folder }));
+        const min = Math.round(8 * scene.scale);
+        for (const a of boxes) for (const b of boxes) {
+          if (a === b) continue;
+          const touch = a.x < b.x + b.w + min && b.x < a.x + a.w + min && a.y < b.y + b.h + min && b.y < a.y + a.h + min;
+          const apartX = b.x >= a.x + a.w + min || a.x >= b.x + b.w + min, apartY = b.y >= a.y + a.h + min || a.y >= b.y + b.h + min;
+          expect(touch && !apartX && !apartY).toBe(false);
+        }
+      }
+    }
+  });
+});
+
+describe("only the folder shape has a name", () => {
+  it("drops the name of panel-shaped groups and keeps it for a folder-shaped one", () => {
+    const s = single();
+    const grid = monitorGrid(s, s.monitors[0]);
+    const ws = suggestWorkspace(s.items);
+    const layout = computeLayout(s.items, ws, grid, { ...DEFAULT_LAYOUT, kind: "panels" });
+    const folderId = layout.frames.find((f) => f.cells.y > 0)!.groupId;
+    const scene = glassScene(s, grid, layout, 1, 24, (id) => id !== folderId);
+    for (const p of scene.panels) {
+      if (p.groupId === folderId) { expect(p.label).not.toBeNull(); expect(p.fold).toBeDefined(); }
+      else expect(p.label).toBeNull();
+    }
+  });
+});
+
+describe("one-column groups", () => {
+  it("get a square box around the icon when nothing is beside them, and still keep clear of other boxes", () => {
+    const s = single();
+    const grid = monitorGrid(s, s.monitors[0]);
+    const ws = { ...suggestWorkspace(s.items), style: { folder: false } };
+    ws.groups.forEach((g, i) => { g.width = i === 0 ? 1 : 3; g.pin = { col: 1 + (i % 2) * 4, row: Math.floor(i / 2) * 4 }; });
+    const layout = computeLayout(s.items, ws, grid, { ...DEFAULT_LAYOUT, kind: "panels", panelSpacing: "compact" });
+    const scene = glassScene(s, grid, layout, 1, 8, true);
+    const one = layout.frames.find((f) => f.cells.w === 1)!;
+    const p = scene.panels.find((x) => x.groupId === one.groupId)!;
+    expect(p.rect.w).toBeGreaterThan(grid.spacing.x * 1.2);
+    for (const q of scene.panels) if (q !== p) {
+      const a = p.rect, b = q.rect;
+      expect(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h).toBe(false);
+    }
+  });
+});
+
+describe("dropped groups keep a column apart", () => {
+  it("moves a group dropped right next to another one column away, so the boxes have room", () => {
+    const s = single();
+    const grid = monitorGrid(s, s.monitors[0]);
+    const ws = suggestWorkspace(s.items);
+    ws.groups.forEach((g, i) => { g.width = 3; g.pin = { col: 1 + (i % 2) * 3, row: Math.floor(i / 2) * 4 }; }); // touching columns
+    const layout = computeLayout(s.items, ws, grid, { ...DEFAULT_LAYOUT, kind: "panels", panelSpacing: "compact" });
+    for (const a of layout.frames) for (const b of layout.frames) {
+      if (a === b || b.cells.x < a.cells.x + a.cells.w) continue;
+      const rowsA = [a.cells.y - 1, a.cells.y + a.cells.h - 1], rowsB = [b.cells.y - 1, b.cells.y + b.cells.h - 1];
+      if (rowsA[0] > rowsB[1] || rowsB[0] > rowsA[1]) continue;
+      expect(b.cells.x - (a.cells.x + a.cells.w)).toBeGreaterThanOrEqual(1);
+    }
+    expect(cellCollisions(layout.placements)).toEqual([]);
+    // With a column between them, the space slider changes the boxes.
+    const w = (space: number) => glassScene(s, grid, layout, 1, space).panels[0].rect.w;
+    expect(w(8)).toBeGreaterThan(w(40));
+  });
+});
+
+describe("suggested looks", () => {
+  it("are complete, in range, and recognised again after picking", () => {
+    for (const p of STYLE_PRESETS) {
+      const st = normalizeStyle({ ...DEFAULT_STYLE, ...p.style });
+      for (const [k, v] of Object.entries(p.style)) expect(st[k as keyof typeof st], `${p.id}.${k}`).toEqual(v);
+      expect(presetOf(st)?.id).toBe(p.id);
+      for (const c of p.palette ?? []) expect(c).toMatch(/^#[0-9a-f]{6}$/i);
+    }
+    expect(new Set(STYLE_PRESETS.map((p) => p.id)).size).toBe(STYLE_PRESETS.length);
+  });
+  it("a tweaked slider is no longer the preset", () => {
+    const st = normalizeStyle({ ...STYLE_PRESETS[0].style, blur: 40 });
+    expect(presetOf(st)).toBeUndefined();
   });
 });

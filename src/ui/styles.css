@@ -407,12 +407,49 @@ html.lite .edit-banner { background: rgba(22, 26, 36, .94); }
 .wid-folder > span { font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wid-folder small { flex-basis: 100%; color: var(--text-3); font-size: 11px; }
 
+.wid-note-box { display: flex; flex-direction: column; gap: 6px; }
+.wid-note-box small { color: var(--text-3); font-size: 11px; }
+.wid-note-hint { display: flex; justify-content: space-between; gap: 8px; }
+.wid-note-hint .full { color: var(--danger, #d04545); font-weight: 600; }
+.wid-note-title { width: 100%; box-sizing: border-box; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--well); color: var(--text); font: inherit; font-weight: 600; }
 .wid-note { width: 100%; box-sizing: border-box; resize: vertical; min-height: 84px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--well); color: var(--text); font: inherit; }
-.wid-group { display: flex; flex-direction: column; gap: 8px; }
-.wid-group select { background: var(--well); border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 10px; color: var(--text); }
-.wid-group small { color: var(--text-3); font-size: 11px; }
 
 .prof-time { flex: none; width: 92px; padding: 3px 6px; border-radius: 7px; border: 1px solid transparent; background: none; color: var(--text-3); font: inherit; font-size: 12px; }
 .prof-time:hover, .prof-time:focus { border-color: var(--line-strong); background: var(--well); }
 .prof-time.set { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
 .prof-hint { margin: 6px 8px 4px; color: var(--text-3); font-size: 11px; }
+/* Folder look on the desktop layer: the name inside the top of the box. */
+.dl-fhead { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: .55em; padding: 0 1em; box-sizing: border-box; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .5); border-bottom: 1px solid rgba(255, 255, 255, .12); }
+.dl-fhead b { flex: 1; min-width: 0; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-fhead span { opacity: .6; font-size: .85em; font-variant-numeric: tabular-nums; }
+.dl-fhead .g-glyph { width: 1.1em; height: 1.1em; flex: none; color: var(--c); filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .4)); }
+.dl-fhead:not(:has(.g-glyph))::before { content: ""; width: .55em; height: .55em; flex: none; border-radius: 50%; background: var(--c); }
+/* Folder look in the app's preview. */
+.frame.panel.folder .frame-label { bottom: auto; top: 4px; left: 0; right: 0; max-width: none; border-radius: 0; background: none; border-bottom: 1px solid rgba(255, 255, 255, .12); }
+/* Edit mode: the dragged box follows the mouse with no delay; the dashed outline is where it will land. */
+.edit-panel.free, .edit-tag[data-free] { transition: box-shadow .15s; }
+.edit-slot { position: absolute; box-sizing: border-box; pointer-events: none; border: 2px dashed color-mix(in srgb, var(--c) 60%, #fff); background: color-mix(in srgb, var(--c) 10%, transparent); transition: transform .12s cubic-bezier(.2,.8,.2,1); }
+.edit-slot.bad { border-color: #ff6b5b; background: rgba(255, 107, 91, .08); }
+/* Dragging a group: its old spot is covered with the wallpaper and the box carries pictures of its icons. */
+.edit-cover { position: fixed; inset: 0; pointer-events: none; }
+.edit-panel.free { background: color-mix(in srgb, var(--c) 14%, rgba(22, 26, 36, .84)); backdrop-filter: blur(14px); }
+.edit-icon { position: absolute; display: flex; flex-direction: column; align-items: center; gap: .3em; padding-top: .25em; box-sizing: border-box; pointer-events: none;
+  color: #fff; font-family: "Segoe UI", sans-serif; line-height: 1.25; text-align: center; text-shadow: 0 1px 2px rgba(0, 0, 0, .7); }
+.edit-icon img, .edit-icon > span:first-child { flex: none; display: block; }
+.edit-icon > span:last-child { max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+/* A grip on top of every group box in the preview: the icons cover most of the box, and with names off there was
+   nothing else to grab. It shows on hover (always a little when names are off) and moves the whole group. */
+.frame-grip { position: absolute; left: 50%; top: 2px; width: 40px; height: 10px; margin-left: -20px; border-radius: 5px; z-index: 7; cursor: grab;
+  background: color-mix(in srgb, var(--c, #3d8bff) 70%, #fff); box-shadow: 0 2px 6px rgba(0, 0, 0, .35); opacity: .55; transition: opacity .15s; }
+.frame-grip::after { content: ""; position: absolute; inset: 3px 10px; border-top: 2px dotted rgba(255, 255, 255, .9); }
+.frame-grip:hover, .frame:hover .frame-grip, .frame.dragging .frame-grip { opacity: 1; }
+.frame.dragging .frame-grip { cursor: grabbing; }
+/* Suggested looks in Customize: each tile shows the real glass over a small wallpaper. */
+.look-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-top: 6px; }
+.look-tile { display: flex; flex-direction: column; gap: 5px; padding: 5px 5px 6px; border: 1px solid var(--line-strong); border-radius: 10px; background: none; color: inherit; font: 600 11.5px/1.2 "Segoe UI", sans-serif; cursor: pointer; text-align: center; }
+.look-tile:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong)); }
+.look-tile.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.look-bg { display: flex; justify-content: center; align-items: center; gap: 6px; height: 46px; border-radius: 7px; overflow: hidden;
+  background: radial-gradient(circle at 25% 30%, #ff9a5a 0 18%, transparent 19%), radial-gradient(circle at 75% 70%, #49d1ff 0 22%, transparent 23%), linear-gradient(150deg, #3f8df0, #5a3fc0 55%, #16244a); }
+.look-bg i { position: relative; display: block; width: 34px; height: 26px; box-sizing: border-box; }
+.look-bg i.folder::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 7px; border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; background: color-mix(in srgb, var(--c) 45%, rgba(255, 255, 255, .35)); }

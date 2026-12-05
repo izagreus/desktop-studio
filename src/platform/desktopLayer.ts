@@ -4,7 +4,7 @@ import type { PanelStyle } from "../core/style";
 import type { Lang } from "../core/i18n";
 import type { Rect } from "../core/types";
 import type { Wallpaper } from "./../core/wallpapers";
-import type { GroupContents, Weather, Widget, WidgetSize } from "../core/widgets";
+import type { Weather, Widget, WidgetSize } from "../core/widgets";
 
 export interface LayerScene {
   /** Monitor bounds in virtual-screen physical px. */
@@ -14,7 +14,7 @@ export interface LayerScene {
   /** Icon-cell rect of each panel (monitor-local cells) and the grid size, for the edit overlay. */
   /** Widgets are in here too, with groupId "w:<id>" and the sizes they can take. */
   frames: { groupId: string; name: string; x: number; y: number; w: number; h: number; sizes?: Record<WidgetSize, { w: number; h: number }> }[];
-  widgets?: { widget: Widget; rect: Rect; style: PanelStyle; weather?: Weather; group?: GroupContents | null }[];
+  widgets?: { widget: Widget; rect: Rect; style: PanelStyle; weather?: Weather }[];
   /** The size of the grid, and how things meet the screen edges. */
   edges?: ScreenEdges;
   /** The app's language, for the edit overlay. */
@@ -30,6 +30,8 @@ export interface LayerScene {
   grid?: { ox: number; oy: number; colStart: number; rowStart: number; cols: number; rows: number; margin: number; gap: number };
   /** Cells nothing may be dropped on (the notch / island and its gap). */
   avoid?: { x: number; y: number; w: number; h: number }[];
+  /** Name and path of each placed icon (the edit overlay draws them while their group is dragged). */
+  items?: Record<string, { name: string; path: string }>;
   /** Each group's items in layout order (row-major inside the panel). */
   members?: Record<string, string[]>;
   /** Original wallpaper to draw underneath (never our own glass image). */
@@ -61,7 +63,8 @@ export const desktopLayer = {
   closeEdit: async (restore = true) => (await core()).invoke<void>("edit_close", { restore }),
   onScene: async (cb: (s: LayerScene) => void) => (await ev()).listen<LayerScene>("layer-scene", (e) => cb(e.payload)),
   /** Move real icons right away (edit overlay, live while dragging). The final layout is applied on drop. */
-  moveIcons: async (moves: { id: string; to: { x: number; y: number } }[]) => (await core()).invoke<number>("set_desktop_positions", { moves }),
+  /** `persist: false` for the moves during a drag; the last one (the drop) saves the view. */
+  moveIcons: async (moves: { id: string; to: { x: number; y: number } }[], persist = true) => (await core()).invoke<number>("set_desktop_positions", { moves, persist }),
   /** Edit overlay -> widget layer: where a group is being dragged to (cells), so the glass panel moves along. */
   sendDrag: async (d: LayerDrag) => (await ev()).emit("layer-drag", d),
   onDrag: async (cb: (d: LayerDrag) => void) => (await ev()).listen<LayerDrag>("layer-drag", (e) => cb(e.payload)),
@@ -81,6 +84,8 @@ export const desktopLayer = {
   cleanToggle: async () => (await core()).invoke<void>("clean_toggle"),
   /** Whether the windows draw with the graphics card (render.rs). The browser preview always does. */
   renderGpu: async () => (isTauri() ? (await core()).invoke<boolean>("render_gpu") : true),
+  /** Start the app again (with the graphics card, if the wallpaper now moves). */
+  restartApp: async () => { if (isTauri()) await (await core()).invoke("render_restart"); },
   onClean: async (cb: (on: boolean) => void) => (await ev()).listen<boolean>("clean-screen", (e) => cb(e.payload)),
   onEditState: async (cb: (open: boolean) => void) => (await ev()).listen<boolean>("edit-state", (e) => cb(e.payload)),
   /** Watcher re-embedded the layer after an Explorer restart / gave up after repeated failures. */

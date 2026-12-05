@@ -13,7 +13,7 @@ export const DEFAULT_LAYOUT: LayoutOptions = {
   columnsPerGroup: 1,
   panelWidth: 3,
   panelArrange: "stack",
-  panelSpacing: "comfortable",
+  panelSpacing: "compact",
   anchor: "left",
   dockEdge: "bottom",
   includeHidden: true,
@@ -234,13 +234,21 @@ function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: Lay
     return { group, items, w: bw, h: Math.ceil(items.length / bw), colMajor: false };
   });
   // Footprint = name row + icon rows (+ the spacing rows below, which only matter for clashes).
-  const taken: Footprint[] = [...(ctx.res.widgets ?? []).map((f) => ({ ...f.cells })), ...avoid];
+  const taken: (Footprint & { group?: boolean })[] = [...(ctx.res.widgets ?? []).map((f) => ({ ...f.cells })), ...avoid];
   // A group the user dropped may sit right at the screen edge; the empty side columns are for automatic places only.
   const fits = (x: number, y: number, b: PBlock, all = false) => x >= (all ? 0 : lo) && y >= 0 && x + b.w <= (all ? g.cols : hi) && y + b.h + head <= g.rows;
+  // A group the user dropped keeps at least one empty column from the next group (so the space slider has room to
+  // work between the boxes); widgets and automatic places keep the full gap.
   const free = (x: number, y: number, b: PBlock, all = false) =>
-    fits(x, y, b, all) && !taken.some((t) => clash(t, { x, y, w: b.w, h: b.h + head + vgap }, gap));
+    fits(x, y, b, all) && !taken.some((t) => clash(t, { x, y, w: b.w, h: b.h + head + vgap }, all && t.group ? Math.min(gap, 1) : gap));
+  /** The free spot nearest to where a group was dropped: sideways first, then up or down, a few cells at most. */
+  const nearest = (x0: number, y0: number, b: PBlock) => {
+    const tries: { x: number; y: number; d: number }[] = [];
+    for (let dx = -4; dx <= 4; dx++) for (let dy = -3; dy <= 3; dy++) tries.push({ x: x0 + dx, y: y0 + dy, d: Math.abs(dx) + Math.abs(dy) * 1.5 });
+    return tries.sort((a, c) => a.d - c.d).find((p) => free(p.x, p.y, b, true)) ?? null;
+  };
   const place = (b: PBlock, x: number, y: number) => {
-    taken.push({ x, y, w: b.w, h: b.h + head + vgap });
+    taken.push({ x, y, w: b.w, h: b.h + head + vgap, group: true });
     placeBlock(ctx, b, x, y + head);
   };
   // A group with more icons than fit in one screen height gets wider instead of being left behind.
@@ -259,6 +267,8 @@ function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: Lay
       // A pin is the row above the icons (where the name goes), so the icons stay put when names are switched off.
       const y = Math.min(Math.max(0, b.group.pin.row + 1 - head), g.rows - b.h - head);
       if (free(x, y, b, true)) { place(b, x, y); continue; }
+      const near = nearest(x, y, b);
+      if (near) { place(b, near.x, near.y); continue; }
       ctx.res.warnings.push(`“${b.group.name}” overlaps another group where it was dropped, so it was placed automatically.`);
     }
     auto.push(b);
@@ -297,6 +307,11 @@ export function islandArea(state: DesktopState, grid: MonitorGrid, size = { w: 3
 }
 
 /** `avoid`: cells no group may use (the notch / island). */
+/** A free row above each group, for its name: names on, or a group in the folder look (its name is inside the box). */
+/** The free row above each group (its name, its folder top, or with names off the gap the boxes share). Always kept, so
+ *  switching names or the folder look never changes the layout or moves an icon. */
+export const nameRow = (_ws?: Pick<Workspace, "style" | "groups">) => 1;
+
 export function computeLayout(items: DesktopItem[], ws: Workspace, grid: MonitorGrid, opts: LayoutOptions, avoid: Rect[] = []): LayoutResult {
   const res: LayoutResult = { placements: {}, frames: [], overflow: [], warnings: [] };
   if (grid.cols <= 0 || grid.rows <= 0) {
@@ -305,8 +320,8 @@ export function computeLayout(items: DesktopItem[], ws: Workspace, grid: Monitor
   }
   const groups = orderedGroups(items, ws, opts);
   const ctx: Ctx = { res, frameOf: new Map() };
-  if (opts.kind === "panels") res.widgets = widgetFrames(ws, grid, opts);
-  if (opts.kind === "panels") panels(groups, grid, opts, ctx, ws.style?.labels === false ? 0 : 1, avoid);
+  if (opts.kind === "panels") res.widgets = widgetFrames(ws, grid, opts, avoid);
+  if (opts.kind === "panels") panels(groups, grid, opts, ctx, nameRow(ws), avoid);
   else if (opts.kind === "columns") columns(groups, grid, opts, ctx);
   else if (opts.kind === "zones") zones(groups, grid, opts, ctx);
   else dock(groups, grid, opts, ctx);
