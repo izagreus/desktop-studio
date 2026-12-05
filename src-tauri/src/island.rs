@@ -28,22 +28,50 @@ pub struct IslandState(Mutex<Inner>);
 /// overlay over the whole screen (graphics drivers, laptop tools, recorders) also makes Windows answer "busy", all day long.
 /// So except for exclusive full screen, the window in use must fill its screen too.
 pub fn fullscreen() -> bool {
+    full_screen(false)
+}
+
+/// The same, but only when that app is on the main screen: the notch sits there, so a game or video on another
+/// screen leaves it in place.
+pub fn fullscreen_on_main() -> bool {
+    full_screen(true)
+}
+
+fn full_screen(main_only: bool) -> bool {
     #[cfg(windows)]
     unsafe {
         use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN};
         return match SHQueryUserNotificationState() {
-            Ok(s) if s == QUNS_RUNNING_D3D_FULL_SCREEN => true,
-            Ok(s) if s == QUNS_BUSY || s == QUNS_PRESENTATION_MODE => foreground_fills_screen(),
+            Ok(s) if s == QUNS_RUNNING_D3D_FULL_SCREEN => !main_only || foreground_on_main() != Some(false),
+            Ok(s) if s == QUNS_BUSY || s == QUNS_PRESENTATION_MODE => foreground_fills_screen(main_only),
             _ => false,
         };
     }
     #[cfg(not(windows))]
-    false
+    {
+        let _ = main_only;
+        false
+    }
 }
 
-/// The window in use covers its whole screen and is not the desktop itself.
+/// Whether the window in use is on the main screen; None when there is no such window or its screen is unknown.
 #[cfg(windows)]
-unsafe fn foreground_fills_screen() -> bool {
+unsafe fn foreground_on_main() -> Option<bool> {
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, MONITORINFOF_PRIMARY};
+    let fg = GetForegroundWindow();
+    if fg.is_invalid() {
+        return None;
+    }
+    let mut m = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    GetMonitorInfoW(MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST), &mut m)
+        .as_bool()
+        .then_some(m.dwFlags & MONITORINFOF_PRIMARY != 0)
+}
+
+/// The window in use covers its whole screen and is not the desktop itself (with `main_only`, that screen is the main one).
+#[cfg(windows)]
+unsafe fn foreground_fills_screen(main_only: bool) -> bool {
     use windows::Win32::Foundation::RECT;
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
     use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowRect};
@@ -61,11 +89,91 @@ unsafe fn foreground_fills_screen() -> bool {
     GetWindowRect(fg, &mut r).is_ok()
         && GetMonitorInfoW(MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST), &mut m).as_bool()
         && r.left <= m.rcMonitor.left && r.top <= m.rcMonitor.top && r.right >= m.rcMonitor.right && r.bottom >= m.rcMonitor.bottom
+        && (!main_only || m.dwFlags & windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY != 0)
 }
 
 #[tauri::command]
 pub fn fullscreen_app() -> bool {
     fullscreen()
+}
+
+/// Exclusive full screen (most such games) on the main screen: nothing can be drawn over it, so the notch always rests.
+fn exclusive_on_main() -> bool {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
+        return matches!(SHQueryUserNotificationState(), Ok(s) if s == QUNS_RUNNING_D3D_FULL_SCREEN) && foreground_on_main() != Some(false);
+    }
+    #[cfg(not(windows))]
+    false
+}
+
+/// The window in use and its program's file name in lower case ("chrome.exe"). None for the desktop, our own windows
+/// and windows whose program can't be read.
+fn foreground_app() -> Option<(isize, String)> {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
+        use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId};
+        let fg = GetForegroundWindow();
+        if fg.is_invalid() {
+            return None;
+        }
+        let mut name = [0u16; 32];
+        let n = GetClassNameW(fg, &mut name) as usize;
+        if matches!(String::from_utf16_lossy(&name[..n]).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd") {
+            return None;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(fg, Some(&mut pid));
+        if pid == 0 || pid == std::process::id() {
+            return None;
+        }
+        let ph = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 512];
+        let mut len = buf.len() as u32;
+        let r = QueryFullProcessImageNameW(ph, PROCESS_NAME_WIN32, windows::core::PWSTR(buf.as_mut_ptr()), &mut len);
+        let _ = CloseHandle(ph);
+        r.ok()?;
+        let path = String::from_utf16_lossy(&buf[..len as usize]);
+        return Some((fg.0 as isize, path.rsplit('\\').next()?.to_lowercase()));
+    }
+    #[cfg(not(windows))]
+    None
+}
+
+/// "Above apps" is on: the notch stays over every window, except over the apps in `skip`.
+fn above_of(info: &Value) -> (bool, Vec<String>) {
+    let skip = info.get("skip").and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_lowercase)).collect()).unwrap_or_default();
+    (info.get("above").and_then(Value::as_bool).unwrap_or(false), skip)
+}
+
+/// Ctrl+Alt+I: the notch stops showing over the app in use, or shows over it again. The main window keeps the list.
+pub fn toggle_skip(app: &AppHandle) {
+    let Some((_, exe)) = foreground_app() else { return };
+    let list = {
+        let state = app.state::<IslandState>();
+        let Ok(mut s) = state.0.lock() else { return };
+        let Some(info) = s.info.as_mut().and_then(Value::as_object_mut) else { return };
+        let mut list = info.get("skip").map(|v| above_of(&serde_json::json!({ "skip": v })).1).unwrap_or_default();
+        if let Some(i) = list.iter().position(|x| *x == exe) {
+            list.remove(i);
+        } else {
+            list.push(exe);
+        }
+        info.insert("skip".into(), serde_json::json!(list));
+        list
+    };
+    let _ = app.emit_to("main", "island-skip", list);
+}
+
+/// Always on top (above apps) or back down to sit on the desktop. Through the window toolkit, which keeps its own
+/// always-on-top flag and puts it back when it changes the window: setting the style directly lasts only until then.
+fn set_topmost(w: &tauri::WebviewWindow, on: bool) {
+    if w.is_always_on_top().ok() != Some(on) {
+        let _ = w.set_always_on_top(on);
+    }
 }
 
 /// Only the top centre `size` (logical px) of the window exists for the mouse and the eye.
@@ -194,6 +302,16 @@ pub async fn island_set(app: AppHandle, state: tauri::State<'_, IslandState>, in
         s.watching |= start;
         start
     };
+    // Ctrl+Alt+I exists only while the notch is above apps.
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_global_shortcut::GlobalShortcutExt;
+        let want = info.as_ref().is_some_and(|i| above_of(i).0);
+        let keys = app.global_shortcut();
+        if want != keys.is_registered("ctrl+alt+i") {
+            if want { keys.register("ctrl+alt+i") } else { keys.unregister("ctrl+alt+i") }.map_err(|e| format!("Ctrl+Alt+I: {e}"))?;
+        }
+    }
     let _ = app.emit_to("island", "island-info", info);
     if start {
         std::thread::spawn(move || watch(app));
@@ -206,8 +324,9 @@ pub async fn island_set(app: AppHandle, state: tauri::State<'_, IslandState>, in
 fn watch(app: AppHandle) {
     let mut resting = false;
     let mut told = false;
+    let mut seen: Option<(isize, String)> = None; // the last window in use and its program, read again only when it changes
     loop {
-        let size = {
+        let (size, above, skip) = {
             let state = app.state::<IslandState>();
             let mut s = state.0.lock().unwrap();
             if s.info.is_none() {
@@ -218,7 +337,8 @@ fn watch(app: AppHandle) {
                 }
                 return;
             }
-            s.size
+            let (above, skip) = s.info.as_ref().map(above_of).unwrap_or_default();
+            (s.size, above, skip)
         };
         let w = app.get_webview_window("island").or_else(|| {
             WebviewWindowBuilder::new(&app, "island", WebviewUrl::App("index.html?view=island".into()))
@@ -272,7 +392,18 @@ fn watch(app: AppHandle) {
             if w.is_minimized().unwrap_or(false) {
                 let _ = w.unminimize();
             }
-            let rest = fullscreen();
+            // Above apps: over everything except exclusive full screen and the apps the user hid it from (Ctrl+Alt+I).
+            let over = above && !exclusive_on_main() && {
+                #[cfg(windows)]
+                let fg = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow().0 as isize };
+                #[cfg(not(windows))]
+                let fg = 0;
+                if seen.as_ref().map(|s| s.0) != Some(fg) {
+                    seen = foreground_app().or(Some((fg, String::new())));
+                }
+                !seen.as_ref().is_some_and(|(_, exe)| !exe.is_empty() && skip.contains(exe))
+            };
+            let rest = !over && fullscreen_on_main();
             if !w.is_visible().unwrap_or(false) {
                 let _ = w.show();
             }
@@ -283,7 +414,10 @@ fn watch(app: AppHandle) {
             if !rest {
                 let moved = place(&app, &w);
                 cut(&w, &app.state::<IslandState>(), size, moved);
-                sit_on_desktop(&w);
+                set_topmost(&w, over);
+                if !over {
+                    sit_on_desktop(&w);
+                }
             }
         }
         std::thread::sleep(std::time::Duration::from_millis(250));

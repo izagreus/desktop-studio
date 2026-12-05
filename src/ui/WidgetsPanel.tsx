@@ -47,6 +47,33 @@ function CityPicker({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }
   );
 }
 
+/** Clock: another city's time. Uses the same city search as the weather (its results carry the time zone). */
+function ZonePicker({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }) {
+  const [text, setText] = useState("");
+  const [found, setFound] = useState<Awaited<ReturnType<typeof searchPlaces>> | null>(null);
+  const [note, setNote] = useState("");
+  const search = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (text.trim().length < 2) return;
+    setNote(t("Searching…")); setFound(null);
+    try {
+      const r = (await searchPlaces(text, /[\u0600-\u06ff]/.test(text) ? "ar" : w.lang)).filter((p) => p.tz);
+      setFound(r); setNote(r.length ? "" : t("No city found"));
+    } catch { setNote(t("Could not search. Are you online?")); }
+  };
+  return (
+    <div className="wid-zone">
+      <span>{t("Time in another city")}</span>
+      <form onSubmit={search}><input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder={w.zone ? t("{city}. Change city", { city: w.zone.name }) : t("City, then Enter")} aria-label={t("Time in another city")} dir="auto" /></form>
+      {note && <p className="hint">{note}</p>}
+      {found && <div className="wid-places">{found.map((p) => (
+        <button key={`${p.lat},${p.lon}`} dir="auto" onClick={() => { set({ zone: { name: p.name, tz: p.tz! } }); setFound(null); setText(""); }}>{p.name} <small>{p.detail}</small></button>
+      ))}</div>}
+      {w.zone && <button className="link" onClick={() => set({ zone: undefined })}>{t("This PC's time")}</button>}
+    </div>
+  );
+}
+
 /** The note's text: saved a moment after typing stops, so each key press is not an Undo step. */
 function NoteEditor({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }) {
   const [v, setV] = useState({ title: w.title ?? "", note: w.note ?? "" });
@@ -91,12 +118,13 @@ export function WidgetsPanel({ s, onStyle }: { s: Studio; onStyle: (id: string) 
             return (
               <li key={w.id} className={`grp ${isOpen ? "open" : ""}`} style={{ ["--c" as string]: w.color }}>
                 <button className="grp-row wid-row" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : w.id)}>
-                  <span className="grp-dot kind-dot"><Icon name={w.kind} size={16} /></span><span className="grp-name">{label}{w.place ? ` · ${w.place.name}` : ""}{w.kind === "folder" ? ` · ${folderName(w.folder)}` : ""}{w.kind === "note" && (w.title?.trim() || w.note?.trim()) ? ` · ${(w.title?.trim() || w.note!.trim().split("\n")[0]).slice(0, 24)}` : ""}</span>
+                  <span className="grp-dot kind-dot"><Icon name={w.kind} size={16} /></span><span className="grp-name">{label}{w.place ? ` · ${w.place.name}` : ""}{w.zone ? ` · ${w.zone.name}` : ""}{w.kind === "folder" ? ` · ${folderName(w.folder)}` : ""}{w.kind === "note" && (w.title?.trim() || w.note?.trim()) ? ` · ${(w.title?.trim() || w.note!.trim().split("\n")[0]).slice(0, 24)}` : ""}</span>
                 </button>
                 {isOpen && (
                   <div className="wid-set">
                     {w.kind === "clock" && <Seg label={t("Clock face")} value={w.face ?? "digital"} options={CLOCK_FACES} onPick={(face) => set({ face })} />}
                     {w.kind === "weather" && <CityPicker w={w} set={set} />}
+                    {w.kind === "clock" && <ZonePicker w={w} set={set} />}
                     {w.kind === "folder" && (
                       <div className="wid-folder">
                         <span title={w.folder ?? ""}>{folderName(w.folder)}</span>

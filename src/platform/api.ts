@@ -11,7 +11,7 @@ export interface Persisted {
   baseline: Snapshot | null;
   opts?: Partial<LayoutOptions> | null;
   /** Permission to arrange and the pause switch, kept in the file for the same reason as opts. */
-  prefs?: { consent: boolean; paused: boolean; island?: "off" | "notch" | "island"; islandLook?: { color: string; text: string; opacity: number; glass?: boolean }; wallpaper?: unknown; profiles?: unknown; features?: unknown; shortcut?: boolean; lang?: string; theme?: string; cleanShortcut?: boolean; searchShortcut?: boolean; searchApps?: boolean; noteShortcut?: boolean } | null;
+  prefs?: { consent: boolean; paused: boolean; island?: "off" | "notch" | "island"; islandLook?: { color: string; text: string; opacity: number; glass?: boolean }; islandTop?: { on: boolean; skip: string[] }; wallpaper?: unknown; profiles?: unknown; features?: unknown; shortcut?: boolean; lang?: string; theme?: string; cleanShortcut?: boolean; searchShortcut?: boolean; searchApps?: boolean; noteShortcut?: boolean } | null;
   /** Set by the Rust store when workspace.json was damaged: restored from the backup copy, or started over. */
   recovered?: "backup" | "reset";
 }

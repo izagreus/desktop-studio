@@ -2,7 +2,7 @@
 // sizes are relative to the box (container units), so both match.
 import { useEffect, useState } from "react";
 import { t as tr } from "../core/i18n";
-import { degrees, hijriDate, monthGrid, skyOf, skyText, timeInWords, type Sky, type Weather, type Widget } from "../core/widgets";
+import { degrees, hijriDate, inZone, monthGrid, skyOf, skyText, timeInWords, type Sky, type Weather, type Widget } from "../core/widgets";
 import { FolderFace } from "./FolderFace";
 import { NoteFace } from "./NoteFace";
 import "./widgets.css";
@@ -48,11 +48,13 @@ function Analog({ now, w }: { now: Date; w: Widget }) {
   );
 }
 
-function Clock({ w, now }: { w: Widget; now: Date }) {
-  if (w.face === "analog" || w.face === "minimal") return <Analog now={now} w={w} />;
+function Clock({ w, now: here }: { w: Widget; now: Date }) {
+  const now = inZone(here, w.zone?.tz);
+  const city = w.zone && <small className="w-zone" dir="auto">{w.zone.name}</small>;
+  if (w.face === "analog" || w.face === "minimal") return w.zone ? <div className="w-analog-zone"><Analog now={now} w={w} />{city}</div> : <Analog now={now} w={w} />;
   if (w.face === "words") {
     const [a, b] = timeInWords(now, w.lang);
-    return <div className="w-words" dir={w.lang === "ar" ? "rtl" : "ltr"}>{w.lang === "en" && now.getMinutes() >= 5 ? <><span>{a}</span><b>{b}</b></> : <><b>{a}</b>{b && <span>{b}</span>}</>}</div>;
+    return <div className="w-words" dir={w.lang === "ar" ? "rtl" : "ltr"}>{w.lang === "en" && now.getMinutes() >= 5 ? <><span>{a}</span><b>{b}</b></> : <><b>{a}</b>{b && <span>{b}</span>}</>}{city}</div>;
   }
   const t = clockParts(now, w.hour12);
   const half = w.hour12 ? (w.lang === "ar" ? (t.pm ? "م" : "ص") : w.lang === "zh" ? (t.pm ? "下午" : "上午") : t.pm ? "PM" : "AM") : null;
@@ -61,14 +63,16 @@ function Clock({ w, now }: { w: Widget; now: Date }) {
       <div className={`w-flip ${w.seconds ? "three" : ""}`} dir="ltr">
         {[t.h, t.m, ...(w.seconds ? [t.s] : [])].map((v, i) => <span key={i}><b>{v}</b></span>)}
         {half && <i>{half}</i>}
+        {city}
       </div>
     );
   }
-  const date = new Intl.DateTimeFormat(`${w.lang}-u-nu-latn`, { weekday: "long", day: "numeric", month: "long" }).format(now);
+  // With a city name in front, the short date keeps the line inside the widget.
+  const date = new Intl.DateTimeFormat(`${w.lang}-u-nu-latn`, w.zone ? { weekday: "short", day: "numeric", month: "short" } : { weekday: "long", day: "numeric", month: "long" }).format(now);
   return (
     <div className={`w-digital ${w.seconds ? "long" : ""} ${half ? "half" : ""}`}>
       <div className="w-time" dir="ltr">{t.h}:{t.m}{w.seconds && <small>:{t.s}</small>}{half && <small> {half}</small>}</div>
-      <div className="w-sub" dir="auto">{date}</div>
+      <div className="w-sub" dir="auto">{w.zone ? `${w.zone.name} · ${date}` : date}</div>
     </div>
   );
 }

@@ -398,6 +398,8 @@ pub fn run() {
                                 clean::toggle(app);
                             } else if shortcut.key == Code::KeyF {
                                 search::toggle(app);
+                            } else if shortcut.key == Code::KeyI {
+                                island::toggle_skip(app);
                             } else if shortcut.key == Code::KeyN {
                                 note::quick(app);
                             } else {

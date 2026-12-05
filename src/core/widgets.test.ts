@@ -5,7 +5,7 @@ import { groupRect, widgetRect } from "./glass";
 import { monitorGrid } from "./grid";
 import { computeLayout, DEFAULT_LAYOUT } from "./layout";
 import { stateFromScan } from "./scan";
-import { clampNote, degrees, freeWidgetCell, hijriDate, itemsToText, monthGrid, NOTE_ITEMS_MAX, NOTE_TEXT_MAX, NOTE_TITLE_MAX, parseWeather, skyOf, textToItems, timeInWords, widgetFits, widgetFrames, type Widget } from "./widgets";
+import { clampNote, degrees, freeWidgetCell, hijriDate, inZone, itemsToText, monthGrid, NOTE_ITEMS_MAX, NOTE_TEXT_MAX, NOTE_TITLE_MAX, parseWeather, skyOf, textToItems, timeInWords, widgetFits, widgetFrames, type Widget } from "./widgets";
 
 const state = stateFromScan(structuredClone(singleMonitor4k), "fixture");
 const grid = monitorGrid(state, state.monitors[0]);
@@ -124,5 +124,19 @@ describe("note checklist", () => {
     expect(c.items.reduce((n, i) => n + i.text.length, 0)).toBeLessThanOrEqual(NOTE_TEXT_MAX);
     expect(c.title.length).toBeLessThanOrEqual(NOTE_TITLE_MAX);
     expect(clampNote({ title: "", note: "", items: [{ text: "a\nb", done: false }] }).items[0].text).toBe("a b");
+  });
+});
+
+describe("clock in another city", () => {
+  const at = new Date(Date.UTC(2026, 11, 31, 20, 30, 15));
+  const wall = (d: Date) => [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()];
+  it("shows that city's wall-clock time, its date included", () => {
+    expect(wall(inZone(at, "Asia/Tokyo"))).toEqual([2027, 1, 1, 5, 30, 15]); // UTC+9: already next year
+    expect(wall(inZone(at, "America/New_York"))).toEqual([2026, 12, 31, 15, 30, 15]);
+    expect(wall(inZone(at, "Asia/Kolkata"))).toEqual([2027, 1, 1, 2, 0, 15]); // half-hour zone
+  });
+  it("keeps the PC's own time without a zone or with an unknown one", () => {
+    expect(inZone(at)).toBe(at);
+    expect(inZone(at, "Nowhere/Atlantis")).toBe(at);
   });
 });

@@ -27,6 +27,8 @@ export interface Widget {
   face?: ClockFace;
   hour12?: boolean;
   seconds?: boolean;
+  /** Clock: another city's time (its name and IANA time zone, e.g. "Asia/Tokyo"). Unset = this PC's time. */
+  zone?: { name: string; tz: string };
   hijri?: boolean;
   /** The moon sighting can differ from the calculated calendar by a day or two. */
   hijriShift?: number;
@@ -160,6 +162,19 @@ const ZH_HOURS = ["十二点", "一点", "两点", "三点", "四点", "五点",
 const ZH_PARTS = ["整", "五分", "十分", "一刻", "二十分", "二十五分", "半", "三十五分", "四十分", "三刻", "五十分", "五十五分"];
 
 /** The time in words, in five-minute steps (Iraqi Arabic, English, French, Spanish or Chinese), as two lines. */
+/** The wall-clock time in time zone `tz` as a local Date, so every clock face draws it as it draws local time.
+ *  An unknown zone gives the PC's own time. */
+export function inZone(d: Date, tz?: string): Date {
+  if (!tz) return d;
+  try {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" })
+      .formatToParts(d).map((x) => [x.type, +x.value]));
+    return new Date(p.year, p.month - 1, p.day, p.hour, p.minute, p.second, d.getMilliseconds());
+  } catch {
+    return d;
+  }
+}
+
 export function timeInWords(d: Date, lang: Lang): [string, string] {
   const step = Math.floor(d.getMinutes() / 5);
   if (lang === "ar") return [AR_HOURS[(d.getHours() + (step >= 8 ? 1 : 0)) % 12], AR_PARTS[step]];

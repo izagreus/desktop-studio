@@ -16,7 +16,7 @@ import { WIDGET_GAP, groupStyle, normalizeStyle, type GroupStyle, type LookPrese
 import type { DesktopState, Group, LayoutOptions, Plan, Point, Workspace } from "../core/types";
 import { clampCell, clampNote, freeWidgetCell, usableColumns, widgetFits, WIDGET_SIZES, weatherKey, type NoteItem, type Widget, type WidgetKind, type WidgetSize } from "../core/widgets";
 import { homePlace, useWeather } from "../platform/weather";
-import { island, ISLAND_LOOK, type IslandLook, type IslandMode } from "../platform/island";
+import { island, ISLAND_LOOK, type IslandLook, type IslandMode, type IslandTop } from "../platform/island";
 import { autostartApi, installerLanguage, platform, wallpaperApi, type WallInfo } from "../platform/api";
 import { desktopLayer, widgetKey, type LayerScene } from "../platform/desktopLayer";
 import { originalWallpaper, renderForMonitor, wallMonitorFor } from "./glassService";
@@ -58,6 +58,7 @@ export function useStudio() {
   const [paused, setPausedState] = useState(() => pref.get("paused") === "yes");
   const [islandMode, setIslandMode] = useState<IslandMode>("off");
   const [islandLook, setIslandLook] = useState<IslandLook>(ISLAND_LOOK);
+  const [islandTop, setIslandTop] = useState<IslandTop>({ on: false, skip: [] }); // the notch above open apps
   const [wallpaper, setWallpaper] = useState<Wallpaper | null>(null);
   const [features, setFeatures] = useState<Features>(ALL_ON);
   const [shortcut, setShortcut] = useState(true);
@@ -108,6 +109,8 @@ export function useStudio() {
         pref.set("paused", persisted.prefs.paused ? "yes" : "no"); setPausedState(persisted.prefs.paused);
         setIslandMode(persisted.prefs.island ?? "off");
         setIslandLook({ ...ISLAND_LOOK, ...persisted.prefs.islandLook });
+        const top = persisted.prefs.islandTop;
+        setIslandTop({ on: top?.on === true, skip: Array.isArray(top?.skip) ? top.skip.filter((x): x is string => typeof x === "string") : [] });
         setWallpaper(normalizeWallpaper(persisted.prefs.wallpaper));
         setFeatures(normalizeFeatures(persisted.prefs.features));
         setShortcut(persisted.prefs.shortcut !== false);
@@ -155,8 +158,8 @@ export function useStudio() {
     if (!workspace || !loaded.current) return;
     const { monitorId: _m, ...keep } = opts;
     // Never lose settings silently: if the file can't be written, say so (the change is still on screen).
-    void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused, island: islandMode, islandLook, wallpaper, profiles, features, shortcut, lang: langPref, theme, cleanShortcut: cleanKeys, searchShortcut: searchKeys ?? true, searchApps, noteShortcut: noteKeys ?? true } }).catch((e) => setError(t("Your changes could not be saved: {e}", { e: String(e) })));
-  }, [workspace, opts, consent, paused, islandMode, islandLook, wallpaper, profiles, features, shortcut, langPref, theme, cleanKeys, searchKeys, searchApps, noteKeys]);
+    void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused, island: islandMode, islandLook, islandTop, wallpaper, profiles, features, shortcut, lang: langPref, theme, cleanShortcut: cleanKeys, searchShortcut: searchKeys ?? true, searchApps, noteShortcut: noteKeys ?? true } }).catch((e) => setError(t("Your changes could not be saved: {e}", { e: String(e) })));
+  }, [workspace, opts, consent, paused, islandMode, islandLook, islandTop, wallpaper, profiles, features, shortcut, langPref, theme, cleanKeys, searchKeys, searchApps, noteKeys]);
 
   // ---------------- derived layout ----------------
   const monitor = state?.monitors.find((m) => m.id === opts.monitorId) ?? state?.monitors[0];
@@ -519,14 +522,15 @@ export function useStudio() {
   const backdrop = islandMode === "off" || !islandLook.glass || !state || !top || (weActive && !ownWall) ? null
     : { monitor: top.bounds, wallpaper: originalWallpaper(wallInfo, monitorGrid(state, top)), custom: ownWall };
   const islandInfo = islandMode === "off" ? null : {
-    backdrop,
+    above: islandTop.on, skip: islandTop.skip, backdrop,
     mode: islandMode, look: islandLook, lang: (clock ?? sky ?? widgets[0])?.lang ?? "en", hour12: !!clock?.hour12,
     ...(sky?.place ? { weather: weather[weatherKey(sky.place)], place: sky.place.name, fahrenheit: sky.fahrenheit } : {}),
   };
   const islandKey = JSON.stringify(islandInfo);
   useEffect(() => {
     const off = island.onError((e) => setError(t("The island could not be shown: {e}", { e: String(e) })));
-    return () => void off.then((f) => f());
+    const skip = island.onSkip((list) => setIslandTop((o) => ({ ...o, skip: list })));
+    return () => { void off.then((f) => f()); void skip.then((f) => f()); };
   }, []);
   useEffect(() => {
     if (desktopLayer.available()) void island.set(islandInfo).catch((e) => setError(t("The island could not be shown: {e}", { e: String(e) })));
@@ -1006,7 +1010,7 @@ export function useStudio() {
     style, styleFor, setStyle, setGroupStyle, resetGroupStyle, applyPreset,
     widgets, weather, addWidget, removeWidget, setWidget, placeWidget,
     profiles, addProfile, renameProfile, removeProfile, switchProfile, setProfileTime,
-    islandMode, setIslandMode, islandLook, setIslandLook, wallpaper, setWallpaper,
+    islandMode, setIslandMode, islandLook, setIslandLook, islandTop, setIslandTop, wallpaper, setWallpaper,
     features, setFeature: (patch: Partial<Features>) => setFeatures((f) => ({ ...f, ...patch })), shortcut, setShortcut, cleanKeys, setCleanKeys, searchKeys: searchKeys ?? true, setSearchKeys, noteKeys: noteKeys ?? true, setNoteKeys, searchApps, setSearchApps, openSearch: () => void tools.searchToggle(), cleanOn, toggleClean, langPref, setLangPref, theme, setTheme,
     widgetsOn, setWidgetsOn, widgetError, weActive, editing, openEdit, closeEdit, autostart, setAutostart,
   };

@@ -423,7 +423,7 @@ function NotchPic({ mode }: { mode: "off" | "notch" | "island" }) {
 function NotchPanel({ s }: { s: Studio }) {
   return (
     <div className="notch-panel">
-      <p className="note">{t("Time, weather and the song that is playing, at the top of your screen. It sits on the desktop, behind open apps.")}</p>
+      <p className="note">{s.islandMode !== "off" && s.islandTop.on ? t("Time, weather and the song that is playing, at the top of your screen, above open apps.") : t("Time, weather and the song that is playing, at the top of your screen. It sits on the desktop, behind open apps.")}</p>
       <div className="notch-cards" role="radiogroup" aria-label={t("Notch and island")}>
         {(["off", "notch", "island"] as const).map((m) => (
           <button key={m} role="radio" aria-checked={s.islandMode === m} className={`notch-card ${s.islandMode === m ? "on" : ""}`} onClick={() => s.setIslandMode(m)}>
@@ -445,6 +445,15 @@ function NotchPanel({ s }: { s: Studio }) {
         </div>
       )}
       {s.islandMode !== "off" && <NotchExtras s={s} />}
+      {s.islandMode !== "off" && (
+        <div className="notch-extras">
+          <Toggle on={s.islandTop.on} onChange={(on) => s.setIslandTop({ ...s.islandTop, on })} label={t("Above open apps")}
+            hint={t("Stays on top, even over full-screen videos. Ctrl+Alt+I hides it over the app in use; press again to bring it back. Games in exclusive full screen always hide it")} />
+          {s.islandTop.on && s.islandTop.skip.length > 0 && (
+            <button className="link" onClick={() => s.setIslandTop({ ...s.islandTop, skip: [] })}>{t("Show it over every app again ({n} hidden)", { n: String(s.islandTop.skip.length) })}</button>
+          )}
+        </div>
+      )}
       {s.islandMode !== "off" && <p className="note">{t("Hover over it on the desktop to see more. Groups keep a gap around it.")}</p>}
     </div>
   );

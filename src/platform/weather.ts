@@ -11,9 +11,10 @@ async function getJson(url: string) {
   return r.json();
 }
 
-export async function searchPlaces(name: string, lang: string): Promise<(Place & { detail: string })[]> {
+/** Each result also carries its time zone (tz), for a clock set to that city. */
+export async function searchPlaces(name: string, lang: string): Promise<(Place & { detail: string; tz?: string })[]> {
   const j = await getJson(`https://geocoding-api.open-meteo.com/v1/search?count=6&language=${lang}&name=${encodeURIComponent(name.trim())}`);
-  return (j.results ?? []).map((p: any) => ({ name: p.name, lat: +p.latitude.toFixed(2), lon: +p.longitude.toFixed(2), detail: [p.admin1, p.country].filter(Boolean).join(", ") }));
+  return (j.results ?? []).map((p: any) => ({ name: p.name, lat: +p.latitude.toFixed(2), lon: +p.longitude.toFixed(2), detail: [p.admin1, p.country].filter(Boolean).join(", "), tz: typeof p.timezone === "string" ? p.timezone : undefined }));
 }
 
 const HOME = "desktop-studio.home";
