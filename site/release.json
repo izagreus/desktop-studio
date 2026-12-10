@@ -1,0 +1,24 @@
+{
+  "version": "0.1.28",
+  "date": "2026-12-10",
+  "notes": "https://github.com/izagreus/desktop-studio/releases/tag/v0.1.28",
+  "exe": {
+    "url": "https://github.com/izagreus/desktop-studio/releases/download/v0.1.28/Desktop.Studio_0.1.28_x64-setup.exe",
+    "name": "Desktop.Studio_0.1.28_x64-setup.exe",
+    "size": 3797960
+  },
+  "downloads": 113,
+  "highlights": {
+    "version": "0.1.28",
+    "ar": [
+      "ودجت «استهلاك الجهاز»: المعالج وكارت الشاشة والذاكرة والنت والحرارة على سطح المكتب",
+      "تبويب Running داخل بحث Ctrl+Alt+F: البرامج المفتوحة من الأكثر استهلاكاً، وتنهي أي واحد منها",
+      "خلفيات الفيديو من Wallpaper Engine تشتغل داخل التطبيق، والزجاج ياخذ ألوانها"
+    ],
+    "en": [
+      "PC usage widget: processor, graphics card, memory, network and temperatures on your desktop",
+      "A Running tab in Ctrl+Alt+F search: open apps busiest first, and End task on any of them",
+      "Wallpaper Engine videos play inside the app, with glass that takes their colors"
+    ]
+  }
+}
