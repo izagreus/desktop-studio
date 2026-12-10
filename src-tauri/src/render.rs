@@ -25,19 +25,23 @@ fn data_dir(identifier: &str) -> Option<PathBuf> {
 /// Decide from the saved wallpaper and set it up. Call before the first window is made.
 /// DESKTOP_STUDIO_GPU=1 always uses the graphics card (a way out if a PC draws badly without it).
 pub fn init(identifier: &str) {
-    let forced = std::env::var("DESKTOP_STUDIO_GPU").map(|v| v == "1").unwrap_or(false);
-    let saved = data_dir(identifier)
-        .and_then(|d| std::fs::read_to_string(d.join("workspace.json")).ok())
-        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-        .map(|v| moving(&v["prefs"]["wallpaper"]))
-        .unwrap_or(false);
-    let gpu = forced || saved;
+    // Always with the card now (2026-12-10): turning a moving wallpaper on must not need a restart, and drawn by the
+    // processor it lagged the notch too. DESKTOP_STUDIO_GPU=0 still starts without it (a way out on a PC that draws
+    // badly with it). `identifier` stays for that data folder if the choice ever comes back.
+    let _ = (identifier, data_dir as fn(&str) -> Option<PathBuf>, moving as fn(&Value) -> bool);
+    let gpu = std::env::var("DESKTOP_STUDIO_GPU").map(|v| v != "0").unwrap_or(true);
     GPU.store(gpu, Ordering::SeqCst);
-    if !gpu {
-        // Anything already set (a debugging port, say) is kept.
-        let old = std::env::var(KEY).unwrap_or_default();
-        std::env::set_var(KEY, format!("{old} {TAURI_ARGS} --disable-gpu").trim());
-    }
+    // Anything already set (a debugging port, say) is kept. What we added ourselves is taken out first: a restart
+    // (app.restart) passes this process's variables on, so without this the card stayed off after "start again".
+    let old = std::env::var(KEY).unwrap_or_default();
+    let kept = own_args_removed(&old);
+    let args = if gpu { kept } else { format!("{kept} {TAURI_ARGS} --disable-gpu").trim().to_string() };
+    if args.is_empty() { std::env::remove_var(KEY) } else { std::env::set_var(KEY, args) }
+}
+
+/// The arguments without the ones `init` adds.
+fn own_args_removed(args: &str) -> String {
+    args.split_whitespace().filter(|a| *a != "--disable-gpu" && *a != TAURI_ARGS).collect::<Vec<_>>().join(" ")
 }
 
 /// A small PC: 4 or fewer processor threads, or under 6 GB of memory. Such a PC skips work it can do later
@@ -72,7 +76,14 @@ pub fn render_restart(app: tauri::AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::moving;
+    use super::{moving, own_args_removed, TAURI_ARGS};
+
+    #[test]
+    fn a_restart_can_turn_the_card_back_on() {
+        let inherited = format!("--remote-debugging-port=9333 {TAURI_ARGS} --disable-gpu");
+        assert_eq!(own_args_removed(&inherited), "--remote-debugging-port=9333");
+        assert_eq!(own_args_removed(""), "");
+    }
     use serde_json::json;
 
     #[test]

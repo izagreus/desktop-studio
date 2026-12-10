@@ -48,15 +48,14 @@ describe("screen edge", () => {
     for (const col of [0, 999]) {
       const l = computeLayout(state.items, { ...ws, groups: ws.groups.map((g) => (g.id === id ? { ...g, pin: { col, row: 0 } } : g)) }, grid, opts);
       const f = l.frames.find((x) => x.groupId === id)!, r = groupRect(state, grid, f.cells);
-      if (col) { expect(f.cells.x + f.cells.w).toBe(grid.cols); expect(m.bounds.w - r.x - r.w).toBe(gap); } else { expect(f.cells.x).toBe(0); expect(r.x).toBe(gap); }
+      if (col) { expect(f.cells.x + f.cells.w).toBe(grid.cols); expect(m.bounds.w - r.x - r.w).toBe(gap); } else { expect(f.cells.x).toBe(0); expect(r.x).toBe(Math.round((2 * m.dpi) / 96)); }
       expect(l.warnings.filter((x) => x.includes("overlaps"))).toEqual([]);
     }
   });
-  it("widgets keep the free side column like groups, and groups still stay clear of them", () => {
+  it("widgets placed by hand may reach the screen edge like groups, and groups still stay clear of them", () => {
     const ws = { ...suggestWorkspace(state.items), widgets: [w("a", 0, 0), w("b", grid.cols - 3, 0)] };
     const l = computeLayout(state.items, ws, grid, opts);
-    const m = grid.cols >= 8 ? (opts.edgeMargin ?? 1) : 0;
-    expect(l.widgets!.map((f) => f.cells.x)).toEqual([m, grid.cols - m - 3]);
+    expect(l.widgets!.map((f) => f.cells.x)).toEqual([0, grid.cols - 3]);
     for (const f of l.frames) for (const x of l.widgets!) expect(over({ ...f.cells, y: f.cells.y - 1, h: f.cells.h + 1 }, x.cells)).toBe(false);
   });
 });

@@ -161,3 +161,22 @@ mod tests {
         assert!(is_double((0, 0, u32::MAX - 100), (0, 0, 200), 500, 6)); // the tick count wrapped
     }
 }
+
+/// Windows' "Show desktop icons" (View menu of the desktop) is on: Explorer hides its icon list when it is off.
+/// Unknown (no desktop found) counts as on, so the panels never vanish by mistake.
+#[tauri::command]
+pub fn desktop_icons_shown() -> bool {
+    #[cfg(windows)]
+    unsafe {
+        use windows::core::w;
+        use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, IsWindowVisible};
+        if let Some(v) = def_view() {
+            if let Ok(list) = FindWindowExW(Some(v), None, w!("SysListView32"), None) {
+                if !list.is_invalid() {
+                    return IsWindowVisible(list).as_bool();
+                }
+            }
+        }
+    }
+    true
+}

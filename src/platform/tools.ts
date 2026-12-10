@@ -20,6 +20,8 @@ export const tools = {
   searchToggle: () => call<void>("search_toggle"),
   /** Listen for double-clicks on empty spots of the desktop (physical screen px), for folder widgets. */
   desktopClicks: (on: boolean) => call<void>("desktop_clicks", { on }),
+  /** Windows' "Show desktop icons" is on. */
+  iconsShown: () => call<boolean>("desktop_icons_shown"),
   onDesktopDblClick: async (cb: (p: { x: number; y: number }) => void) => (await import("@tauri-apps/api/event")).listen<{ x: number; y: number }>("desktop-dblclick", (e) => cb(e.payload)),
   /** Windows' folder window; null when cancelled. */
   pickFolder: () => call<string | null>("pick_folder"),

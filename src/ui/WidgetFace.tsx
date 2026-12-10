@@ -1,10 +1,11 @@
 // What a widget looks like. The same component draws the preview in the app and the real one on the desktop: all
 // sizes are relative to the box (container units), so both match.
 import { useEffect, useState } from "react";
-import { t as tr } from "../core/i18n";
+import { getLang, t as tr } from "../core/i18n";
 import { degrees, hijriDate, inZone, monthGrid, skyOf, skyText, timeInWords, type Sky, type Weather, type Widget } from "../core/widgets";
 import { FolderFace } from "./FolderFace";
 import { NoteFace } from "./NoteFace";
+import { UsageFace } from "./UsageFace";
 import "./widgets.css";
 
 /** The current time, re-rendered on every full second or minute. `paused` is asked before a per-second update. */
@@ -152,11 +153,13 @@ function WeatherFace({ w, data, now }: { w: Widget; data?: Weather; now: Date })
   );
 }
 
-export function WidgetFace({ w, weather, paused }: { w: Widget; weather?: Weather; paused?: () => boolean }) {
+export function WidgetFace({ w: own, weather, paused }: { w: Widget; weather?: Weather; paused?: () => boolean }) {
+  // Every widget speaks the app's language (Settings → Language); a language saved on a widget by older versions is ignored.
+  const w = { ...own, lang: getLang() };
   const now = useNow(w.kind === "clock" && !!w.seconds && w.face !== "words", paused);
   return (
     <div className={`w-face ${w.plain ? "plain" : ""}`} style={{ color: w.text }}>
-      {w.kind === "clock" ? <Clock w={w} now={now} /> : w.kind === "calendar" ? <Calendar w={w} now={now} /> : w.kind === "folder" ? <FolderFace w={w} paused={paused} /> : w.kind === "note" ? <NoteFace w={w} /> : <WeatherFace w={w} data={weather} now={now} />}
+      {w.kind === "clock" ? <Clock w={w} now={now} /> : w.kind === "calendar" ? <Calendar w={w} now={now} /> : w.kind === "folder" ? <FolderFace w={w} paused={paused} /> : w.kind === "note" ? <NoteFace w={w} /> : w.kind === "usage" ? <UsageFace w={w} paused={paused} /> : <WeatherFace w={w} data={weather} now={now} />}
     </div>
   );
 }

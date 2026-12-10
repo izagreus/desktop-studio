@@ -15,7 +15,7 @@ export interface ProfileData {
   workspace: Workspace;
   opts: Partial<LayoutOptions>;
   island: "off" | "notch" | "island";
-  islandLook?: { color: string; text: string; opacity: number; glass?: boolean };
+  islandLook?: { color: string; text: string; opacity: number; glass?: boolean; screen?: import("./displays").DisplayRef };
   wallpaper: Wallpaper | null;
 }
 /** `at`: "HH:MM", the desktop switches to this profile by itself at that time every day. */

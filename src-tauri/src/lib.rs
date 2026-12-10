@@ -8,6 +8,8 @@ mod clean;
 mod status;
 mod render;
 mod tools;
+mod usage;
+mod we;
 mod note;
 mod search;
 mod apps;
@@ -264,7 +266,7 @@ fn tray_menu(app: &tauri::AppHandle, profiles: &[TrayProfile], labels: Option<&T
     use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
     let pick = |f: fn(&TrayLabels) -> &str, en: &'static str| labels.map(f).filter(|s| !s.is_empty()).unwrap_or(en).replace('&', "&&");
     let open = MenuItem::with_id(app, "open", pick(|l| &l.open, "Open Desktop Studio"), true, None::<&str>)?;
-    let edit = MenuItem::with_id(app, "edit", format!("{}  (Ctrl+Alt+E)", pick(|l| &l.edit, "Edit desktop")), true, None::<&str>)?;
+    let edit = MenuItem::with_id(app, "edit", pick(|l| &l.edit, "Edit desktop").to_string(), true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", pick(|l| &l.quit, "Quit (removes the widgets)"), true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &edit])?;
     if profiles.len() > 1 {
@@ -367,6 +369,7 @@ pub fn run() {
             walls::allow_all(app.handle());
             app.manage(AppState { store: Mutex::new(store::Store::new(dir)) });
             app.manage(desktop_layer::LayerState::default());
+            app.manage(desktop_layer::SideState::default());
             app.manage(island::IslandState::default());
             app.manage(clean::CleanState::default());
             clean::heal_taskbar();
@@ -395,7 +398,7 @@ pub fn run() {
                 use tauri_plugin_global_shortcut::{Builder as Shortcuts, Code, ShortcutState};
                 app.handle().plugin(
                     Shortcuts::new()
-                        .with_shortcuts(["ctrl+alt+e", "ctrl+alt+h"])?
+                        .with_shortcuts(["ctrl+alt+h"])? // edit mode opens by double-clicking a group or widget
                         .with_handler(|app, shortcut, event| {
                             if event.state != ShortcutState::Pressed {
                                 return;
@@ -419,6 +422,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             render::render_gpu,
+            usage::usage_now,
+            usage::app_focus,
+            usage::end_task,
+            we::we_backdrop,
+            we::we_videos,
             render::render_restart,
             tools::open_item,
             tools::open_feedback,
@@ -428,6 +436,7 @@ pub fn run() {
             tools::pick_folder,
             icons::item_icons,
             desktop_clicks::desktop_clicks,
+            desktop_clicks::desktop_icons_shown,
             search::search_ready,
             note::note_open,
             note::note_hide,
@@ -462,6 +471,10 @@ pub fn run() {
             desktop_layer::layer_active,
             desktop_layer::layer_update,
             desktop_layer::layer_scene,
+            desktop_layer::side_show,
+            desktop_layer::side_keep,
+            desktop_layer::side_update,
+            desktop_layer::side_scene,
             desktop_layer::edit_open,
             desktop_layer::edit_close,
             desktop_layer::desktop_tree,

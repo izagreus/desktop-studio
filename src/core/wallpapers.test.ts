@@ -34,9 +34,9 @@ describe("wallpaper Auto quality", () => {
     expect(autoStep({ level: 2, calm: 0, ceiling: 5 }, 33.5, 33.3, 5).level).toBe(2);
   });
 
-  it("is the default for a scene; old files keep their choice", () => {
+  it("is always used; fixed choices saved by older versions (720p to 4K) become Auto", () => {
     expect(normalizeWallpaper({ type: "scene", id: "aurora", moving: true })).toMatchObject({ height: 0 });
-    expect(normalizeWallpaper({ type: "scene", id: "aurora", moving: true, height: 1440 })).toMatchObject({ height: 1440 });
+    for (const h of [720, 1080, 1440, 2160, 999]) expect(normalizeWallpaper({ type: "scene", id: "aurora", moving: true, height: h })).toMatchObject({ height: 0, moving: true });
     expect(sceneSize({ type: "scene", id: "aurora", moving: true, height: 0 }, { w: 3840, h: 2160 }, 720)).toEqual({ w: 1280, h: 720 });
   });
 });

@@ -6,6 +6,8 @@ import { getLang, setLang, t as tr } from "../core/i18n";
 import { cornerRadius, panelColor, panelCss } from "../core/style";
 import { desktopLayer, widgetKey, type LayerScene } from "../platform/desktopLayer";
 import { WallpaperView } from "./WallpaperView";
+import { fileUrl } from "../platform/walls";
+import type { PanelStyle } from "../core/style";
 import { WidgetFace } from "./WidgetFace";
 import { GroupGlyph } from "./icons";
 import { iconOf, loadIcons } from "./shellIcons";
@@ -18,8 +20,15 @@ function useScene() {
     let off: (() => void) | undefined;
     // The overlay speaks the app's language (set before the render that uses it).
     const setScene = (s: LayerScene) => { if (s.lang && s.lang !== getLang()) setLang(s.lang, false); setSceneState(s); };
-    void desktopLayer.scene().then((s) => s && setScene(s));
-    void desktopLayer.onScene(setScene).then((u) => (off = u));
+    // A layer on another screen (widgets put there) has a scene of its own.
+    const side = new URLSearchParams(location.search).get("side");
+    if (side) {
+      void desktopLayer.sideScene(side).then((s) => s && setScene(s));
+      void desktopLayer.onSideScene(side, setScene).then((u) => (off = u));
+    } else {
+      void desktopLayer.scene().then((s) => s && setScene(s));
+      void desktopLayer.onScene(setScene).then((u) => (off = u));
+    }
     return () => off?.();
   }, []);
   return scene;
@@ -98,7 +107,82 @@ function useFullscreen(active: boolean) {
   return full;
 }
 
+type Pic = { url: string; w: number; h: number };
+
+/** Wallpaper Engine draws where this window can't see (Windows won't let it be captured), so glass has nothing to
+ *  blur. A still picture of its current wallpaper (its preview, or a frame of a video wallpaper) is drawn under each
+ *  panel instead and blurred there, so the glass takes the wallpaper's colors. Drawn once, so it costs nothing after.
+ *  Checked again every 20 s, so a new wallpaper is picked up. */
+function useWeBackdrop(on: boolean, monitor: number, aspect: number): Pic | null {
+  const [pic, setPic] = useState<Pic | null>(null);
+  useEffect(() => {
+    if (!on) { setPic(null); return; }
+    let gone = false, last = "", url: string | null = null;
+    const still = async (b: { path: string; video: boolean }): Promise<Pic | null> => {
+      const src = fileUrl(b.path);
+      let img: CanvasImageSource & { width?: number; height?: number; videoWidth?: number; videoHeight?: number };
+      if (b.video) {
+        const v = document.createElement("video");
+        v.muted = true; v.preload = "auto"; v.crossOrigin = "anonymous"; v.src = src;
+        await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; });
+        v.currentTime = Math.min(1, v.duration / 2 || 0);
+        await new Promise((ok) => { v.onseeked = ok; setTimeout(ok, 1500); });
+        img = v;
+      } else {
+        const i = new Image();
+        i.crossOrigin = "anonymous"; // or the canvas is locked and can't be read back
+        i.src = src;
+        await i.decode();
+        img = i; // a GIF gives its first frame: a still
+      }
+      const iw = (img.videoWidth || img.width) ?? 1, ih = (img.videoHeight || img.height) ?? 1;
+      // Blurred anyway: a small picture is enough. Shaped like the screen and filling it, as Wallpaper Engine shows it.
+      const c = document.createElement("canvas");
+      c.width = 960; c.height = Math.round(960 / aspect);
+      const sc = Math.max(c.width / iw, c.height / ih);
+      c.getContext("2d")!.drawImage(img, (c.width - iw * sc) / 2, (c.height - ih * sc) / 2, iw * sc, ih * sc);
+      if (b.video) { (img as HTMLVideoElement).removeAttribute("src"); (img as HTMLVideoElement).load(); }
+      const u = await new Promise<string | null>((ok) => c.toBlob((bl) => ok(bl ? URL.createObjectURL(bl) : null), "image/jpeg", 0.85));
+      return u ? { url: u, w: c.width, h: c.height } : null;
+    };
+    const check = async () => {
+      try {
+        const { invoke } = await import("@tauri-apps/api/core");
+        const b = await invoke<{ path: string; video: boolean } | null>("we_backdrop", { monitor });
+        const key = b ? b.path : "";
+        if (gone || key === last) return;
+        last = key;
+        const p = b ? await still(b) : null;
+        if (gone) { if (p) URL.revokeObjectURL(p.url); return; }
+        if (url) URL.revokeObjectURL(url);
+        url = p?.url ?? null;
+        setPic(p);
+      } catch { /* not running, moved, unreadable: plain tinted glass */ }
+    };
+    void check();
+    const id = setInterval(() => void check(), 20000);
+    return () => { gone = true; clearInterval(id); if (url) URL.revokeObjectURL(url); };
+  }, [on, monitor, aspect]);
+  return pic;
+}
+
+/** The picture under one panel: the screen-sized wallpaper, shifted so this panel shows its own part of it. */
+function Under({ pic, scene, k, box, style, look }: { pic: Pic; scene: LayerScene; k: number; box: { left: number; top: number; w: number; h: number; transform: string; radius: string }; style: PanelStyle; look: number }) {
+  const blur = style.blur * look, pad = Math.ceil(blur * 2);
+  const mw = scene.monitor.w * k, mh = scene.monitor.h * k, sc = Math.max(mw / pic.w, mh / pic.h);
+  const bw = pic.w * sc, bh = pic.h * sc, ox = (mw - bw) / 2, oy = (mh - bh) / 2;
+  return (
+    <div className="dl-under" style={{ left: box.left, top: box.top, width: box.w, height: box.h, transform: box.transform, borderRadius: box.radius }}>
+      <i style={{ inset: -pad, backgroundImage: `url(${pic.url})`, backgroundSize: `${bw}px ${bh}px`,
+        backgroundPosition: `${ox - box.left + pad}px ${oy - box.top + pad}px`,
+        filter: `blur(${blur}px) brightness(${style.brightness}) contrast(${style.contrast}) saturate(1.4)` }} />
+    </div>
+  );
+}
+
 function Panels({ scene, k, edit, live = {} }: { scene: LayerScene; k: number; edit?: boolean; live?: Live }) {
+  const side = typeof location !== "undefined" && new URLSearchParams(location.search).has("side");
+  const pic = useWeBackdrop(!!scene.transparent && !edit, side ? 1 : 0, Math.round((scene.monitor.w / scene.monitor.h) * 100) / 100);
   const full = useFullscreen(!!scene.widgets?.some((w) => w.widget.seconds));
   const st = scene.style;
   // Offset/size change of a group that is being dragged on the desktop (cells -> CSS px).
@@ -114,27 +198,33 @@ function Panels({ scene, k, edit, live = {} }: { scene: LayerScene; k: number; e
       {scene.panels.map((p) => {
         const m = shift(p.groupId), ps = p.style ?? st, b = panelBox(p, ps);
         const w = b.w * k + m.dw, h = b.h * k + m.dh;
-        return (
+        const under = !edit && pic && ps.fill === "image";
+        const css = edit ? {} : { ...panelCss(ps, p.color, look, { w, h }, { noBackdrop: scene.transparent && !under }), ...(under ? { backdropFilter: "none" } : {}) };
+        return [
+          under && <Under key={`u-${p.groupId}`} pic={pic} scene={scene} k={k} style={ps} look={look}
+            box={{ left: b.x * k, top: b.y * k, w, h, transform: `translate(${m.dx}px, ${m.dy}px)`, radius: `${cornerRadius(ps, w, h)}px` }} />,
           <div key={p.groupId} className={`dl-panel ${b.head ? "folder" : ""}`} data-group={p.groupId}
-            style={{ left: b.x * k, top: b.y * k, width: w, height: h, transform: `translate(${m.dx}px, ${m.dy}px)`, ["--c" as string]: panelColor(ps, p.color),
-              ...(edit ? {} : panelCss(ps, p.color, look, { w, h }, { noBackdrop: scene.transparent })) }}>
+            style={{ left: b.x * k, top: b.y * k, width: w, height: h, transform: `translate(${m.dx}px, ${m.dy}px)`, ["--c" as string]: panelColor(ps, p.color), ...css }}>
             {b.head > 0 && !edit && (
               <div className="dl-fhead" style={{ height: b.head * k, fontSize: Math.min(b.head * 0.3, p.label!.h * 0.62) * k }}>
                 <GroupGlyph icon={p.icon} /><b>{p.name}</b>{scene.members?.[p.groupId] && w > 150 && <span>{scene.members[p.groupId].length}</span>}
               </div>
             )}
-          </div>
-        );
+          </div>,
+        ];
       })}
       {scene.widgets?.map(({ widget, rect, style, weather }) => {
         const m = shift(widgetKey(widget.id));
         const w = rect.w * k + m.dw, h = rect.h * k + m.dh;
-        return (
+        const under = !!pic && !noGlass(widget) && style.fill === "image";
+        return [
+          under && <Under key={`u-${widget.id}`} pic={pic!} scene={scene} k={k} style={style} look={look}
+            box={{ left: rect.x * k, top: rect.y * k, w, h, transform: `translate(${m.dx}px, ${m.dy}px)`, radius: `${cornerRadius(style, w, h)}px` }} />,
           <div key={widget.id} className="dl-widget" style={{ left: rect.x * k, top: rect.y * k, width: w, height: h, transform: `translate(${m.dx}px, ${m.dy}px)`,
-            ...(noGlass(widget) ? {} : panelCss(style, widget.color, look, { w, h }, { noBackdrop: scene.transparent })) }}>
+            ...(noGlass(widget) ? {} : { ...panelCss(style, widget.color, look, { w, h }, { noBackdrop: scene.transparent && !under }), ...(under ? { backdropFilter: "none" } : {}) }) }}>
             <WidgetFace w={widget} weather={weather} paused={() => full.current} />
-          </div>
-        );
+          </div>,
+        ];
       })}
     </>
   );
@@ -157,7 +247,15 @@ function usePortalProbe(scene: LayerScene | null) {
         // Widgets let the mouse through (pointer-events: none), so look at the rows themselves.
         const x = (p.x - m.x) / k, y = (p.y - m.y) / k;
         const el = [...document.querySelectorAll("[data-open]")].find((r) => { const b = r.getBoundingClientRect(); return x >= b.left && x < b.right && y >= b.top && y < b.bottom; });
-        const path = el?.getAttribute("data-open") ?? null;
+        let path = el?.getAttribute("data-open") ?? null;
+        // Not a row or a note: a group's box or a widget opens edit mode with it picked out.
+        if (!path) {
+          const sc = ref.current!, px = p.x - m.x, py = p.y - m.y;
+          const inside = (r: { x: number; y: number; w: number; h: number }, top = r.y) => px >= r.x && px < r.x + r.w && py >= top && py < r.y + r.h;
+          const w = sc.widgets?.find((x) => inside(x.rect));
+          const g = w ? null : sc.panels.find((x) => inside(x.rect, x.fold ?? x.label?.y ?? x.rect.y));
+          path = w ? `edit:${widgetKey(w.widget.id)}` : g ? `edit:${g.groupId}` : null;
+        }
         // A note opens its edit box right over itself: send where it is (physical screen px).
         const box = path?.startsWith("note:") ? el!.getBoundingClientRect() : undefined; // the paper itself, so the box grows from it exactly
         const rect = box && { x: Math.round(m.x + box.left * k), y: Math.round(m.y + box.top * k), w: Math.round(box.width * k), h: Math.round(box.height * k) };
@@ -224,6 +322,18 @@ export function EditView() {
   dragRef.current = drag;
   const queue = useRef<{ busy: boolean; next: (() => Promise<unknown>) | null; lastKey: string }>({ busy: false, next: null, lastKey: "" });
   const wall = useWallpaper(scene?.transparent ? null : scene?.wallpaper.path);
+  // Opened by a double-click on a group or widget: that one is picked out for a moment.
+  const [focus, setFocus] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isTauri()) return;
+    let off: (() => void) | undefined, gone = false, timer = 0;
+    void import("@tauri-apps/api/event").then((ev) => ev.listen<{ id: string }>("edit-focus", ({ payload }) => {
+      setFocus(payload.id);
+      clearTimeout(timer);
+      timer = window.setTimeout(() => setFocus(null), 2600);
+    })).then((u) => { if (gone) u(); else off = u; });
+    return () => { gone = true; off?.(); clearTimeout(timer); };
+  }, []);
   const [, setIcons] = useState(0);
   // The pictures of the icons, drawn inside a group while it is dragged (Explorer does not repaint mid-drag).
   useEffect(() => {
@@ -276,10 +386,9 @@ export function EditView() {
   const frames = new Map(scene.frames.map((f) => [f.groupId, f]));
   const head = 1; // the free row above a group (its name, its folder top, or the gap the boxes share), always kept
   const lo = 0, hi = scene.edges?.cols ?? g?.cols ?? 9999, rows = scene.edges?.rows ?? g?.rows ?? 9999, gap = g?.gap ?? 1;
-  // Widgets keep the free column at the screen sides that Arrange keeps. A group the user drags may go right to the
-  // edge, as in the app's preview (the layout keeps a dropped group where it was put).
-  const edge = g?.margin ?? 0;
-  const side = (f?: { sizes?: unknown }) => (f?.sizes ? edge : 0);
+  // A group or widget the user drags may go right to the screen edge, as in the app's preview (the layout keeps it
+  // where it was put); only automatic places keep the free side column.
+  const side = (_f?: { sizes?: unknown }) => 0;
   const loOf = (f?: { sizes?: unknown }) => lo + side(f), hiOf = (f?: { sizes?: unknown }) => Math.max(lo + side(f) + 1, hi - side(f));
 
   /** Where the dragged group would land, in icon cells. */
@@ -307,9 +416,9 @@ export function EditView() {
     const top = t.y - (mine ? 0 : head); // a group's name row counts too
     if ((scene.avoid ?? []).some((a) => t.x < a.x + a.w && a.x < t.x + t.w && top < a.y + a.h && a.y < t.y + t.h)) return true;
     return scene.frames.some((o) => {
-      // Widgets may touch each other, and so may two groups (their boxes keep the space from the slider); a group keeps
-      // the full gap from widgets.
-      const side = !!mine === !!o.sizes ? 0 : gap;
+      // Widgets may touch each other, and so may two groups (the layout keeps one free column between them); a group and
+      // a widget keep that one column too, like two groups.
+      const side = !!mine === !!o.sizes ? 0 : Math.min(gap, 1);
       return o.groupId !== id && t.x < o.x + o.w + side && o.x < t.x + t.w + side
         && t.y - (mine ? 0 : 1) < o.y + o.h && o.y - (o.sizes ? 0 : 1) < t.y + t.h; // a free row between groups: their name, or just a gap
     });
@@ -440,7 +549,7 @@ export function EditView() {
           <div key={p.groupId} style={{ ["--c" as string]: c }}>
             {patch && <div className="edit-cover" style={patch}>{scene.custom && !scene.transparent && <WallpaperView wall={scene.custom} screen={scene.monitor} />}</div>}
             {free && t && <div className={`edit-slot ${bad ? "bad" : ""}`} style={{ left, top, width: bw, height: bh, borderRadius: cornerRadius(p.style ?? scene.style, bw, bh), transform: `translate(${offX}px, ${offY}px)` }} />}
-            <div className={`edit-panel ${mine ? "active" : ""} ${free ? "free" : ""} ${bad ? "bad" : ""}`} onPointerDown={start(p.groupId, "move")}
+            <div className={`edit-panel ${mine ? "active" : ""} ${free ? "free" : ""} ${bad ? "bad" : ""} ${focus === p.groupId && !drag ? "focus" : ""}`} onPointerDown={start(p.groupId, "move")}
               style={{ left, top, width: bw, height: bh, borderRadius: cornerRadius(p.style ?? scene.style, bw, bh), transform: `translate(${px}px, ${py}px)` }}>
               <div className="edit-size" onPointerDown={start(p.groupId, "size")} title={tr("Drag to resize")} />
               {ids.map((id, i) => {

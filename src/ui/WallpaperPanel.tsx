@@ -1,9 +1,10 @@
 // Wallpaper drawer: the Windows one, built-in scenes, and the user's own pictures and videos.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { normalizeWallpaper, SCENE_HEIGHTS, SCENES, WALL_SITES, type WallFile, type WallLibrary, type Wallpaper } from "../core/wallpapers";
+import { normalizeWallpaper, SCENES, WALL_SITES, type WallFile, type WallLibrary, type Wallpaper } from "../core/wallpapers";
 import { t } from "../core/i18n";
 import { fileUrl, walls } from "../platform/walls";
 import { Toggle } from "./Toggle";
+import type { WeVideo } from "../platform/walls";
 import type { Studio } from "./useStudio";
 import { sceneThumb } from "./WallpaperView";
 import { desktopLayer } from "../platform/desktopLayer";
@@ -40,8 +41,23 @@ function lastWallpaper(): Wallpaper {
   return { type: "scene", id: SCENES[0].id, moving: true, height: 0 };
 }
 
+/** A Wallpaper Engine video: its own preview picture, or a frame of the video when it has none. */
+function WeThumb({ v, on, pick }: { v: WeVideo; on: boolean; pick: () => void }) {
+  return (
+    <div className={`wp-tile ${on ? "on" : ""}`}>
+      <button onClick={pick} aria-pressed={on} title={v.title}>
+        {v.preview ? <img src={fileUrl(v.preview)} alt="" decoding="async" loading="lazy" /> : <video src={fileUrl(v.path) + "#t=1"} muted preload="metadata" />}
+        <span className="wp-tag">▶ {v.title}</span>
+      </button>
+    </div>
+  );
+}
+
 export function WallpaperPanel({ s }: { s: Studio }) {
   const w = s.wallpaper;
+  const [weVideos, setWeVideos] = useState<WeVideo[]>([]);
+  useEffect(() => { void walls.weVideos().then(setWeVideos).catch(() => {}); }, []);
+  const fromWe = w?.type === "file" && weVideos.some((v) => v.path === w.path);
   const [lib, setLib] = useState<WallLibrary>({ folder: null, files: [] });
   const [err, setErr] = useState<string | null>(null);
   const run = useCallback((p: Promise<WallLibrary>) => void p.then((l) => { setLib(l); setErr(null); }).catch((e) => setErr(String(e))), []);
@@ -63,7 +79,11 @@ export function WallpaperPanel({ s }: { s: Studio }) {
     <Toggle on={!!w} onChange={(on) => set(on ? lastWallpaper() : null)} label={t("Use a Desktop Studio wallpaper")}
       hint={w ? t("Off = your own wallpaper shows again") : s.weActive ? t("Off: Wallpaper Engine stays as it is") : t("Off: your own Windows wallpaper stays as it is")} />
   );
-  if (!w) return <div className="drawer-body wp">{power}<small>{t("Optional. Groups, widgets and the island work the same without it.")}</small></div>;
+  if (!w) return (
+    <div className="drawer-body wp">{power}<small>{t("Optional. Groups, widgets and the island work the same without it.")}</small>
+      {weVideos.length > 0 && <small>{t("Your Wallpaper Engine videos can play here too, with glass that moves with them. Turn this on to pick one.")}</small>}
+    </div>
+  );
   return (
     <div className="drawer-body wp">
       {s.isLive && !s.widgetsOn && <p className="note">{t("Wallpapers need “Live layer behind icons”.")} <button className="link" onClick={() => void s.setWidgetsOn(true)}>{t("Turn on")}</button></p>}
@@ -85,14 +105,20 @@ export function WallpaperPanel({ s }: { s: Studio }) {
           <div className="seg small" role="group" aria-label={t("Movement")}>
             {[true, false].map((m) => <button key={String(m)} className={scene.moving === m ? "on" : ""} aria-pressed={scene.moving === m} onClick={() => set({ ...scene, moving: m })}>{m ? t("Moving") : t("Still")}</button>)}
           </div>
-          {scene.moving ? (
-            <div className="seg small" role="group" aria-label={t("Resolution")}>
-              {SCENE_HEIGHTS.map((q) => <button key={q.h} className={scene.height === q.h ? "on" : ""} aria-pressed={scene.height === q.h} onClick={() => set({ ...scene, height: q.h })}>{q.h ? q.label : t(q.label)}</button>)}
-            </div>
-          ) : <small>{t("Drawn at your screen's full resolution")}</small>}
-          {scene.moving && <small>{scene.height === 0 ? t("Picks the sharpness and smoothness this PC keeps up with, and goes lighter when the PC is busy, so the notch and your apps stay smooth.") : t("Higher looks sharper and uses more of the graphics card.")}</small>}
+          <small>{scene.moving ? t("Picks the sharpness and smoothness this PC keeps up with, and goes lighter when the PC is busy, so the notch and your apps stay smooth.") : t("Drawn at your screen's full resolution")}</small>
+          {scene.moving && <small>{t("The preview in this window stays still; it moves on your desktop.")}</small>}
         </div>
       )}
+
+      {weVideos.length > 0 && <>
+        <h3>{t("From Wallpaper Engine")}</h3>
+        <div className="wp-grid">
+          {weVideos.map((v) => <WeThumb key={v.path} v={v} on={w?.type === "file" && w.path === v.path}
+            pick={() => set({ type: "file", path: v.path, video: true, fit: w?.type === "file" ? w.fit : "cover" })} />)}
+        </div>
+        <small>{fromWe && s.weActive ? t("Wallpaper Engine is still running under it. Pause or close it from its icon by the clock, so the PC doesn't play both.")
+          : t("Its video wallpapers play here, with glass that moves with them. Scenes only play in Wallpaper Engine.")}</small>
+      </>}
 
       <h3>{t("Yours")}</h3>
       {walls.available() && (

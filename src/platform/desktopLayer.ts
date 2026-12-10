@@ -45,6 +45,8 @@ export type LayerDrag = { groupId: string; x: number; y: number; w: number; h: n
 export type EditChange = { groupId: string; pin?: { col: number; row: number }; width?: number; size?: WidgetSize };
 
 export const widgetKey = (id: string) => `w:${id}`;
+/** A screen's key for its own layer window (also used in that window's address, so letters and digits only). */
+export const screenKey = (monitorId: string) => monitorId.replace(/[^A-Za-z0-9]/g, "_");
 
 const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 async function core() { return import("@tauri-apps/api/core"); }
@@ -58,6 +60,12 @@ export const desktopLayer = {
   active: async () => (await core()).invoke<boolean>("layer_active"),
   update: async (scene: LayerScene) => (await core()).invoke<void>("layer_update", { scene }),
   scene: async () => (await core()).invoke<LayerScene | null>("layer_scene"),
+  /** Layers of the other screens (widgets put there), each known by its screen's key. */
+  sideShow: async (key: string, bounds: Rect, transparent = false) => (await core()).invoke<void>("side_show", { key, bounds, transparent }),
+  sideKeep: async (keep: string[]) => (await core()).invoke<void>("side_keep", { keep }),
+  sideUpdate: async (key: string, scene: LayerScene) => (await core()).invoke<void>("side_update", { key, scene }),
+  sideScene: async (key: string) => (await core()).invoke<LayerScene | null>("side_scene", { key }),
+  onSideScene: async (key: string, cb: (s: LayerScene) => void) => (await ev()).listen<{ key: string; scene: LayerScene }>("side-scene", (e) => { if (e.payload.key === key) cb(e.payload.scene); }),
   openEdit: async (bounds: Rect) => (await core()).invoke<void>("edit_open", { bounds }),
   /** restore=false: leave other windows minimised (the user already switched to one). */
   closeEdit: async (restore = true) => (await core()).invoke<void>("edit_close", { restore }),

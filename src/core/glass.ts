@@ -62,7 +62,9 @@ export function screenEdges(state: DesktopState, grid: MonitorGrid): ScreenEdges
   const x0 = m.work.x - m.bounds.x + gap, y0 = m.work.y - m.bounds.y + gap, x1 = x0 + m.work.w - gap * 2, y1 = y0 + m.work.h - gap * 2;
   return {
     cols: grid.cols, rows: grid.rows, left: x0 - r.x, top: y0 - r.y, right: x1 - r.x - r.w, bottom: y1 - r.y - r.h,
-    panelLeft: p.x - x0, panelRight: x1 - p.x - p.w, grow: Math.round(grid.spacing.x * 0.6),
+    // Windows starts the icon grid at the left screen edge (the spare pixels all end up on the right), so a group in the
+    // first column would hug its icons; its box goes nearer the edge (2 px) to give them a little more room.
+    panelLeft: p.x - (m.work.x - m.bounds.x + Math.round(2 * (m.dpi / 96))), panelRight: x1 - p.x - p.w, grow: Math.round(grid.spacing.x * 0.6),
   };
 }
 

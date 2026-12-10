@@ -5,7 +5,7 @@ import { t, type Lang } from "./i18n";
 import type { GroupStyle } from "./style";
 import type { Cell, LayoutOptions, LayoutResult, Rect, Workspace } from "./types";
 
-export type WidgetKind = "clock" | "calendar" | "weather" | "folder" | "note";
+export type WidgetKind = "clock" | "calendar" | "weather" | "folder" | "note" | "usage";
 export type WidgetSize = "s" | "m" | "l";
 export type ClockFace = "digital" | "analog" | "minimal" | "flip" | "words";
 export interface Place { name: string; lat: number; lon: number }
@@ -36,12 +36,26 @@ export interface Widget {
   fahrenheit?: boolean;
   /** Folder widget: the folder shown (unset = Downloads). */
   folder?: string;
+  /** The screen it was put on (unset: the main screen). Drawn on the main screen while that screen is away. */
+  display?: import("./displays").DisplayRef;
   /** Note widget: its title and text (kept in the app's settings, never in a file of its own). */
   title?: string;
   note?: string;
   /** Note widget as a checklist: these lines with a tick each, instead of the text. */
   list?: boolean;
   items?: NoteItem[];
+  /** PC usage widget: what it shows (missing = the default for its size, see usageShows). */
+  show?: Partial<Record<UsagePart, boolean>>;
+}
+
+export type UsagePart = "cpu" | "gpu" | "ram" | "vram" | "disk" | "net" | "temps" | "graph" | "apps";
+export const USAGE_PARTS: UsagePart[] = ["cpu", "gpu", "ram", "vram", "disk", "net", "temps", "graph", "apps"];
+/** What a PC usage widget shows: its own choice, else the processor, graphics card, memory and temperatures, and
+ *  on the large size also the graph and the busiest apps. */
+export function usageShows(w: Pick<Widget, "show" | "size">, part: UsagePart): boolean {
+  const own = w.show?.[part];
+  if (own !== undefined) return own;
+  return part === "cpu" || part === "gpu" || part === "ram" || part === "temps" || ((part === "graph" || part === "apps") && w.size === "l");
 }
 
 export interface NoteItem { text: string; done: boolean }
@@ -81,6 +95,7 @@ export const WIDGET_SIZES: Record<WidgetKind, Record<WidgetSize, { w: number; h:
   weather: { s: { w: 2, h: 2 }, m: { w: 3, h: 2 }, l: { w: 4, h: 3 } },
   folder: { s: { w: 3, h: 3 }, m: { w: 4, h: 4 }, l: { w: 5, h: 5 } },
   note: { s: { w: 2, h: 2 }, m: { w: 3, h: 3 }, l: { w: 4, h: 4 } },
+  usage: { s: { w: 2, h: 2 }, m: { w: 3, h: 3 }, l: { w: 4, h: 4 } },
 };
 
 export interface WidgetFrame { widget: Widget; cells: Rect }
@@ -96,8 +111,10 @@ const hit = (a: Rect, b: Rect, gap = 0) => a.x < b.x + b.w + gap && b.x < a.x + 
 
 /** Widgets on this grid, pulled back on screen when the resolution changed. One that can't fit anywhere is left out. */
 export function widgetFrames(ws: Workspace, grid: MonitorGrid, opts: LayoutOptions, avoid: Rect[] = []): WidgetFrame[] {
-  const { lo, hi } = usableColumns(grid, opts);
-  // Same rules as groups: the free column at the screen sides, and never on the notch / island.
+  // Like a dropped group, a widget may sit right at the screen edge (only new ones keep the free side column); never on
+  // the notch / island.
+  const lo = 0, hi = grid.cols;
+  void opts;
   const out: WidgetFrame[] = [];
   for (const widget of ws.widgets ?? []) {
     const size = WIDGET_SIZES[widget.kind]?.[widget.size];
@@ -141,11 +158,11 @@ export function freeWidgetCell(kind: WidgetKind, size: WidgetSize, layout: Layou
 
 /** Can this widget sit at `cell` in `size` without touching a group or another widget? */
 export function widgetFits(w: Widget, cell: Cell, size: WidgetSize, layout: LayoutResult, grid: MonitorGrid, opts: LayoutOptions, avoid: Rect[] = []): boolean {
-  const { lo, hi, gap } = usableColumns(grid, opts);
+  const { gap } = usableColumns(grid, opts), lo = 0, hi = grid.cols; // placed by hand: the screen edge is fine
   const r = { x: cell.col, y: cell.row, ...WIDGET_SIZES[w.kind][size] };
   if (r.x < lo || r.y < 0 || r.x + r.w > hi || r.y + r.h > grid.rows) return false;
   if (avoid.some((a) => hit(a, r))) return false;
-  return !layout.frames.some((f) => hit({ x: f.cells.x, y: f.cells.y - 1, w: f.cells.w, h: f.cells.h + 1 }, r, gap))
+  return !layout.frames.some((f) => hit({ x: f.cells.x, y: f.cells.y - 1, w: f.cells.w, h: f.cells.h + 1 }, r, f.groupId.startsWith("icon:") ? 0 : Math.min(gap, 1))) // one free column from a group, like two groups; a loose icon only its cell
     && !(layout.widgets ?? []).some((f) => f.widget.id !== w.id && hit(f.cells, r));
 }
 

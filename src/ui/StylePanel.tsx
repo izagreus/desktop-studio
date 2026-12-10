@@ -52,7 +52,8 @@ export function StylePanel({ s, scope, setScope }: { s: Studio; scope: string; s
         )}
       </div>
 
-      <div className="field">{t("Suggested looks")}
+      {/* For all groups these are already on the Desktop page (Look); here only when styling one group. */}
+      {group && <div className="field">{t("Suggested looks")}
         <div className="look-grid" role="group" aria-label={t("Suggested looks")}>
           {STYLE_PRESETS.map((p) => {
             const ps = normalizeStyle({ ...st, ...p.style });
@@ -70,8 +71,8 @@ export function StylePanel({ s, scope, setScope }: { s: Studio; scope: string; s
             );
           })}
         </div>
-        <span className="hint">{group ? t("Applies to “{name}” only. Change anything below to make it yours.", { name: group.name }) : t("Shape, colors and glass in one click. Change anything below to make it yours.")}</span>
-      </div>
+        <span className="hint">{t("Applies to “{name}” only. Change anything below to make it yours.", { name: group.name })}</span>
+      </div>}
 
       {!group?.id.startsWith("w:") && (
         <div className={`field ${isCustom("folder") ? "custom" : ""}`}>{t("Shape")}{isCustom("folder") && <button className="mini-reset" title={t("Use the All groups value")} onClick={() => reset("folder")}>↺</button>}

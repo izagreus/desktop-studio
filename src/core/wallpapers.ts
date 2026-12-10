@@ -49,7 +49,7 @@ export const WALL_SITES: { id: string; name: string; what: string }[] = [
 /** Settings come from a file: anything unknown means "Windows wallpaper". */
 export function normalizeWallpaper(w: unknown): Wallpaper | null {
   const x = w as any;
-  if (x?.type === "scene" && SCENES.some((s) => s.id === x.id)) return { type: "scene", id: x.id, moving: !!x.moving, height: SCENE_HEIGHTS.some((s) => s.h === x.height) ? x.height : 0 };
+  if (x?.type === "scene" && SCENES.some((s) => s.id === x.id)) return { type: "scene", id: x.id, moving: !!x.moving, height: 0 }; // quality is always automatic; older fixed choices (720p–4K) become Auto
   if (x?.type === "file" && typeof x.path === "string" && x.path) return { type: "file", path: x.path, video: !!x.video, fit: x.fit === "contain" ? "contain" : "cover" };
   return null;
 }

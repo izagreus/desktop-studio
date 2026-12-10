@@ -27,6 +27,23 @@ pub struct IslandState(Mutex<Inner>);
 /// A game, video or presentation fills the screen (documented shell query). The query alone is not enough: an invisible
 /// overlay over the whole screen (graphics drivers, laptop tools, recorders) also makes Windows answer "busy", all day long.
 /// So except for exclusive full screen, the window in use must fill its screen too.
+/// Top-left corner (physical px) of the screen the notch sits on, as the app chose it; None = Windows' main screen.
+/// Full screen, "app in front" and the place of the window are all judged on that screen.
+static AT: std::sync::Mutex<Option<(i32, i32)>> = std::sync::Mutex::new(None);
+
+fn island_at() -> Option<(i32, i32)> {
+    AT.lock().ok().and_then(|a| *a)
+}
+
+/// This screen (its rectangle and flags from Windows) is the one the notch is on.
+#[cfg(windows)]
+fn is_island_screen(m: &windows::Win32::Graphics::Gdi::MONITORINFO) -> bool {
+    match island_at() {
+        Some((x, y)) => m.rcMonitor.left == x && m.rcMonitor.top == y,
+        None => m.dwFlags & windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY != 0,
+    }
+}
+
 pub fn fullscreen() -> bool {
     full_screen(false)
 }
@@ -58,7 +75,7 @@ fn full_screen(main_only: bool) -> bool {
 #[cfg(windows)]
 unsafe fn foreground_on_main() -> Option<bool> {
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
-    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, MONITORINFOF_PRIMARY};
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
     let fg = GetForegroundWindow();
     if fg.is_invalid() {
         return None;
@@ -66,7 +83,7 @@ unsafe fn foreground_on_main() -> Option<bool> {
     let mut m = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
     GetMonitorInfoW(MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST), &mut m)
         .as_bool()
-        .then_some(m.dwFlags & MONITORINFOF_PRIMARY != 0)
+        .then_some(is_island_screen(&m))
 }
 
 /// The window in use covers its whole screen and is not the desktop itself (with `main_only`, that screen is the main one).
@@ -89,7 +106,7 @@ unsafe fn foreground_fills_screen(main_only: bool) -> bool {
     GetWindowRect(fg, &mut r).is_ok()
         && GetMonitorInfoW(MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST), &mut m).as_bool()
         && r.left <= m.rcMonitor.left && r.top <= m.rcMonitor.top && r.right >= m.rcMonitor.right && r.bottom >= m.rcMonitor.bottom
-        && (!main_only || m.dwFlags & windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY != 0)
+        && (!main_only || is_island_screen(&m))
 }
 
 #[tauri::command]
@@ -203,7 +220,9 @@ fn cut(w: &tauri::WebviewWindow, state: &IslandState, size: (f64, f64), force: b
 /// Returns true when the window had to change.
 fn place(app: &AppHandle, w: &tauri::WebviewWindow) -> bool {
     let size = FULL;
-    let Ok(Some(m)) = app.primary_monitor() else { return false };
+    // The chosen screen while it is connected; otherwise Windows' main screen (or any screen while that is unknown).
+    let chosen = island_at().and_then(|(x, y)| app.available_monitors().ok()?.into_iter().find(|m| m.position().x == x && m.position().y == y));
+    let Some(m) = chosen.or_else(|| app.primary_monitor().ok().flatten()).or_else(|| app.available_monitors().ok()?.into_iter().next()) else { return false };
     let k = m.scale_factor();
     let (pw, ph) = ((size.0 * k).round() as u32, (size.1 * k).round() as u32);
     let x = m.position().x + (m.size().width as i32 - pw as i32) / 2;
@@ -295,6 +314,10 @@ pub async fn island_set(app: AppHandle, state: tauri::State<'_, IslandState>, in
     let start = {
         let mut s = state.0.lock().map_err(|e| e.to_string())?;
         s.info = info.clone();
+        let at = info.as_ref().and_then(|i| Some((i.get("screen")?.get("x")?.as_i64()? as i32, i.get("screen")?.get("y")?.as_i64()? as i32)));
+        if let Ok(mut a) = AT.lock() {
+            *a = at;
+        }
         if s.size.0 == 0.0 {
             s.size = SMALL;
         }
@@ -323,6 +346,7 @@ pub async fn island_set(app: AppHandle, state: tauri::State<'_, IslandState>, in
 /// app covers it anyway, and a wrong "full screen" answer must not make it disappear. The page only rests then.
 fn watch(app: AppHandle) {
     let mut resting = false;
+    let mut fronted = false; // an app window is in front, under the notch (it turns solid, and may tuck away)
     let mut told = false;
     let mut seen: Option<(isize, String)> = None; // the last window in use and its program, read again only when it changes
     loop {
@@ -410,6 +434,16 @@ fn watch(app: AppHandle) {
             if rest != resting {
                 resting = rest;
                 let _ = app.emit_to("island", "island-hidden", rest);
+            }
+            // Only an app on the notch's own screen counts (one on another screen is not under it).
+            #[cfg(windows)]
+            let here = unsafe { foreground_on_main() } != Some(false);
+            #[cfg(not(windows))]
+            let here = true;
+            let front = over && here && seen.as_ref().is_some_and(|(_, exe)| !exe.is_empty());
+            if front != fronted {
+                fronted = front;
+                let _ = app.emit_to("island", "island-over", front);
             }
             if !rest {
                 let moved = place(&app, &w);

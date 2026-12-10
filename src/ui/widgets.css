@@ -242,3 +242,35 @@ html.lite .isl.notch .isl-glass::after { box-shadow: inset 0 -1px 0 rgba(255, 25
 .wid-zone { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .wid-zone > span { font-weight: 600; }
 .wid-zone > .link { align-self: flex-start; padding: 0; }
+/* Tucked away over an app: slides fully up out of sight; a see-through strip at the top edge brings it back. */
+.isl.tucked { transform: translateY(calc(-100% + var(--top, 0px) - 2px)); transition: transform .3s ease; }
+.isl.tucked::before, .isl.tucked::after { opacity: 0; }
+.isl-reveal { position: fixed; left: 0; right: 0; top: 0; height: 4px; z-index: 5; }
+@media (prefers-reduced-motion: reduce) { .isl.tucked { transition: none; } }
+/* Coming back from tucked: a soft slide down (the base list above has no transform). */
+.isl { transition: width .36s var(--ease), height .36s var(--ease), margin-top .36s var(--ease), border-radius .36s ease, background-color .2s, transform .42s cubic-bezier(.22, 1, .36, 1); }
+.isl.tucked { transition: transform .3s cubic-bezier(.4, 0, .8, .4); }
+/* PC usage: --fs is the text size, shared out by how much it shows */
+.u-face { --fs: 7cqh; width: 88cqw; height: 88cqh; display: flex; flex-direction: column; justify-content: center; gap: calc(var(--fs) * .45); position: relative; }
+.u-face.s { align-items: center; gap: 2cqh; }
+.u-ring-box { position: relative; width: 62cqmin; height: 62cqmin; }
+.u-ring { width: 100%; height: 100%; }
+.u-ring-box > span { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
+.u-ring-box b { font-size: 15cqmin; font-weight: 700; }
+.u-ring-box i { font-style: normal; font-size: 7cqmin; opacity: .75; }
+.u-mini { display: flex; gap: 6cqw; font-size: 7.5cqmin; font-weight: 600; }
+.u-bars { display: flex; flex-direction: column; gap: calc(var(--fs) * .4); }
+.u-bar { display: flex; flex-direction: column; gap: calc(var(--fs) * .18); }
+.u-bar-top { display: flex; align-items: baseline; gap: 2cqw; font-size: min(6.4cqw, var(--fs)); line-height: 1.2; white-space: nowrap; }
+.u-bar-top i { font-style: normal; opacity: .7; font-size: .85em; overflow: hidden; text-overflow: ellipsis; }
+.u-bar-top em { margin-inline-start: auto; font-style: normal; font-weight: 700; }
+.u-track { height: max(3px, calc(var(--fs) * .32)); border-radius: 99px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+/* Grows with transform, not width: a width change lays the whole page out again on every frame of the animation. */
+.u-track > span { display: block; width: 100%; height: 100%; border-radius: inherit; transform-origin: left; transition: transform .6s ease; }
+[dir="rtl"] .u-track > span { transform-origin: right; }
+.u-graph { width: 100%; height: calc(var(--fs) * 2.6); flex: none; }
+.u-apps { display: flex; flex-direction: column; gap: calc(var(--fs) * .2); border-top: 1px solid rgba(255, 255, 255, .14); padding-top: calc(var(--fs) * .4); font-size: min(5cqw, calc(var(--fs) * .85)); }
+.u-apps span { display: flex; gap: 2cqw; min-width: 0; }
+.u-apps b { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.u-apps em { font-style: normal; opacity: .8; }
+.u-note { position: absolute; bottom: -4cqh; inset-inline: 0; text-align: center; font-size: min(4.4cqw, 5cqh); opacity: .7; }

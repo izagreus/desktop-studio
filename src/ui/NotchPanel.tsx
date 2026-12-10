@@ -1,0 +1,87 @@
+import { useEffect, useState } from "react";
+import { t } from "../core/i18n";
+import { GLASS_TINT, island, showOf, type IslandShow } from "../platform/island";
+import { Toggle } from "./Toggle";
+import type { Studio } from "./useStudio";
+
+/** A small picture of the top of the screen for each choice, so "notch" and "island" need no explaining. */
+function NotchPic({ mode }: { mode: "off" | "notch" | "island" }) {
+  return (
+    <svg viewBox="0 0 120 56" aria-hidden className="notch-pic">
+      <rect x="1" y="1" width="118" height="54" rx="7" className="np-screen" />
+      {mode === "notch" && <path d="M40 1h40v9a7 7 0 0 1-7 7H47a7 7 0 0 1-7-7Z" className="np-shape" />}
+      {mode === "island" && <rect x="40" y="6" width="40" height="13" rx="6.5" className="np-shape" />}
+      {mode !== "off" && <><rect x="46" y="9" width="12" height="3" rx="1.5" className="np-text" /><circle cx="72" cy="10.5" r="2" className="np-text" /></>}
+      {mode === "off" && <path d="M48 28h24" className="np-off" />}
+    </svg>
+  );
+}
+
+export function NotchPanel({ s }: { s: Studio }) {
+  return (
+    <div className="drawer-body notch-panel">
+      <p className="note">{s.islandMode !== "off" && s.islandTop.on ? t("Time, weather and the song that is playing, at the top of your screen, above open apps.") : t("Time, weather and the song that is playing, at the top of your screen. It sits on the desktop, behind open apps.")}</p>
+      <div className="notch-cards" role="radiogroup" aria-label={t("Notch and island")}>
+        {(["off", "notch", "island"] as const).map((m) => (
+          <button key={m} role="radio" aria-checked={s.islandMode === m} className={`notch-card ${s.islandMode === m ? "on" : ""}`} onClick={() => s.setIslandMode(m)}>
+            <NotchPic mode={m} />
+            <b>{t(m === "off" ? "Off" : m === "notch" ? "Notch" : "Island")}</b>
+            <small>{t(m === "off" ? "Nothing at the top" : m === "notch" ? "Joined to the top edge" : "Floating, with a gap")}</small>
+          </button>
+        ))}
+      </div>
+      {s.islandMode !== "off" && (
+        <div className="isl-look">
+          <div className="seg small" role="group" aria-label={t("Material")}>
+            {[false, true].map((g) => <button key={String(g)} className={!!s.islandLook.glass === g ? "on" : ""} aria-pressed={!!s.islandLook.glass === g}
+              onClick={() => { if (!!s.islandLook.glass !== g) s.setIslandLook({ ...s.islandLook, glass: g, opacity: g ? GLASS_TINT : 1 }); }}>{g ? t("Glass") : t("Solid")}</button>)}
+          </div>
+          <label><input type="color" value={s.islandLook.color} onChange={(e) => s.setIslandLook({ ...s.islandLook, color: e.target.value })} />{t("Color")}</label>
+          <label><input type="color" value={s.islandLook.text} onChange={(e) => s.setIslandLook({ ...s.islandLook, text: e.target.value })} />{t("Text")}</label>
+          <label>{s.islandLook.glass ? t("Tint") : t("Opacity")}<input type="range" min={s.islandLook.glass ? 0 : 0.1} max={1} step={0.01} value={s.islandLook.opacity} onChange={(e) => s.setIslandLook({ ...s.islandLook, opacity: +e.target.value })} /></label>
+        </div>
+      )}
+      {s.islandMode !== "off" && s.screens.length > 1 && (
+        <div className="insp-sec">
+          <h3>{t("Screen")}</h3>
+          <div className="seg small wide" role="group" aria-label={t("Screen")}>
+            {s.screens.map((m, i) => (
+              <button key={m.id} className={s.islandScreen === m.id ? "on" : ""} aria-pressed={s.islandScreen === m.id} onClick={() => s.setIslandScreen(m.id)}>
+                {`${i + 1}${m.primary ? ` · ${t("Main")}` : ""} · ${m.bounds.w}×${m.bounds.h}`}
+              </button>
+            ))}
+          </div>
+          {!!s.islandLook.screen && !s.screens.some((m) => m.id === s.islandScreen && !m.primary) && <small>{t("Its screen is not connected, so it is on the main screen for now. It goes back when the screen returns.")}</small>}
+        </div>
+      )}
+      {s.islandMode !== "off" && <NotchExtras s={s} />}
+      {s.islandMode !== "off" && (
+        <div className="notch-extras">
+          <Toggle on={s.islandTop.on} onChange={(on) => s.setIslandTop({ ...s.islandTop, on })} label={t("Above open apps")}
+            hint={t("Stays on top, even over full-screen videos. Ctrl+Alt+I hides it over the app in use; press again to bring it back. Games in exclusive full screen always hide it")} />
+          {s.islandTop.on && <Toggle on={!!s.islandTop.hide} onChange={(hide) => s.setIslandTop({ ...s.islandTop, hide })} label={t("Tuck away over apps")} hint={t("Slides up after a few seconds over an open app; move the mouse to the top edge to bring it back. Over apps it turns solid.")} />}
+          {s.islandTop.on && s.islandTop.skip.length > 0 && (
+            <button className="link" onClick={() => s.setIslandTop({ ...s.islandTop, skip: [] })}>{t("Show it over every app again ({n} hidden)", { n: String(s.islandTop.skip.length) })}</button>
+          )}
+        </div>
+      )}
+      {s.islandMode !== "off" && <p className="note">{t("Hover over it on the desktop to see more. Groups keep a gap around it.")}</p>}
+    </div>
+  );
+}
+
+/** What the notch shows besides time, weather and music: each with its own switch. */
+function NotchExtras({ s }: { s: Studio }) {
+  const show = showOf(s.islandLook);
+  const set = (part: Partial<IslandShow>) => s.setIslandLook({ ...s.islandLook, show: { ...show, ...part } });
+  // A desktop PC has no battery: its switch is not shown at all.
+  const [battery, setBattery] = useState(false);
+  useEffect(() => { void island.status(true, false).then((v) => setBattery(!!v.battery)).catch(() => setBattery(false)); }, []);
+  return (
+    <div className="notch-extras">
+      {battery && <Toggle on={show.battery} onChange={(battery) => set({ battery })} label={t("Battery")} hint={t("Charge level; shown at the top when low or when you plug in. Hidden on PCs without a battery")} />}
+      <Toggle on={show.privacy} onChange={(privacy) => set({ privacy })} label={t("Microphone and camera")} hint={t("A dot while an app uses them, and a button to mute the microphone")} />
+      <Toggle on={show.timer} onChange={(timer) => set({ timer })} label={t("Timer")} hint={t("5, 15 or 25 minutes from the notch; the time left shows at the top")} />
+    </div>
+  );
+}

@@ -9,6 +9,7 @@ import type { Studio } from "./useStudio";
 import { WallpaperView } from "./WallpaperView";
 import { WidgetFace } from "./WidgetFace";
 import { GroupGlyph } from "./icons";
+import { membersOf } from "./GroupsPanel";
 
 const KIND_GLYPH: Record<DesktopItem["kind"], string> = {
   system: "◆", shortcut: "↗", internetShortcut: "◎", application: "▣", folder: "▭", file: "≡",
@@ -19,7 +20,7 @@ function initials(name: string) {
   return ((words[0]?.[0] ?? "?") + (words[1]?.[0] ?? "")).toUpperCase();
 }
 
-/** Live preview of the desktop: the layout as it is (or is about to be) on the real desktop. */
+/** Live preview of the desktop: the layout as it is (or is about to be) on the real desktop. `selected` is the picked group, or "w:" + a widget id. */
 export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string | null; onSelect: (id: string | null) => void }) {
   const mode = "after" as const;
   const box = useRef<HTMLDivElement>(null);
@@ -57,7 +58,9 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
   const showLabels = tileW >= 44;
   const glyph = Math.max(8, Math.min(tileW * 0.5, 34));
   const groupOf = (id: string) => s.workspace!.groups.find((g) => g.id === s.workspace!.assignments[id]) ?? UNSORTED;
-  const positions = mode === "after" ? s.targetPositions : Object.fromEntries(cur.items.map((i) => [i.id, i.position]));
+  // Icons not arranged (or groups off): the preview shows the desktop as it really is, without the planned groups.
+  const arranging = s.panelsOn; // off: the preview is the desktop as it really is, without the planned groups
+  const positions = mode === "after" && arranging ? s.targetPositions : Object.fromEntries(cur.items.map((i) => [i.id, i.position]));
   const panelsMode = true;
   // While dragging a group, show it snapped to whole grid cells.
   const moveBy = drag ? { col: Math.round(drag.dx / tileW), row: Math.round(drag.dy / tileH) } : { col: 0, row: 0 };
@@ -75,6 +78,8 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
   const snapOff = dragged && stop ? { x: (stop.col - dragged.x) * tileW, y: (stop.row - dragged.y) * tileH } : { x: 0, y: 0 };
 
   /** On a group, or on one of its icons (then it lands in front of that icon). */
+  const framed = new Set(s.layout?.frames.map((f) => f.groupId));
+  const emptyGroups = (s.workspace?.groups ?? []).filter((g) => !framed.has(g.id) && !membersOf(s, g).length);
   const onDrop = (groupId: string, before: string | null = null) => (e: React.DragEvent) => {
     const id = e.dataTransfer.getData("text/item-id");
     if (id) { e.preventDefault(); if (id !== before) s.assignItem(id, groupId, before); }
@@ -84,18 +89,25 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
     <div className="canvas-wrap" ref={box} onClick={() => onSelect(null)}>
       {cur.monitors.map((m) => {
         const active = m.id === s.monitor?.id;
+        // Screens that touch: their frames (drawn outside the box) would overlap there, so that side of the frame is cut off.
+        const b = m.bounds, G = 60;
+        const near = (o: typeof b, vert: boolean) => (vert ? o.y < b.y + b.h && o.y + o.h > b.y : o.x < b.x + b.w && o.x + o.w > b.x);
+        const others = cur.monitors.filter((o) => o.id !== m.id).map((o) => o.bounds);
+        const gl = others.some((o) => o.x + o.w === b.x && near(o, true)) ? G : 0, gr = others.some((o) => o.x === b.x + b.w && near(o, true)) ? G : 0;
+        const gt = others.some((o) => o.y + o.h === b.y && near(o, false)) ? G : 0, gb = others.some((o) => o.y === b.y + b.h && near(o, false)) ? G : 0;
         return (
           <div key={m.id} className={`monitor ${active ? "active" : ""}`}
-            style={{ left: vx(m.bounds.x), top: vy(m.bounds.y), width: m.bounds.w * scale, height: m.bounds.h * scale }}
+            style={{ left: vx(b.x), top: vy(b.y), width: b.w * scale, height: b.h * scale, clipPath: gl || gr || gt || gb ? `inset(${gt ? 0 : -G}px ${gr ? 0 : -G}px ${gb ? 0 : -G}px ${gl ? 0 : -G}px)` : undefined }}
             onClick={(e) => { e.stopPropagation(); if (m.id !== s.opts.monitorId) s.setArrange({ monitorId: m.id }); }}>
             {active && s.wallpaper && <WallpaperView still wall={s.wallpaper} screen={{ w: Math.max(1, Math.round(m.bounds.w * scale * devicePixelRatio)), h: Math.max(1, Math.round(m.bounds.h * scale * devicePixelRatio)) }} />}
             <div className="taskbar" style={{ top: (m.work.y + m.work.h - m.bounds.y) * scale, height: Math.max(0, (m.bounds.y + m.bounds.h - (m.work.y + m.work.h)) * scale) }} />
+            {s.islandMode !== "off" && m.id === s.islandScreen && <span className={`pv-notch ${s.islandMode}`} title={t("Notch and island")} />}
             <span className="monitor-tag">{m.primary ? `${t("Primary")} · ` : ""}{m.bounds.w}×{m.bounds.h} · {Math.round((m.dpi / 96) * 100)}%</span>
           </div>
         );
       })}
 
-      {s.grid && s.layout?.frames.map((f) => {
+      {s.grid && arranging && s.layout?.frames.map((f) => {
         const mine = drag?.id === f.groupId, box0 = place(f.cells, mine, false), fs = s.styleFor(f.groupId);
         // Folder look: the box also covers the name row above, with the name inside its top.
         const folder = panelsMode && fs.folder, bare = panelsMode && !folder; // only the folder shape has a name
@@ -103,10 +115,10 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
         const head = folder ? Math.round(Math.min(tileH * 0.42, 22)) + 8 : bare ? 14 : 0;
         const box = head ? { ...box0, top: box0.top - head, height: box0.height + head } : box0;
         return (
-          <div key={f.groupId} className={`frame ${panelsMode ? "panel" : ""} ${folder ? "folder" : ""} ${mine ? "dragging" : ""}`}
+          <div key={f.groupId} className={`frame ${panelsMode ? "panel" : ""} ${folder ? "folder" : ""} ${mine ? "dragging" : ""} ${selected === f.groupId ? "picked" : ""}`}
             title={panelsMode ? `${f.name} · ${t("drag to move the whole group · drop an icon here to add it")}` : `${f.name} · ${t("drop an icon here to move it into this group")}`}
             onDragOver={(e) => e.preventDefault()} onDrop={onDrop(f.groupId)}
-            onClick={(e) => e.stopPropagation()}
+            onClick={(e) => { e.stopPropagation(); onSelect(f.groupId); }}
             onPointerDown={(e) => {
               if (!panelsMode || e.button !== 0) return;
               e.preventDefault();
@@ -121,10 +133,19 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
               if (dc || dr) s.pinGroup(f.groupId, { col: f.cells.x + dc, row: f.cells.y - 1 + dr });
             }}
             onPointerCancel={() => setDrag(null)}
+            tabIndex={0} role="button" aria-label={`${f.name} · ${t("Arrow keys move the group, Shift+arrow keys change its width")}`}
+            onFocus={() => onSelect(f.groupId)}
+            onKeyDown={(e) => {
+              const k = e.key, d = k === "ArrowLeft" ? -1 : k === "ArrowRight" ? 1 : 0, v = k === "ArrowUp" ? -1 : k === "ArrowDown" ? 1 : 0;
+              if (!d && !v) return;
+              e.preventDefault();
+              if (e.shiftKey) { if (d) s.resizeGroup(f.groupId, Math.max(1, f.cells.w + d)); }
+              else s.pinGroup(f.groupId, { col: f.cells.x + d, row: f.cells.y - 1 + v });
+            }}
             style={{ ...(s.features.groups ? panelCss(s.styleFor(f.groupId), f.color, Math.max(0.2, scale * (s.monitor?.dpi ?? 96) / 96), { w: box.width, h: box.height }) : {}), ...box, ["--c" as string]: panelColor(s.styleFor(f.groupId), f.color),
               ["--tag" as string]: `${Math.round(Math.min(tileH * 0.42, 22))}px` }}>
             {(folder || bare) && <span className="frame-grip" title={t("Drag to move")} />}
-            {(!panelsMode || folder) && <span className={`frame-label ${f.icon ? "with-icon" : ""}`}><GroupGlyph icon={f.icon} />{f.name}</span>}
+            {<span className={`frame-label ${f.icon ? "with-icon" : ""} ${!panelsMode || folder ? "" : "ghost"}`}><GroupGlyph icon={f.icon} />{f.name}</span>}
             {panelsMode && (
               <span className="resize-handle" title={t("Drag to resize: wider spreads icons into rows, narrower stacks them in a column")}
                 onPointerDown={(e) => {
@@ -149,10 +170,21 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
         );
       })}
 
+      {s.features.widgets && s.sideScenes.flatMap((x) => (x.scene.widgets ?? []).map(({ widget, rect, weather }) => {
+        // On another screen: drawn where it is; moved there on the desktop or with the Screen choice.
+        const id = "w:" + widget.id;
+        return (
+          <div key={id} className={`pv-widget side ${selected === id ? "picked" : ""}`} onClick={(e) => { e.stopPropagation(); onSelect(id); }}
+            style={{ ...(noGlass(widget) ? {} : panelCss(s.styleFor(id), widget.color, Math.max(0.2, scale), { w: rect.w * scale, h: rect.h * scale })), left: vx(x.bounds.x + rect.x), top: vy(x.bounds.y + rect.y), width: rect.w * scale, height: rect.h * scale }}>
+            <WidgetFace w={widget} weather={weather} />
+          </div>
+        );
+      }))}
+
       {s.grid && s.features.widgets && s.layout?.widgets?.map(({ widget, cells }) => {
         const id = "w:" + widget.id, mine = drag?.id === id, box = place(cells, mine, true);
         return (
-          <div key={id} className={`pv-widget ${mine ? "dragging" : ""}`} title={t("Drag to move")} onClick={(e) => e.stopPropagation()}
+          <div key={id} className={`pv-widget ${mine ? "dragging" : ""} ${selected === id ? "picked" : ""}`} title={t("Drag to move")} onClick={(e) => { e.stopPropagation(); onSelect(id); }}
             onPointerDown={(e) => {
               if (e.button !== 0) return;
               e.preventDefault();
@@ -173,17 +205,28 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
         );
       })}
 
+      {arranging && emptyGroups.length > 0 && (
+        <div className="empty-groups" onClick={(e) => e.stopPropagation()}>
+          <span>{t("Empty groups: drag icons onto one")}</span>
+          {emptyGroups.map((g) => (
+            <button key={g.id} className={`empty-group ${selected === g.id ? "picked" : ""}`} style={{ ["--c" as string]: g.color }}
+              onDragOver={(e) => e.preventDefault()} onDrop={onDrop(g.id)} onClick={() => onSelect(g.id)}
+              aria-label={`${g.name} · ${t("empty group, drop icons here")}`}>{g.name}</button>
+          ))}
+        </div>
+      )}
+
       {cur.items.map((it) => {
         const p = positions[it.id] ?? it.position;
         const g = groupOf(it.id);
         const moved = mode === "after" && (p.x !== it.position.x || p.y !== it.position.y);
         const off = drag && mode === "after" && g.id === drag.id && s.layout?.placements[it.id] ? snapOff : { x: 0, y: 0 };
         return (
-          <button key={it.id} className={`tile ${selected === it.id ? "selected" : ""} ${it.hidden ? "hidden-item" : ""} ${moved ? "moved" : ""} ${off.x || off.y ? "dragging" : ""}`}
+          <button key={it.id} className={`tile ${selected === g.id ? "in-picked" : ""} ${it.hidden ? "hidden-item" : ""} ${moved ? "moved" : ""} ${off.x || off.y ? "dragging" : ""}`}
             draggable onDragStart={(e) => e.dataTransfer.setData("text/item-id", it.id)}
             onDragOver={(e) => e.preventDefault()} onDrop={g.id === UNSORTED.id ? undefined : onDrop(g.id, it.id)}
             title={`${it.name}\n${it.parsingPath}\n${t("Group")}: ${g.id === UNSORTED.id ? t(g.name) : g.name}`}
-            onClick={(e) => { e.stopPropagation(); onSelect(it.id); }}
+            onClick={(e) => { e.stopPropagation(); onSelect(g.id); }}
             style={{ width: tileW, height: tileH, transform: `translate(${vx(p.x + o.x) + tileX + off.x}px, ${vy(p.y + o.y) + tileY + off.y}px)`, ["--c" as string]: g.color }}>
             <span className="glyph" style={{ width: glyph, height: glyph, fontSize: Math.max(6, Math.min(glyph * 0.42, 13)) }}>
               {glyph >= 14 && initials(it.name)}

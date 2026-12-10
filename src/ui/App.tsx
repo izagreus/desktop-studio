@@ -1,50 +1,52 @@
 import { useEffect, useRef, useState } from "react";
 import { parseLook } from "../core/look";
 import { tools } from "../platform/tools";
-import { BOX_SPACE_MAX, BOX_SPACE_MIN, presetOf, STYLE_PRESETS, type PanelStyle } from "../core/style";
-import type { LayoutOptions } from "../core/types";
 import { LANGS, t } from "../core/i18n";
-import { GLASS_TINT, island, showOf, type IslandShow } from "../platform/island";
 import { Canvas } from "./Canvas";
-import { GroupsPanel } from "./GroupsPanel";
-import { Icon, Logo, Mini } from "./icons";
-import { Slider, StylePanel } from "./StylePanel";
+import { Icon, Logo } from "./icons";
+import { DESKTOP, Inspector, type Pick } from "./Inspector";
+import { KINDS } from "./WidgetsPanel";
 import { Toggle } from "./Toggle";
 import { useStudio, type Studio } from "./useStudio";
-import { WallpaperPanel } from "./WallpaperPanel";
 import { useUpdate, type Updates } from "./useUpdate";
 import { THEMES, isBlack } from "./theme";
 
-type Arrange = { id: string; label: string; hint: string; patch: Partial<LayoutOptions> };
-const ARRANGE: Arrange[] = [
-  { id: "left", label: "Left", hint: "Columns of groups on the left", patch: { panelArrange: "stack", anchor: "left" } },
-  { id: "right", label: "Right", hint: "Columns of groups on the right", patch: { panelArrange: "stack", anchor: "right" } },
-  { id: "spread", label: "Spread", hint: "Spread across the whole screen", patch: { panelArrange: "spread" } },
-  { id: "board", label: "Board", hint: "Rows along the top, centred", patch: { panelArrange: "board" } },
-  { id: "center", label: "Center", hint: "Gathered in the middle", patch: { panelArrange: "center" } },
-  { id: "edges", label: "Edges", hint: "Both sides, middle left clear", patch: { panelArrange: "edges" } },
-];
-const PRESET_SWATCH: Record<string, string> = {
-  glass: "linear-gradient(140deg, rgba(255,255,255,.55), rgba(120,160,255,.25))",
-  clear: "linear-gradient(140deg, rgba(255,255,255,.25), rgba(255,255,255,.05))",
-  frosted: "linear-gradient(140deg, rgba(255,255,255,.85), rgba(200,215,240,.6))",
-  dark: "linear-gradient(140deg, #2a2f3a, #0e1016)",
-  color: "linear-gradient(140deg, #3d8bff, #c678dd)",
-  folders: "linear-gradient(180deg, rgba(255,255,255,.75) 0 28%, rgba(140,170,255,.35) 28%)",
-  mono: "linear-gradient(140deg, rgba(160,170,190,.6), rgba(70,78,96,.5))",
-  pastel: "linear-gradient(140deg, #ffb3ba, #bae1ff 55%, #d7baff)",
-  neon: "linear-gradient(140deg, #00e5ff, #ff2bd6 60%, #a6ff00)",
-  sunset: "linear-gradient(140deg, #ff7e5f, #feb47b 50%, #c471ed)",
-};
-
-/** The preset that matches the shared look, if any. */
-function lookId(st: PanelStyle) {
-  return presetOf(st)?.id;
+/** Arranging on or off, as one switch; other states (reading, icons out of place) show as a small note. */
+function ArrangeSwitch({ s }: { s: Studio }) {
+  if (!s.isLive || !["live", "paused"].includes(s.status)) return <StatusPill s={s} />;
+  return (
+    <button className={`arrange-switch ${s.paused ? "" : "on"}`} role="switch" aria-checked={!s.paused} title={t("Off = your icons stay where you put them")} onClick={() => s.setPaused(!s.paused)}>
+      <i /><span>{t("Arrange icons")}</span>
+    </button>
+  );
 }
 
-function arrangeId(o: LayoutOptions) {
-  const a = o.panelArrange ?? "stack";
-  return a === "stack" ? (o.anchor === "right" ? "right" : "left") : a;
+/** The + Add menu: every widget and a new group, in one place. */
+function AddMenu({ s, onAdded }: { s: Studio; onAdded: (p: Pick) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("mousedown", off); window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("mousedown", off); window.removeEventListener("keydown", esc); };
+  }, [open]);
+  return (
+    <div className="anchor" ref={box}>
+      <button className="btn primary" aria-expanded={open} onClick={() => setOpen((v) => !v)}><Icon name="plus" size={17} />{t("Add")}</button>
+      {open && (
+        <div className="popover add-menu" role="menu" aria-label={t("Add")}>
+          <h3>{t("Widgets")}</h3>
+          <div className="add-grid">
+            {KINDS.map((k) => <button key={k.id} role="menuitem" onClick={() => { setOpen(false); const id = s.addWidget(k.id); if (id) onAdded({ kind: "widget", id }); }}><Icon name={k.id} size={22} />{t(k.label)}{k.id === "note" && s.isLive && s.noteKeys && <kbd>Ctrl+Alt+N</kbd>}</button>)}
+          </div>
+          <h3>{t("Group")}</h3>
+          <button className="add-row" role="menuitem" onClick={() => { setOpen(false); onAdded({ kind: "group", id: s.addGroup() }); }}><Icon name="group" size={18} />{t("New empty group")}</button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function StatusPill({ s }: { s: Studio }) {
@@ -138,7 +140,6 @@ function Settings({ s, up, onClose }: { s: Studio; up: Updates; onClose: () => v
 
       {s.isLive && <>
         <h3 className="set-head">{t("Shortcuts")}</h3>
-        <Toggle on={s.shortcut} onChange={s.setShortcut} label={t("Edit shortcut")} hint={t("Ctrl+Alt+E opens desktop editing from anywhere in Windows")} />
         <Toggle on={s.searchKeys} onChange={s.setSearchKeys} label={t("Quick search shortcut")} hint={t("Ctrl+Alt+F finds anything on your desktop and opens it")} />
         <Toggle on={s.noteKeys} onChange={s.setNoteKeys} label={t("Quick note shortcut")} hint={t("Ctrl+Alt+N opens a new note from anywhere")} />
         {s.searchKeys && <Toggle on={s.searchApps} onChange={s.setSearchApps} label={t("Also find apps")} hint={t("Apps from the Start menu show up after your desktop")} />}
@@ -269,58 +270,29 @@ function ProfileMenu({ s }: { s: Studio }) {
 export function App() {
   const s = useStudio();
   const up = useUpdate();
-  const [drawer, setDrawer] = useState<null | "style" | "wallpaper" | "notch">(null);
-  const [scope, setScope] = useState("all"); // what Customize edits: all groups, one group or one widget
+  const [pick, setPick] = useState<Pick>(DESKTOP);
   const [settings, setSettings] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
   const [startupHidden, setStartupHidden] = useState(() => localStorage.getItem("desktop-studio.startup-note") === "off");
-  const [editTipHidden, setEditTipHidden] = useState(() => localStorage.getItem("desktop-studio.edit-tip") === "off");
-  const hideEditTip = () => { localStorage.setItem("desktop-studio.edit-tip", "off"); setEditTipHidden(true); };
-  const o = s.opts;
-  // The bar's two pop-ups: closed by a click outside the bar or Esc.
-  const [menu, setMenu] = useState<null | "layout" | "look">(null);
-  const barRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (!menu) return;
-    const out = (e: MouseEvent) => { if (!barRef.current?.contains(e.target as Node)) setMenu(null); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(null); };
-    document.addEventListener("mousedown", out);
-    document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", out); document.removeEventListener("keydown", esc); };
-  }, [menu]);
-  const arrange = ARRANGE.find((a) => a.id === arrangeId(o));
-  const look = STYLE_PRESETS.find((p) => p.id === lookId(s.style));
-  const swatch = (id: string) => `${PRESET_SWATCH[id]}, linear-gradient(160deg, #3f8df0, #5a3fc0 55%, #16244a)`;
-  const openDrawer = (d: "style" | "wallpaper" | "notch") => { setMenu(null); setDrawer((v) => (v === d ? null : d)); };
+  // The preview and the side panel agree on what is picked: a group, a widget, or nothing (the desktop).
+  const picked = pick.kind === "group" ? pick.id : pick.kind === "widget" ? "w:" + pick.id : pick.kind === "look" && pick.back.kind !== "desktop" ? (pick.back.kind === "group" ? pick.back.id : pick.back.kind === "widget" ? "w:" + pick.back.id : null) : null;
+  const onPick = (id: string | null) => setPick(!id ? DESKTOP : id.startsWith("w:") ? { kind: "widget", id: id.slice(2) } : { kind: "group", id });
 
   return (
     <div className="app">
       <header className="top">
         <div className="brand"><Logo size={30} />Desktop Studio</div>
-        <StatusPill s={s} />
+        <ArrangeSwitch s={s} />
         <span className="grow" />
         <ProfileMenu s={s} />
         <button className="btn ghost" disabled={!s.canUndo || s.busy} onClick={s.undo} title={t("Undo the last change")}><Icon name="undo" size={17} />{t("Undo")}</button>
-        {s.isLive && (
-          <button className="btn primary" onClick={() => void (s.editing ? s.closeEdit() : s.openEdit())} title={t("Drag and resize groups right on your desktop (Ctrl+Alt+E)")}>
-            <Icon name={s.editing ? "check" : "edit"} size={17} />{s.editing ? t("Done editing") : t("Edit on desktop")}
-            {!s.editing && s.shortcut && <kbd className="kbd">Ctrl+Alt+E</kbd>}
-          </button>
-        )}
+        {s.editing && <button className="btn" onClick={() => void s.closeEdit()}><Icon name="check" size={17} />{t("Done editing")}</button>}
+        <AddMenu s={s} onAdded={setPick} />
         <div className="anchor">
           <button className={`icon-btn ${settings ? "on" : ""}`} data-settings-btn aria-label={t("Settings")} title={t("Settings")} aria-expanded={settings} onClick={() => setSettings((v) => !v)}><Icon name="settings" size={20} /></button>
           {settings && <Settings s={s} up={up} onClose={() => setSettings(false)} />}
         </div>
       </header>
 
-      {s.isLive && s.shortcut && !editTipHidden && !s.editing && (
-        <div className="toast edit-tip" role="status">
-          <Icon name="edit" size={17} />
-          <span>{t("Tip: press")} <kbd className="kbd">Ctrl+Alt+E</kbd> {t("anywhere in Windows to move and resize your groups right on the desktop. Press Esc when you are done.")}</span>
-          <button className="btn primary small" onClick={() => { hideEditTip(); void s.openEdit(); }}>{t("Try it")}</button>
-          <button className="link" onClick={hideEditTip}>{t("Got it")}</button>
-        </div>
-      )}
       {s.isLive && s.autostart === false && !startupHidden && (
         <div className="toast startup-note" role="status">
           <span>{t("To keep your desktop organized after you restart the computer, Desktop Studio has to start with Windows. Without it, the groups and panels disappear until you open the app again.")}</span>
@@ -346,136 +318,17 @@ export function App() {
       )}
 
       <main className="main">
-        <GroupsPanel s={s} onStyle={(id) => { setScope(id); setDrawer("style"); }} />
         <section className="stage">
-          <Canvas s={s} selected={selected} onSelect={setSelected} />
-          <footer className="bar" ref={barRef}>
-            {/* Layout and look: the current choice shows, the rest opens above the bar. */}
-            <div className="bar-group">
-              <div className="anchor">
-                <button className={`pick choice ${menu === "layout" ? "on" : ""}`} aria-haspopup="true" aria-expanded={menu === "layout"} title={t("Layout")} onClick={() => setMenu((m) => (m === "layout" ? null : "layout"))}>
-                  <Mini id={arrange?.id ?? "left"} /><span>{t(arrange?.label ?? "Layout")}</span><Icon name="down" size={13} />
-                </button>
-                {menu === "layout" && (
-                  <div className="bar-pop">
-                    <h3>{t("Layout")}</h3>
-                    <div className="bar-pop-grid" role="group" aria-label={t("Layout")}>
-                      {ARRANGE.map((a) => (
-                        <button key={a.id} title={t(a.hint)} className={`pick ${arrange?.id === a.id ? "on" : ""}`} aria-pressed={arrange?.id === a.id} onClick={() => s.setArrange({ ...a.patch, panelSpacing: "compact" })}><Mini id={a.id} />{t(a.label)}</button>
-                      ))}
-                    </div>
-                    <Slider label={t("Icons per row")} value={o.panelWidth} min={2} max={8} step={1} fmt={(v) => String(v)} onChange={s.setIconsPerRow} />
-                    <Slider label={t("Space between boxes")} value={s.style.boxSpace} min={BOX_SPACE_MIN} max={BOX_SPACE_MAX} step={2} fmt={(v) => `${v} px`} onChange={(v) => s.setStyle({ boxSpace: v })} />
-                  </div>
-                )}
-              </div>
-              <div className="anchor">
-                <button className={`pick choice look ${menu === "look" ? "on" : ""}`} aria-haspopup="true" aria-expanded={menu === "look"} title={t("Look")} onClick={() => setMenu((m) => (m === "look" ? null : "look"))}>
-                  <i style={{ background: swatch(look?.id ?? "glass") }} /><span>{look ? t(look.label) : t("Look")}</span><Icon name="down" size={13} />
-                </button>
-                {menu === "look" && (
-                  <div className="bar-pop">
-                    <h3>{t("Look")}</h3>
-                    <div className="bar-pop-grid" role="group" aria-label={t("Look")}>
-                      {STYLE_PRESETS.map((p) => (
-                        <button key={p.id} title={t(p.label)} className={`pick look ${look?.id === p.id ? "on" : ""}`} aria-pressed={look?.id === p.id} onClick={() => s.applyPreset(p)}><i style={{ background: swatch(p.id) }} />{t(p.label)}</button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-              <button className="pick choice" title={t("Put every group back in its place, in neat rows. Forgets groups you moved or resized")} disabled={s.busy || s.editing} onClick={() => { setMenu(null); s.tidyUp(); }}>
-                <Icon name="tidy" size={17} /><span>{t("Tidy up")}</span>
-              </button>
-            </div>
-            {/* The three big parts of the app get the most room. */}
-            <div className="bar-group more">
-              <button className={`feature ${drawer === "style" ? "on" : ""}`} aria-expanded={drawer === "style"} onClick={() => openDrawer("style")}><Icon name="sliders" size={20} />{t("Customize")}</button>
-              <button className={`feature ${drawer === "wallpaper" ? "on" : ""}`} aria-expanded={drawer === "wallpaper"} onClick={() => openDrawer("wallpaper")}><Icon name="image" size={20} />{t("Wallpaper")}</button>
-              {s.isLive && <button className={`feature ${drawer === "notch" ? "on" : ""}`} aria-expanded={drawer === "notch"} onClick={() => openDrawer("notch")}><Icon name="notch" size={20} />{t("Notch")}</button>}
-            </div>
-          </footer>
+          <Canvas s={s} selected={picked} onSelect={onPick} />
+          <p className="stage-hint">
+            {t("Click a group or widget to change it, drag it to move it.")}
+            {s.isLive && <> {t("On your desktop, double-click one to move it there.")} {!s.editing && <button className="link" onClick={() => void s.openEdit()}>{t("Edit on desktop")}</button>}</>}
+          </p>
         </section>
-        {drawer && (
-          <aside className="drawer" aria-label={drawer === "style" ? t("Customize") : drawer === "notch" ? t("Notch and island") : t("Wallpaper")}>
-            <div className="drawer-head">
-              <h2>{drawer === "style" ? t("Customize") : drawer === "notch" ? t("Notch and island") : t("Wallpaper")}</h2>
-              <button className="icon-btn" aria-label={t("Close")} onClick={() => setDrawer(null)}><Icon name="close" /></button>
-            </div>
-            {drawer === "style" ? <StylePanel s={s} scope={scope} setScope={setScope} /> : drawer === "notch" ? <NotchPanel s={s} /> : <WallpaperPanel s={s} />}
-          </aside>
-        )}
+        <Inspector s={s} pick={pick} setPick={setPick} />
       </main>
 
       {s.askConsent && <ConsentDialog s={s} />}
-    </div>
-  );
-}
-
-/** A small picture of the top of the screen for each choice, so "notch" and "island" need no explaining. */
-function NotchPic({ mode }: { mode: "off" | "notch" | "island" }) {
-  return (
-    <svg viewBox="0 0 120 56" aria-hidden className="notch-pic">
-      <rect x="1" y="1" width="118" height="54" rx="7" className="np-screen" />
-      {mode === "notch" && <path d="M40 1h40v9a7 7 0 0 1-7 7H47a7 7 0 0 1-7-7Z" className="np-shape" />}
-      {mode === "island" && <rect x="40" y="6" width="40" height="13" rx="6.5" className="np-shape" />}
-      {mode !== "off" && <><rect x="46" y="9" width="12" height="3" rx="1.5" className="np-text" /><circle cx="72" cy="10.5" r="2" className="np-text" /></>}
-      {mode === "off" && <path d="M48 28h24" className="np-off" />}
-    </svg>
-  );
-}
-
-function NotchPanel({ s }: { s: Studio }) {
-  return (
-    <div className="drawer-body notch-panel">
-      <p className="note">{s.islandMode !== "off" && s.islandTop.on ? t("Time, weather and the song that is playing, at the top of your screen, above open apps.") : t("Time, weather and the song that is playing, at the top of your screen. It sits on the desktop, behind open apps.")}</p>
-      <div className="notch-cards" role="radiogroup" aria-label={t("Notch and island")}>
-        {(["off", "notch", "island"] as const).map((m) => (
-          <button key={m} role="radio" aria-checked={s.islandMode === m} className={`notch-card ${s.islandMode === m ? "on" : ""}`} onClick={() => s.setIslandMode(m)}>
-            <NotchPic mode={m} />
-            <b>{t(m === "off" ? "Off" : m === "notch" ? "Notch" : "Island")}</b>
-            <small>{t(m === "off" ? "Nothing at the top" : m === "notch" ? "Joined to the top edge" : "Floating, with a gap")}</small>
-          </button>
-        ))}
-      </div>
-      {s.islandMode !== "off" && (
-        <div className="isl-look">
-          <div className="seg small" role="group" aria-label={t("Material")}>
-            {[false, true].map((g) => <button key={String(g)} className={!!s.islandLook.glass === g ? "on" : ""} aria-pressed={!!s.islandLook.glass === g}
-              onClick={() => { if (!!s.islandLook.glass !== g) s.setIslandLook({ ...s.islandLook, glass: g, opacity: g ? GLASS_TINT : 1 }); }}>{g ? t("Glass") : t("Solid")}</button>)}
-          </div>
-          <label><input type="color" value={s.islandLook.color} onChange={(e) => s.setIslandLook({ ...s.islandLook, color: e.target.value })} />{t("Color")}</label>
-          <label><input type="color" value={s.islandLook.text} onChange={(e) => s.setIslandLook({ ...s.islandLook, text: e.target.value })} />{t("Text")}</label>
-          <label>{s.islandLook.glass ? t("Tint") : t("Opacity")}<input type="range" min={s.islandLook.glass ? 0 : 0.1} max={1} step={0.01} value={s.islandLook.opacity} onChange={(e) => s.setIslandLook({ ...s.islandLook, opacity: +e.target.value })} /></label>
-        </div>
-      )}
-      {s.islandMode !== "off" && <NotchExtras s={s} />}
-      {s.islandMode !== "off" && (
-        <div className="notch-extras">
-          <Toggle on={s.islandTop.on} onChange={(on) => s.setIslandTop({ ...s.islandTop, on })} label={t("Above open apps")}
-            hint={t("Stays on top, even over full-screen videos. Ctrl+Alt+I hides it over the app in use; press again to bring it back. Games in exclusive full screen always hide it")} />
-          {s.islandTop.on && s.islandTop.skip.length > 0 && (
-            <button className="link" onClick={() => s.setIslandTop({ ...s.islandTop, skip: [] })}>{t("Show it over every app again ({n} hidden)", { n: String(s.islandTop.skip.length) })}</button>
-          )}
-        </div>
-      )}
-      {s.islandMode !== "off" && <p className="note">{t("Hover over it on the desktop to see more. Groups keep a gap around it.")}</p>}
-    </div>
-  );
-}
-
-/** What the notch shows besides time, weather and music: each with its own switch. */
-function NotchExtras({ s }: { s: Studio }) {
-  const show = showOf(s.islandLook);
-  const set = (part: Partial<IslandShow>) => s.setIslandLook({ ...s.islandLook, show: { ...show, ...part } });
-  // A desktop PC has no battery: its switch is not shown at all.
-  const [battery, setBattery] = useState(false);
-  useEffect(() => { void island.status(true, false).then((v) => setBattery(!!v.battery)).catch(() => setBattery(false)); }, []);
-  return (
-    <div className="notch-extras">
-      {battery && <Toggle on={show.battery} onChange={(battery) => set({ battery })} label={t("Battery")} hint={t("Charge level; shown at the top when low or when you plug in. Hidden on PCs without a battery")} />}
-      <Toggle on={show.privacy} onChange={(privacy) => set({ privacy })} label={t("Microphone and camera")} hint={t("A dot while an app uses them, and a button to mute the microphone")} />
-      <Toggle on={show.timer} onChange={(timer) => set({ timer })} label={t("Timer")} hint={t("5, 15 or 25 minutes from the notch; the time left shows at the top")} />
     </div>
   );
 }

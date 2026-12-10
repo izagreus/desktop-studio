@@ -9,15 +9,15 @@ export type IslandMode = "off" | "notch" | "island";
 export interface IslandShow { battery: boolean; privacy: boolean; timer: boolean }
 export const ISLAND_SHOW: IslandShow = { battery: true, privacy: true, timer: true };
 /** glass: the wallpaper shows through blurred; opacity is then the strength of the colour over it. */
-export interface IslandLook { color: string; text: string; opacity: number; glass?: boolean; show?: IslandShow }
+export interface IslandLook { color: string; text: string; opacity: number; glass?: boolean; show?: IslandShow; /** the screen it sits on (unset: Windows' main screen) */ screen?: import("../core/displays").DisplayRef }
 export const ISLAND_LOOK: IslandLook = { color: "#0b0c0f", text: "#ffffff", opacity: 1 };
 export const showOf = (l: IslandLook): IslandShow => ({ ...ISLAND_SHOW, ...l.show });
 export const GLASS_TINT = 0.35;
 /** What is behind the window, for the glass. Null when another app (Wallpaper Engine) draws it: that can't be blurred. */
 export interface Backdrop { monitor: Rect; wallpaper: { path: string | null; mode: number; color: string }; custom: Wallpaper | null }
 /** on: the notch stays above open apps, except exclusive full screen and the apps in skip (program file names, lower case). */
-export interface IslandTop { on: boolean; skip: string[] }
-export interface IslandInfo { above?: boolean; skip?: string[]; backdrop?: Backdrop | null; mode: "notch" | "island"; look: IslandLook; lang: Lang; hour12: boolean; weather?: Weather; place?: string; fahrenheit?: boolean }
+export interface IslandTop { on: boolean; skip: string[]; /** tuck the notch away over apps when not in use */ hide?: boolean }
+export interface IslandInfo { above?: boolean; skip?: string[]; /** tuck away over apps after a few idle seconds */ autoHide?: boolean; /** the screen it sits on now (physical px) */ screen?: { x: number; y: number; w: number; h: number }; backdrop?: Backdrop | null; mode: "notch" | "island"; look: IslandLook; lang: Lang; hour12: boolean; weather?: Weather; place?: string; fahrenheit?: boolean }
 /** From Windows: battery (null without one), apps using the microphone / camera now, the microphone's mute. */
 export interface IslandVolume { level: number; muted: boolean }
 export interface IslandStatus { battery: { percent: number; charging: boolean; plugged: boolean } | null; mic: string[]; camera: string[]; micMuted: boolean | null }
@@ -50,6 +50,8 @@ export const island = {
   /** Windows could not create the island's window. */
   onError: (cb: (why: string) => void) => on<string>("island-error", cb),
   onHidden: (cb: (hidden: boolean) => void) => on<boolean>("island-hidden", cb),
+  /** An app window is in front, under the notch (only while it is above open apps). */
+  onOver: (cb: (over: boolean) => void) => on<boolean>("island-over", cb),
   /** Ctrl+Alt+I changed the apps the notch stays out of. */
   onSkip: (cb: (skip: string[]) => void) => on<string[]>("island-skip", cb),
   status: (battery: boolean, privacy: boolean) => (isTauri() ? call<IslandStatus>("island_status", { battery, privacy })

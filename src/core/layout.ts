@@ -247,10 +247,10 @@ function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: Lay
   const taken: (Footprint & { group?: boolean })[] = [...(ctx.res.widgets ?? []).map((f) => ({ ...f.cells })), ...avoid];
   // A group the user dropped may sit right at the screen edge; the empty side columns are for automatic places only.
   const fits = (x: number, y: number, b: PBlock, all = false) => x >= (all ? 0 : lo) && y >= 0 && x + b.w <= (all ? g.cols : hi) && y + b.h + head <= g.rows;
-  // A group the user dropped keeps at least one empty column from the next group (so the space slider has room to
-  // work between the boxes); widgets and automatic places keep the full gap.
+  // A group the user dropped keeps at least one empty column from the next group or widget (so the space slider has
+  // room to work between the boxes); automatic places keep the full gap.
   const free = (x: number, y: number, b: PBlock, all = false) =>
-    fits(x, y, b, all) && !taken.some((t) => clash(t, { x, y, w: b.w, h: b.h + head + vgap }, all && t.group ? Math.min(gap, 1) : gap));
+    fits(x, y, b, all) && !taken.some((t) => clash(t, { x, y, w: b.w, h: b.h + head + vgap }, all ? Math.min(gap, 1) : gap));
   /** The free spot nearest to where a group was dropped: sideways first, then up or down, a few cells at most. */
   const nearest = (x0: number, y0: number, b: PBlock) => {
     const tries: { x: number; y: number; d: number }[] = [];
@@ -306,9 +306,9 @@ function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: Lay
  * `size`: the closed shape in logical px (notch 290 + its shoulders x 32; island up to ~280 x 38, 10 px from the top).
  */
 export const ISLAND_SIZE = { notch: { w: 318, h: 32 }, island: { w: 280, h: 48 } } as const;
-export function islandArea(state: DesktopState, grid: MonitorGrid, size: { w: number; h: number } = ISLAND_SIZE.notch): Rect | null {
+export function islandArea(state: DesktopState, grid: MonitorGrid, size: { w: number; h: number } = ISLAND_SIZE.notch, screenId?: string): Rect | null {
   const m = grid.monitor;
-  if (!m.primary) return null;
+  if (screenId ? m.id !== screenId : !m.primary) return null; // the notch is on another screen
   const k = m.dpi / 96, w = size.w * k, h = size.h * k;
   const left = m.bounds.x + (m.bounds.w - w) / 2 - state.view.origin.x, top = m.bounds.y - state.view.origin.y;
   const col0 = Math.floor((left - grid.origin.x) / grid.spacing.x) - grid.colStart;

@@ -160,15 +160,17 @@ function useAuto(screenH: number) {
   const range = autoRange(pcHints(screenH, battery));
   const [st, setSt] = useState<AutoState>(() => {
     try {
+      // Only what was found with this same graphics card counts: a level learned while the app drew without the card
+      // (or on another card) would keep a fast PC at 540p and 20 frames a second.
       const saved = JSON.parse(localStorage.getItem(AUTO_KEY) ?? "null");
-      if (saved && Number.isInteger(saved.level)) return { level: Math.min(saved.level, range.max), calm: 0, ceiling: Math.min(saved.ceiling ?? range.max, range.max) };
+      if (saved && Number.isInteger(saved.level) && !softwareGl() && saved.renderer === renderer) return { level: Math.min(saved.level, range.max), calm: 0, ceiling: Math.min(saved.ceiling ?? range.max, range.max) };
     } catch { /* ignore */ }
     return { level: range.start, calm: 0, ceiling: range.max };
   });
   const level = Math.min(st.level, range.max); // on battery the top comes down at once
   const set = (next: AutoState) => {
     setSt(next);
-    if (next.level !== st.level || next.ceiling !== st.ceiling) try { localStorage.setItem(AUTO_KEY, JSON.stringify({ level: next.level, ceiling: next.ceiling })); } catch { /* ignore */ }
+    if (!softwareGl() && (next.level !== st.level || next.ceiling !== st.ceiling)) try { localStorage.setItem(AUTO_KEY, JSON.stringify({ level: next.level, ceiling: next.ceiling, renderer })); } catch { /* ignore */ }
   };
   return { ...st, level, max: range.max, set };
 }

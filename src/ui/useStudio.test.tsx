@@ -31,7 +31,7 @@ vi.mock("../platform/api", () => ({
 }));
 vi.mock("../platform/desktopLayer", () => {
   const off = async () => () => {};
-  return { widgetKey: (id: string) => `w:${id}`, desktopLayer: { available: () => h.layer, show: async (b: any) => { h.shows.push(b); }, hide: async () => {}, update: async (s: any) => { h.scenes.push(s); }, closeEdit: async () => {}, openEdit: async () => {}, onEdit: async (cb: any) => { h.edit = cb; return () => {}; }, trayProfiles: async (p: any) => { h.tray = p; }, shortcut: async (on: boolean) => { h.keys.push(on); }, onProfile: async (cb: any) => { h.pick = cb; return () => {}; }, onEditToggle: off, onEditState: off, onClean: off, cleanShortcut: async () => {}, cleanToggle: async () => {}, renderGpu: async () => true, restartApp: async () => {}, setViewFlags: async (a: any, g: any) => { h.flags.push([a, g]); if (a !== undefined) h.adapter.setAutoArrange(a); }, onRestored: async (cb: any) => { h.restored = cb; return () => {}; }, onFailed: off } };
+  return { widgetKey: (id: string) => `w:${id}`, screenKey: (id: string) => id.replace(/[^A-Za-z0-9]/g, "_"), desktopLayer: { available: () => h.layer, show: async (b: any) => { h.shows.push(b); }, hide: async () => {}, update: async (s: any) => { h.scenes.push(s); }, closeEdit: async () => {}, openEdit: async () => {}, onEdit: async (cb: any) => { h.edit = cb; return () => {}; }, trayProfiles: async (p: any) => { h.tray = p; }, shortcut: async (on: boolean) => { h.keys.push(on); }, onProfile: async (cb: any) => { h.pick = cb; return () => {}; }, onEditToggle: off, onEditState: off, onClean: off, cleanShortcut: async () => {}, cleanToggle: async () => {}, sideKeep: async () => {}, sideShow: async () => {}, sideUpdate: async () => {}, renderGpu: async () => true, restartApp: async () => {}, setViewFlags: async (a: any, g: any) => { h.flags.push([a, g]); if (a !== undefined) h.adapter.setAutoArrange(a); }, onRestored: async (cb: any) => { h.restored = cb; return () => {}; }, onFailed: off } };
 });
 vi.mock("../platform/island", () => ({ ISLAND_LOOK: { color: "#0b0c0f", text: "#ffffff", opacity: 1 }, island: { set: async (i: any) => { h.island.push(i); }, onError: async () => () => {}, onSkip: async () => () => {} } }));
 import { useStudio } from "./useStudio";
@@ -115,6 +115,89 @@ describe("undo", () => {
   });
 });
 
+describe("undo keeps unrelated changes", () => {
+  for (const space of [8, 40]) it(`group, note and note text are separate steps (space ${space} px)`, async () => {
+    h.layer = true; await mount(); await run(4000);
+    await act(async () => cur.setStyle({ boxSpace: space })); await run(2000);
+    const groups = cur.workspace!.groups.length;
+    let a = ""; await act(async () => { a = cur.addGroup(); }); await run(2000);
+    expect(cur.canUndo).toBe(true);
+    let b = ""; await act(async () => { b = cur.addWidget("note")!; }); await run(2000);
+    await act(async () => cur.setWidget(b, { note: "hello" })); await run(2000);
+    const pos = JSON.stringify(cur.targetPositions);
+    // Undo the text: the note stays, empty; group A and the spacing stay.
+    await act(async () => cur.undo()); await run(2000);
+    expect(cur.widgets.find((w) => w.id === b)?.note).toBe("");
+    expect(cur.workspace!.groups.some((g) => g.id === a)).toBe(true); expect(cur.style.boxSpace).toBe(space);
+    // Undo the note: group A and the spacing stay, icons do not move.
+    await act(async () => cur.undo()); await run(2000);
+    expect(cur.widgets.some((w) => w.id === b)).toBe(false);
+    expect(cur.workspace!.groups.some((g) => g.id === a)).toBe(true); expect(cur.style.boxSpace).toBe(space);
+    expect(JSON.stringify(cur.targetPositions)).toBe(pos);
+    // Undo group A: only now it goes.
+    await act(async () => cur.undo()); await run(2000);
+    expect(cur.workspace!.groups).toHaveLength(groups); expect(cur.style.boxSpace).toBe(space);
+    // What is saved is what is shown, so a restart does not bring the note or the group back.
+    const saved = h.saved[h.saved.length - 1].workspace;
+    expect(saved.widgets ?? []).toHaveLength(0); expect(saved.groups).toHaveLength(groups); expect(saved.style.boxSpace).toBe(space);
+  });
+  it("a slider drag is one step", async () => {
+    await mount(); await run(4000);
+    for (const v of [10, 14, 18, 22]) await act(async () => cur.setStyle({ boxSpace: v }));
+    const was = cur.style.boxSpace;
+    await act(async () => cur.undo()); expect(cur.style.boxSpace).not.toBe(22); expect(cur.canUndo).toBe(false); void was;
+  });
+});
+
+describe("group panels follow arranging and the Group panels switch", () => {
+  it("hides panels and their drag targets when either is off, and keeps the groups", async () => {
+    h.layer = true; await mount(); await run(4000);
+    const last = () => h.scenes[h.scenes.length - 1];
+    const groups = JSON.stringify(cur.workspace!.groups);
+    expect(last().panels.length).toBeGreaterThan(0);
+    for (const [paused, on] of [[true, true], [false, false], [true, false], [false, true]] as const) {
+      await act(async () => { cur.setPaused(paused); cur.setFeature({ groups: on }); }); await run(2000);
+      const want = !paused && on;
+      expect(cur.panelsOn).toBe(want);
+      expect(last().panels.length > 0).toBe(want);
+      expect(last().frames.some((f: any) => !f.sizes)).toBe(want);
+    }
+    // Quick flips in both orders end where the switches are.
+    await act(async () => { cur.setPaused(true); cur.setPaused(false); cur.setFeature({ groups: false }); cur.setFeature({ groups: true }); }); await run(2000);
+    expect(last().panels.length).toBeGreaterThan(0);
+    expect(JSON.stringify(cur.workspace!.groups)).toBe(groups);
+  });
+});
+
+describe("widgets on another screen", () => {
+  it("go to their screen, come to the main screen while it is unplugged, and go back when it returns", async () => {
+    const st = h.adapter.state;
+    const main = st.monitors[0];
+    const side = { ...main, id: "\\.\DISPLAY2", primary: false, dpi: 96, bounds: { x: main.bounds.x + main.bounds.w, y: 0, w: 1920, h: 1080 }, work: { x: main.bounds.x + main.bounds.w, y: 0, w: 1920, h: 1032 } };
+    st.monitors.push(side);
+    await mount(); await run(4000);
+    let id = ""; await act(async () => { id = cur.addWidget("clock")!; }); await run(2000);
+    expect(cur.layout!.widgets!.some((f) => f.widget.id === id)).toBe(true);
+    await act(async () => cur.setWidgetScreen(id, side.id)); await run(2000);
+    expect(cur.layout!.widgets!.some((f) => f.widget.id === id)).toBe(false);
+    expect(cur.sideScenes).toHaveLength(1);
+    const r = cur.sideScenes[0].scene.widgets![0].rect;
+    expect(r.x).toBeGreaterThanOrEqual(0); expect(r.x + r.w).toBeLessThanOrEqual(1920); expect(r.y + r.h).toBeLessThanOrEqual(1032);
+    // Unplugged: drawn on the main screen, the choice is kept.
+    st.monitors.pop(); await run(8000);
+    expect(cur.sideScenes).toHaveLength(0);
+    expect(cur.layout!.widgets!.some((f) => f.widget.id === id)).toBe(true);
+    expect(cur.widgets.find((w) => w.id === id)!.display?.id).toBe(side.id);
+    // Back: on its screen again.
+    st.monitors.push(side); await run(8000);
+    expect(cur.sideScenes).toHaveLength(1);
+    // Back to the main screen from the picker.
+    await act(async () => cur.setWidgetScreen(id, main.id)); await run(2000);
+    expect(cur.widgets.find((w) => w.id === id)!.display).toBeUndefined();
+    expect(cur.sideScenes).toHaveLength(0);
+  });
+});
+
 describe("settings", () => {
   it("a renamed file stays in the group the user chose", async () => {
     await mount(); await run(4000);
@@ -164,12 +247,13 @@ describe("widgets", () => {
     await act(async () => cur.removeWidget(id)); await run(4000);
     expect(cur.widgets).toHaveLength(0); expect(pos()).toBe(before); expect(oop()).toBe(0);
   });
-  it("a drop past the screen edge lands by the edge (free side column kept), and unarranged groups do not block it", async () => {
+  it("a drop past the screen edge lands by the edge, unarranged groups do not block it, real icons do", async () => {
     localStorage.clear(); h.layer = true; await mount(); await run(4000); // no permission: icons are not arranged
     const before = pos();
     let id = ""; await act(async () => { id = cur.addWidget("clock")!; }); await run(1000);
     await act(async () => { h.edit({ groupId: "w:" + id, pin: { col: 999, row: 0 } }); }); await run(1000);
-    const c = cur.layout!.widgets![0].cells; expect(c.x + c.w).toBe(cur.grid!.cols - (cur.grid!.cols >= 8 ? 1 : 0));
+    const c = cur.layout!.widgets![0].cells, g0 = cur.grid!; expect(c.x + c.w).toBeGreaterThanOrEqual(g0.cols - 1); // by the edge, but not over the icon that is really there
+    for (const it of raw().items) { const col = Math.round((it.position.x - g0.origin.x) / g0.spacing.x) - g0.colStart, row = Math.round((it.position.y - g0.origin.y) / g0.spacing.y) - g0.rowStart; expect(col >= c.x && col < c.x + c.w && row >= c.y && row < c.y + c.h).toBe(false); }
     const g = cur.layout!.frames[0].cells;
     await act(async () => { expect(cur.placeWidget(id, { cell: { col: g.x, row: g.y } })).toBe(true); });
     expect(pos()).toBe(before);
@@ -197,7 +281,12 @@ describe("widgets", () => {
     expect(w.widget.color).toBe("#330000"); expect(w.style).toMatchObject({ opacity: 0.2, perGroupColor: true });
     expect(JSON.stringify(cur.workspace!.groups)).toBe(groups);
     await act(async () => cur.resetGroupStyle("w:" + id)); expect(cur.styleFor("w:" + id).opacity).toBe(0.5);
-    await act(async () => cur.undo()); await run(1000); expect(cur.widgets).toHaveLength(0);
+    // Each change is its own step (a dragged colour is one): undo them one by one, back to before the widget.
+    await act(async () => cur.undo()); expect(cur.styleFor("w:" + id).opacity).toBe(0.2);
+    await act(async () => cur.undo()); expect(cur.styleFor("w:" + id).opacity).toBe(0.5); expect(cur.widgets[0].color).toBe("#330000");
+    await act(async () => cur.undo()); expect(cur.widgets[0].color).not.toBe("#330000"); expect(cur.style.opacity).toBe(0.5);
+    for (let i = 0; i < 5 && cur.canUndo; i++) await act(async () => cur.undo());
+    await run(1000); expect(cur.widgets).toHaveLength(0);
   });
   it("the island is off until chosen, and the choice is saved and restored", async () => {
     h.layer = true; await mount(); await run(1000);
@@ -354,10 +443,10 @@ describe("everything is optional", () => {
   });
   it("comes back from the settings file; old files have everything on", async () => {
     h.layer = true; h.keys = []; await mount(); await run(4000); expect(cur.features).toEqual({ groups: true, widgets: true }); expect(h.keys).toEqual([]);
-    await act(async () => { cur.setFeature({ groups: false }); cur.setShortcut(false); }); await run(1000); expect(h.keys).toEqual([false]);
+    await act(async () => { cur.setFeature({ groups: false }); }); await run(1000); expect(h.keys).toEqual([]); // Ctrl+Alt+E is gone: never registered
     const file = h.saved.at(-1); await act(async () => root.unmount()); h.load = async () => file; h.keys = [];
     await mount(); await run(4000);
-    expect(cur.features).toEqual({ groups: false, widgets: true }); expect(h.keys).toEqual([false]);
+    expect(cur.features).toEqual({ groups: false, widgets: true }); expect(h.keys).toEqual([]);
   });
   it("each profile keeps its own", async () => {
     await mount(); await run(4000); await act(async () => cur.addProfile("Gaming")); await act(async () => cur.setFeature({ groups: false })); await run(1000);

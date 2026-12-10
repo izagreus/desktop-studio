@@ -380,6 +380,7 @@ pub fn start_watcher(app: AppHandle) {
                     Ok(progman) => {
                         *state.progman.lock().unwrap() = progman;
                         failures = 0;
+                        side_forget(&app); // the app makes the other screens' layers again on this event
                         let _ = app.emit_to("main", "layer-restored", ());
                     }
                     Err(e) => {
@@ -511,4 +512,105 @@ pub fn edit_close(app: AppHandle, restore: Option<bool>) {
         }
     }
     let _ = app.emit_to("main", "edit-state", false);
+}
+
+// ---------------- other screens ----------------
+// Widgets put on another screen get a layer window of their own there, made the same way as the main one. Each is
+// known by a key (the screen's name) and gets its own scene; the windows are labelled "side-<n>".
+
+#[derive(Default)]
+pub struct SideState {
+    /// key -> (window label, bounds, transparent)
+    pub shown: Mutex<std::collections::HashMap<String, (String, Bounds, bool)>>,
+    pub scenes: Mutex<std::collections::HashMap<String, Value>>,
+    pub counter: std::sync::atomic::AtomicU32,
+}
+
+/// Show (or move) the layer of another screen. Errors starting with "embed-failed" mean that screen gets no widgets.
+#[tauri::command]
+pub async fn side_show(app: AppHandle, key: String, bounds: Bounds, transparent: Option<bool>) -> Result<(), String> {
+    let transparent = transparent.unwrap_or(false);
+    let side = app.state::<SideState>();
+    let old = side.shown.lock().map_err(|e| e.to_string())?.get(&key).cloned();
+    if let Some((label, b, tr)) = &old {
+        if *b == bounds && *tr == transparent && app.get_webview_window(label).is_some() {
+            return Ok(());
+        }
+        if let Some(w) = app.get_webview_window(label) {
+            let _ = w.destroy();
+        }
+    }
+    #[cfg(windows)]
+    {
+        let n = side.counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        let label = format!("side-{n}");
+        let url_key: String = key.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+        let win = build(&app, &label, &format!("layer&side={url_key}"), bounds, transparent, false, true)?;
+        let raw = win.hwnd().map_err(|e| e.to_string())?.0 as usize;
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.run_on_main_thread(move || {
+            let r = unsafe { host::embed(raw as *mut std::ffi::c_void, bounds) };
+            let _ = tx.send(r);
+        })
+        .map_err(|e| e.to_string())?;
+        if let Err(e) = rx.recv().map_err(|e| e.to_string())? {
+            let _ = win.destroy();
+            return Err(e);
+        }
+        if crate::clean::active(&app) {
+            crate::clean::hide_window(&win);
+        }
+        side.shown.lock().map_err(|e| e.to_string())?.insert(key, (label, bounds, transparent));
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (bounds, transparent, key);
+        Err("embed-failed: Windows only".into())
+    }
+}
+
+/// Close the layers of every screen not in `keep` (screen unplugged, or no widgets on it any more).
+#[tauri::command]
+pub fn side_keep(app: AppHandle, keep: Vec<String>) {
+    let side = app.state::<SideState>();
+    let Ok(mut shown) = side.shown.lock() else { return };
+    shown.retain(|key, (label, _, _)| {
+        let stay = keep.contains(key);
+        if !stay {
+            if let Some(w) = app.get_webview_window(label) {
+                let _ = w.destroy();
+            }
+        }
+        stay
+    });
+    if let Ok(mut s) = side.scenes.lock() {
+        s.retain(|k, _| keep.contains(k));
+    };
+}
+
+/// Explorer restarted: the side layers died with the old desktop. Forget them so the app makes them again.
+pub fn side_forget(app: &AppHandle) {
+    let side = app.state::<SideState>();
+    if let Ok(mut shown) = side.shown.lock() {
+        for (label, _, _) in shown.values() {
+            if let Some(w) = app.get_webview_window(label) {
+                let _ = w.destroy();
+            }
+        }
+        shown.clear();
+    };
+}
+
+#[tauri::command]
+pub fn side_update(app: AppHandle, key: String, scene: Value) -> Result<(), String> {
+    let side = app.state::<SideState>();
+    side.scenes.lock().map_err(|e| e.to_string())?.insert(key.clone(), scene.clone());
+    let _ = app.emit("side-scene", serde_json::json!({ "key": key, "scene": scene }));
+    Ok(())
+}
+
+#[tauri::command]
+pub fn side_scene(app: AppHandle, key: String) -> Option<Value> {
+    app.state::<SideState>().scenes.lock().ok()?.get(&key).cloned()
 }

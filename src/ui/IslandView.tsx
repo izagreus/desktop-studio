@@ -95,6 +95,9 @@ export function IslandView() {
   const [media, setMedia] = useState<Media | null>(null);
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
+  const [over, setOver] = useState(false); // an app window is under the notch: solid (glass would show the desktop), may tuck away
+  const [tucked, setTucked] = useState(false);
+  const [wake, setWake] = useState(0); // the mouse touched the top edge: come back, tuck again later if not used
   const [status, setStatus] = useState<IslandStatus | null>(null);
   const [timerEnd, setTimerEnd] = useState<number | null>(() => { const v = Number(localStorage.getItem(TIMER_KEY)); return v > Date.now() ? v : null; });
   const [ring, setRing] = useState(false); // the timer just ended
@@ -106,11 +109,19 @@ export function IslandView() {
 
   useEffect(() => {
     document.documentElement.classList.add("desktop-view");
-    const offs = [island.onInfo(setInfo), island.onHidden(setHidden)];
+    const offs = [island.onInfo(setInfo), island.onHidden(setHidden), island.onOver(setOver)];
     void island.info().then(setInfo);
     return () => offs.forEach((o) => void o.then((f) => f()));
   }, []);
 
+  // Tucked away over apps after a few quiet seconds; the mouse at the top edge brings it back (a thin strip stays).
+  const autoHide = !!info?.autoHide && over && !open && !ring && !timerEnd;
+  useEffect(() => {
+    setTucked(false);
+    if (!autoHide) return;
+    const id = setTimeout(() => setTucked(true), 4000);
+    return () => clearTimeout(id);
+  }, [autoHide, wake]);
   const show = info ? showOf(info.look) : null;
   const wantStatus = !!show && (show.battery || show.privacy);
   const askStatus = () => void island.status(!!show?.battery, !!show?.privacy).then((v) => setStatus((old) => {
@@ -182,13 +193,14 @@ ${media.artist}` : "";
   const win = useRef({ w: 0, h: 0 });
   useEffect(() => {
     if (!info) return;
-    const need = { w: shape.w + EAR * 2, h: shape.h + shape.top + 2 };
+    // Tucked: the window itself shrinks to a thin see-through strip, so nothing of the notch can stay on screen.
+    const need = { w: shape.w + EAR * 2, h: tucked ? 4 : shape.h + shape.top + 2 };
     const set = (w: number, h: number) => { win.current = { w, h }; void island.size(w, h); };
     clearTimeout(timer.current);
     set(Math.max(need.w, win.current.w), Math.max(need.h, win.current.h));
     timer.current = setTimeout(() => set(need.w, need.h), 420);
     return () => clearTimeout(timer.current);
-  }, [!!info, shape.w, shape.h, shape.top]);
+  }, [!!info, shape.w, shape.h, shape.top, tucked]);
   useEffect(() => { if (hidden) setOpen(false); }, [hidden]);
 
   if (!info) return null;
@@ -232,11 +244,13 @@ ${media.artist}` : "";
   const volRow = open && vol && <VolumeRow vol={vol} setVol={setVolHere} lang={info.lang} />;
   // The mouse wheel over the open notch / island turns the sound up or down.
   const onWheel = (e: WheelEvent) => { if (!open || !vol) return; const l = Math.min(1, Math.max(0, (vol.muted ? 0 : vol.level) - Math.sign(e.deltaY) * 0.02)); setVolHere({ level: l, muted: false }); sendVolume(l); };
+  const glass = info.look.glass && !over; // over an app, glass would show the desktop behind it: solid instead
   const quiet = !w && !media && <div className="isl-place" dir="auto">{tr("Nothing playing", undefined, info.lang)}</div>;
-  return (
-    <div className={`isl ${mode} ${open ? "open" : ""} ${info.look.glass ? "glass" : ""} ${ring ? "ringing" : ""}`} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} onWheel={onWheel}
+  return (<>
+    {tucked && <div className="isl-reveal" onMouseEnter={() => setWake((n) => n + 1)} />}
+    <div className={`isl ${mode} ${open ? "open" : ""} ${glass ? "glass" : ""} ${ring ? "ringing" : ""} ${tucked ? "tucked" : ""}`} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} onWheel={onWheel}
       style={{ ["--isl" as string]: rgba(info.look.color, info.look.opacity), ["--top" as string]: `${-shape.top}px`, color: info.look.text, width: shape.w, height: shape.h, marginTop: shape.top }}>
-      {info.look.glass && <IslandGlass backdrop={info.backdrop ?? null} />}
+      {glass && <IslandGlass backdrop={info.backdrop ?? null} />}
       <div className="isl-in" key={mode + open}>
         {!open && mode === "notch" && <><span className="isl-side">{dots}{time}</span><span className="isl-side end">{badgeEl}{bars}{bars && cover}{!badgeEl && (sky || (!bars && day))}</span></>}
         {!open && mode === "island" && <>{dots}{media?.playing && cover}{time}{badgeEl ?? (media?.playing ? <span className="isl-song"><em dir="auto">{media.title}</em></span> : sky)}{bars}</>}
@@ -244,5 +258,5 @@ ${media.artist}` : "";
         {open && mode === "island" && <><div className="isl-row">{dots}{time}{date}{sky}</div>{place}{quiet}{song}{volRow}{toolRow}</>}
       </div>
     </div>
-  );
+  </>);
 }

@@ -97,6 +97,8 @@ fn change(app: &AppHandle, f: impl FnOnce(&mut Saved)) -> Result<Library, String
 /// At start, before any window asks for a file.
 pub fn allow_all(app: &AppHandle) {
     let _ = library(app, load(app));
+    // A Wallpaper Engine video chosen as the wallpaper plays from its own folder.
+    let _ = crate::we::videos(app);
 }
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
