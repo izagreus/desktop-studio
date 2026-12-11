@@ -103,6 +103,11 @@
 /* glass: a blurred piece of the wallpaper that stays in place while the shape grows, the colour over it, light on the edge */
 .isl.glass { background: none; text-shadow: 0 1px 3px rgba(0, 0, 0, .35); }
 .isl.glass::before, .isl.glass::after { display: none; }
+.isl.clear { background: transparent; text-shadow: 0 1px 3px rgba(0, 0, 0, .7), 0 0 1px rgba(0, 0, 0, .6); }
+.isl.clear::before, .isl.clear::after { display: none; }
+.isl.clear svg, .isl.clear .isl-bars { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .6)); }
+.isl.island.clear { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); }
+.isl.notch.clear { box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .18), inset 1px 0 0 rgba(255, 255, 255, .08), inset -1px 0 0 rgba(255, 255, 255, .08); }
 .isl-glass { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
 .isl-glass canvas { position: absolute; left: 50%; top: var(--top); transform: translateX(-50%); transition: top .36s var(--ease); }
 .isl-glass::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(160deg, rgba(255, 255, 255, calc(.2 * var(--t, 1))), rgba(255, 255, 255, calc(.05 * var(--t, 1))) 42%, rgba(255, 255, 255, 0)), var(--isl); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, calc(.04 + .16 * var(--t, 1))), inset 0 1px 0 rgba(255, 255, 255, calc(.24 * var(--t, 1))); transition: background-color .2s; }
@@ -306,3 +311,27 @@ html.lite .isl.notch .isl-glass::after { box-shadow: inset 0 -1px 0 rgba(255, 25
 @keyframes isl-sweep { to { transform: translateX(100%); } }
 @keyframes isl-bolt { from { transform: scale(1); } to { transform: scale(1.35); filter: drop-shadow(0 0 4px #4ade80); } }
 @media (prefers-reduced-motion: reduce) { .isl-charge::before, .isl.charging .isl-badge.charge svg { animation: none; } }
+
+/* Sound mixer widget: one row per app with sound (icon, name, volume slider, mute). Used on the desktop through its
+   own window over the widget (PinView), so the slider and button take the mouse there. */
+.mx-face { position: absolute; inset: 0; box-sizing: border-box; padding: 6cqh 6cqw; display: flex; flex-direction: column; justify-content: center; gap: 3cqh; }
+.mx-row { display: flex; align-items: center; gap: 4cqw; min-height: 0; opacity: .7; }
+.mx-row.on { opacity: 1; }
+.mx-ico { width: min(15cqh, 26px); height: min(15cqh, 26px); flex: none; border-radius: 6px; object-fit: contain; }
+.mx-letter { display: grid; place-items: center; background: rgba(255, 255, 255, .16); font-weight: 700; font-size: min(9cqh, 13px); }
+.mx-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1cqh; }
+.mx-mid b { font-size: clamp(9px, 8cqh, 14px); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mx-mid input { -webkit-appearance: none; appearance: none; width: 100%; height: 14px; margin: 0; background: transparent; cursor: pointer; }
+.mx-mid input::-webkit-slider-runnable-track { height: 4px; border-radius: 3px; background: linear-gradient(to right, var(--mx, #fff) var(--v), rgba(255, 255, 255, .2) var(--v)); }
+.mx-mid input::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .4); opacity: 0; transition: opacity .15s; }
+.mx-row:hover input::-webkit-slider-thumb, .mx-mid input:active::-webkit-slider-thumb { opacity: 1; }
+.mx-face .mx-mute { width: min(13cqh, 24px); height: min(13cqh, 24px); flex: none; padding: 2px; border: 0; border-radius: 6px; background: none; color: inherit; opacity: .75; cursor: pointer; }
+.mx-face .mx-mute:hover { background: rgba(255, 255, 255, .14); opacity: 1; }
+.mx-face .mx-mute svg { width: 100%; height: 100%; display: block; }
+.mx-row.muted .mx-mute { color: #ff6b6b; opacity: 1; }
+.mx-row.muted input { opacity: .45; }
+
+/* The window over a widget used with the mouse: see-through, only the content (the layer draws the glass). */
+html.pin-view, html.pin-view body, html.pin-view #root { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
+.w-face.pin { pointer-events: auto; user-select: none; }
+.w-face.pin [data-open^='copy:'] { cursor: pointer; }

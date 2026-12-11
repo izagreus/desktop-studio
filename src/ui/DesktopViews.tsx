@@ -1,4 +1,5 @@
 // Windows that live on the desktop itself: the widget layer (behind the icons) and the edit overlay.
+import { PINNED, pins, type Spot } from "../platform/pins";
 import { useEffect, useRef, useState } from "react";
 import { edgeFit, panelBox } from "../core/glass";
 import { noGlass } from "../core/widgets";
@@ -140,12 +141,27 @@ function Panels({ scene, k, edit, live = {} }: { scene: LayerScene; k: number; e
         return [
           <div key={widget.id} className="dl-widget" style={{ left: rect.x * k, top: rect.y * k, width: w, height: h, transform: `translate(${m.dx}px, ${m.dy}px)`,
             ...(noGlass(widget) ? {} : panelCss(style, widget.color, look, { w, h }, { noBackdrop: scene.transparent })) }}>
-            <WidgetFace w={widget} weather={weather} paused={() => full.current} />
+            <WidgetFace w={widget} weather={weather} paused={() => full.current} pinned={!edit && isTauri() && PINNED.has(widget.kind)} />
           </div>,
         ];
       })}
     </>
   );
+}
+
+/** Widgets used with the mouse get their own window on top of them (pins.rs): tell where they are, on every change. */
+function usePins(scene: LayerScene | null) {
+  const sent = useRef("");
+  useEffect(() => {
+    if (!scene || !isTauri()) return;
+    const m = scene.monitor;
+    const spots: Spot[] = (scene.widgets ?? []).filter((x) => PINNED.has(x.widget.kind))
+      .map(({ widget, rect }) => ({ id: widget.id, x: Math.round(m.x + rect.x), y: Math.round(m.y + rect.y), w: Math.round(rect.w), h: Math.round(rect.h), widget }));
+    const key = JSON.stringify(spots);
+    if (key === sent.current) return;
+    sent.current = key;
+    void pins.report(spots).catch(() => {});
+  }, [scene]);
 }
 
 /** Behind the icons: wallpaper + live glass panels. Receives no input (Explorer's icons are above it). */
@@ -201,6 +217,7 @@ function usePortalProbe(scene: LayerScene | null) {
 
 export function LayerView() {
   const scene = useScene();
+  usePins(scene);
   usePortalProbe(scene);
   const wall = useWallpaper(scene?.transparent ? null : scene?.wallpaper.path);
   const k = useScale(scene);
@@ -222,7 +239,8 @@ export function LayerView() {
   );
 }
 
-type Drag = { id: string; mode: "move" | "size"; x0: number; y0: number; dx: number; dy: number };
+/** cx, cy: where the mouse is now (page px; past the window's edge while it is over another screen). */
+type Drag = { id: string; mode: "move" | "size"; x0: number; y0: number; dx: number; dy: number; cx: number; cy: number };
 type Cells = { x: number; y: number; w: number; h: number };
 
 /**
@@ -270,7 +288,9 @@ export function EditView() {
     const onBlur = () => {
       clearTimeout(blurTimer);
       blurTimer = setTimeout(() => {
-        if (!document.hasFocus() && !dragRef.current) void desktopLayer.closeEdit(false);
+        if (document.hasFocus() || dragRef.current) return;
+        // Clicking over to the edit overlay on another screen keeps edit mode open.
+        void desktopLayer.editFocused().catch(() => false).then((ours) => { if (!ours && !document.hasFocus() && !dragRef.current) void desktopLayer.closeEdit(false); });
       }, Math.max(400, 1500 - (Date.now() - openedAt))); // minimising the other windows can steal focus right after opening
     };
     window.addEventListener("keydown", onKey);
@@ -298,6 +318,7 @@ export function EditView() {
   }, [scene]);
 
   if (!scene) return <div className="edit-banner">{tr("Loading…")}</div>;
+  const multi = !!scene.screens && scene.screens > 1;
   const sp = scene.spacing;
   const sx = sp.x * k, sy = sp.y * k;
   const g = scene.grid;
@@ -373,12 +394,12 @@ export function EditView() {
     e.stopPropagation();
     try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* ignore */ }
     queue.current.lastKey = "";
-    setDrag({ id, mode, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0 });
+    setDrag({ id, mode, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, cx: e.clientX, cy: e.clientY });
   };
   const move = (e: React.PointerEvent) => {
     const d = dragRef.current;
     if (!d) return;
-    const next = { ...d, dx: e.clientX - d.x0, dy: d.mode === "size" ? 0 : e.clientY - d.y0 };
+    const next = { ...d, dx: e.clientX - d.x0, dy: d.mode === "size" ? 0 : e.clientY - d.y0, cx: e.clientX, cy: e.clientY };
     setDrag(next);
   };
   /** Windows took the mouse away in the middle of a drag: everything goes back. */
@@ -393,8 +414,28 @@ export function EditView() {
     setDrag(null);
     if (!d) return;
     const f = frames.get(d.id);
-    const t = targetOf(d);
-    if (!f || !t) return;
+    if (!f) return;
+    // A widget let go over another screen: the main window moves it there (the box's top-left and the mouse, physical
+    // px). Where the mouse really is comes from Windows: once the mouse is over another screen this window may not have
+    // seen its last moves, so the release can carry an old spot.
+    const m = scene.monitor, box = f.sizes && d.mode === "move" && scene.widgets?.find((x) => widgetKey(x.widget.id) === d.id)?.rect;
+    if (box) {
+      void desktopLayer.cursor().catch(() => null).then((c) => {
+        const mouse = c ?? { x: Math.round(m.x + d.cx / k), y: Math.round(m.y + d.cy / k) };
+        const away = mouse.x < m.x || mouse.y < m.y || mouse.x >= m.x + m.w || mouse.y >= m.y + m.h;
+        if (!away) { land(d, f, c ? { ...d, dx: (mouse.x - m.x) * k - d.x0, dy: (mouse.y - m.y) * k - d.y0 } : d); return; }
+        void desktopLayer.sendDrag({ groupId: d.id, reset: true });
+        // The box keeps the same offset from the mouse as when it was picked up.
+        void desktopLayer.sendEdit({ groupId: d.id, at: { x: Math.round(mouse.x - d.x0 / k + box.x), y: Math.round(mouse.y - d.y0 / k + box.y) }, point: mouse });
+      });
+      return;
+    }
+    land(d, f, d);
+  };
+  /** Drop on this screen. */
+  const land = (d: Drag, f: NonNullable<ReturnType<typeof frames.get>>, at: Drag) => {
+    const t = targetOf(at);
+    if (!t) return;
     if (f.sizes) {
       const size = (Object.keys(f.sizes) as (keyof typeof f.sizes)[]).find((s) => f.sizes![s].w === t.w && f.sizes![s].h === t.h);
       if ((t.x === f.x && t.y === f.y && t.w === f.w && t.h === f.h) || clashes(d.id, t)) { void desktopLayer.sendDrag({ groupId: d.id, reset: true }); return; }
@@ -416,6 +457,7 @@ export function EditView() {
       <div className="edit-banner">
         <span className="edit-dot" /> <b>{tr("Editing desktop")}</b>
         <span className="edit-hint">{tr("Drag a group or widget to move it · drag its right edge to resize · double-click an empty spot to finish")}</span>
+        {multi && <span className="edit-hint">{tr("Drag a widget onto another screen to move it there.")}</span>}
         <button className="edit-done" onClick={() => void desktopLayer.closeEdit()}>{tr("Done")} <kbd>Esc</kbd></button>
       </div>
       {[...scene.panels, ...(scene.widgets ?? []).map((w) => ({ groupId: widgetKey(w.widget.id), name: "", color: w.widget.color, icon: null, rect: w.rect, label: null, labelAbove: false, style: w.style }))].map((p) => {

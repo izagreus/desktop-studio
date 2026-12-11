@@ -1,7 +1,7 @@
 // Geometry for the glass group panels drawn into the wallpaper behind the real desktop icons.
 // Pure and DOM-free so it can be unit-tested; rendering lives in src/ui/glassRenderer.ts.
-import { cellToPoint, type MonitorGrid } from "./grid";
-import type { DesktopState, LayoutResult, Rect } from "./types";
+import { cellToPoint, pointToCell, type MonitorGrid } from "./grid";
+import type { Cell, DesktopState, LayoutResult, Rect } from "./types";
 
 export interface GlassPanel {
   groupId: string;
@@ -85,6 +85,23 @@ const fitted = (r: Rect, n: { x: number; y: number; w: number }): Rect => ({ x: 
 
 export const widgetRect = (state: DesktopState, grid: MonitorGrid, cells: Rect, boxGap?: number): Rect =>
   fitted(innerRect(state, grid, cells, boxGap), edgeFit(screenEdges(state, grid), cells, true));
+
+/** The cell a widget of this size lands on when its box is let go with its top-left corner at this screen point
+ *  (physical px): the cell, near the rough guess, whose box (widgetRect) starts closest to it. Used for a widget dragged
+ *  onto another screen. The result may be off the grid: clamp it to the screen. */
+export function cellAtScreen(state: DesktopState, grid: MonitorGrid, p: { x: number; y: number }, size: { w: number; h: number }, boxGap?: number): Cell {
+  const s = grid.monitor.dpi / 96, iconPx = Math.round((state.view.iconSize || 32) * s);
+  const guess = pointToCell(grid, { x: p.x - state.view.origin.x - iconPx / 2 + grid.spacing.x / 2, y: p.y - state.view.origin.y + Math.round(4 * s) });
+  const lx = p.x - grid.monitor.bounds.x, ly = p.y - grid.monitor.bounds.y;
+  let best = guess, far = Infinity;
+  for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
+    const c = { col: guess.col + dx, row: guess.row + dy };
+    const r = widgetRect(state, grid, { x: c.col, y: c.row, ...size }, boxGap);
+    const d = Math.hypot(r.x - lx, r.y - ly);
+    if (d < far) { far = d; best = c; }
+  }
+  return best;
+}
 
 /** The panel behind a group's icons. */
 export const groupRect = (state: DesktopState, grid: MonitorGrid, cells: Rect): Rect =>

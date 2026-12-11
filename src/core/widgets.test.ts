@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { singleMonitor4k } from "../fixtures";
 import { suggestWorkspace } from "./categorize";
-import { groupRect, widgetRect } from "./glass";
+import { cellAtScreen, groupRect, widgetRect } from "./glass";
 import { monitorGrid } from "./grid";
 import { computeLayout, DEFAULT_LAYOUT } from "./layout";
 import { stateFromScan } from "./scan";
@@ -137,5 +137,15 @@ describe("clock in another city", () => {
   it("keeps the PC's own time without a zone or with an unknown one", () => {
     expect(inZone(at)).toBe(at);
     expect(inZone(at, "Nowhere/Atlantis")).toBe(at);
+  });
+});
+
+describe("a widget dropped by its screen point", () => {
+  it("lands on the cell it was drawn on", () => {
+    const m = grid.monitor;
+    for (const c of [{ x: 0, y: 0 }, { x: 5, y: 3 }, { x: grid.cols - 3, y: grid.rows - 2 }]) {
+      const r = widgetRect(state, grid, { ...c, w: 3, h: 2 }, 12);
+      expect(cellAtScreen(state, grid, { x: m.bounds.x + r.x + 9, y: m.bounds.y + r.y - 7 }, { w: 3, h: 2 }, 12)).toEqual({ col: c.x, row: c.y });
+    }
   });
 });

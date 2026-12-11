@@ -6,7 +6,6 @@ import { widgetKey } from "../platform/desktopLayer";
 import { GroupSettings, membersOf } from "./GroupsPanel";
 import { GroupGlyph, Icon, Mini } from "./icons";
 import { Confirm } from "./Confirm";
-import { Toggle } from "./Toggle";
 import { NotchPanel } from "./NotchPanel";
 import { Slider, StylePanel } from "./StylePanel";
 import type { Studio } from "./useStudio";
@@ -31,7 +30,6 @@ const PRESET_SWATCH: Record<string, string> = {
   frosted: "linear-gradient(140deg, rgba(255,255,255,.85), rgba(200,215,240,.6))",
   dark: "linear-gradient(140deg, #2a2f3a, #0e1016)",
   color: "linear-gradient(140deg, #3d8bff, #c678dd)",
-  folders: "linear-gradient(180deg, rgba(255,255,255,.75) 0 28%, rgba(140,170,255,.35) 28%)",
   mono: "linear-gradient(140deg, rgba(160,170,190,.6), rgba(70,78,96,.5))",
   pastel: "linear-gradient(140deg, #ffb3ba, #bae1ff 55%, #d7baff)",
   neon: "linear-gradient(140deg, #00e5ff, #ff2bd6 60%, #a6ff00)",
@@ -114,7 +112,7 @@ function DesktopSettings({ s, groups, setPick }: { s: Studio; groups: NonNullabl
   const copies = s.workspace ? membersOf(s, DUPES).length : 0;
   return (
     <aside className="insp" aria-label={t("Desktop")}>
-      <Head glyph={<Icon name="image" size={18} />} color="var(--accent)" sub={t("{g} groups · {w} widgets", { g: groups.length, w: s.widgets.length })}><h2>{t("Desktop")}</h2></Head>
+      <Head glyph={<Icon name="image" size={18} />} color="var(--accent)" sub={t("{i} icons · {g} groups · {w} widgets", { i: s.state?.items.length ?? 0, g: groups.length, w: s.widgets.length })}><h2>{t("Desktop")}</h2></Head>
       <div className="insp-body">
         <div className="insp-cards">
           <button className="insp-card" onClick={() => setPick({ kind: "wallpaper" })}>
@@ -152,12 +150,14 @@ function DesktopSettings({ s, groups, setPick }: { s: Studio; groups: NonNullabl
         </div>
         <div className="insp-sec">
           <h3>{t("Look")}</h3>
+          <div className="seg small" role="group" aria-label={t("Shape")}>
+            {[false, true].map((f) => <button key={String(f)} className={s.style.folder === f ? "on" : ""} aria-pressed={s.style.folder === f} onClick={() => s.setStyle({ folder: f })}>{t(f ? "Folder" : "Panel")}</button>)}
+          </div>
           <div className="insp-looks" role="group" aria-label={t("Look")}>
             {STYLE_PRESETS.map((p) => (
               <button key={p.id} title={t(p.label)} className={look === p.id ? "on" : ""} aria-pressed={look === p.id} onClick={() => s.applyPreset(p)}><i style={{ background: swatch(p.id) }} /><span>{t(p.label)}</span></button>
             ))}
           </div>
-          <Toggle on={s.wallColors} onChange={s.setWallColors} label={t("Notch and widgets take the wallpaper's colours")} hint={s.wallColors && !s.wallPalette ? t("This wallpaper has no colours to take.") : undefined} />
           <button className="insp-row" onClick={() => setPick({ kind: "look", scope: "all", back: DESKTOP })}><span>{t("More look settings")}</span><em>›</em></button>
         </div>
         <div className="insp-sec">

@@ -85,6 +85,36 @@ export function useWidgetActions({ layout, grid, state, opts, avoid, panelsOn, c
     return true;
   };
 
+  /** Edit mode: a widget dragged to another screen, or moved on one that is not the main screen. `display` unset = the
+   *  main screen; there it must land on free cells (or the nearest free spot). The other screens have no groups, and
+   *  their layout finds a free spot for a widget that would overlap another. */
+  /** `keep`: other widgets' cells to save as they are drawn now (on the other screens a widget whose saved cells
+   *  overlap another is laid out somewhere free, so it would jump as soon as its neighbour moves). */
+  const moveWidget = (w: Widget, to: { display: Widget["display"]; cell: { col: number; row: number }; size?: WidgetSize }, main: boolean, keep?: Map<string, { col: number; row: number }>): boolean => {
+    const id = w.id;
+    const size = to.size ?? w.size;
+    let cell = to.cell;
+    if (main && planned && grid) {
+      const layout = blockers()!;
+      const others = { ...layout, widgets: (layout.widgets ?? []).filter((x) => x.widget.id !== id) };
+      cell = clampCell(cell, WIDGET_SIZES[w.kind][size], grid);
+      if (!widgetFits(w, cell, size, others, grid, opts, avoid)) {
+        // The free spot nearest to where it was let go (a group may be there).
+        const span = WIDGET_SIZES[w.kind][size], want = cell;
+        let near: { col: number; row: number } | null = null, far = Infinity;
+        for (let col = 0; col + span.w <= grid.cols; col++) for (let row = 0; row + span.h <= grid.rows; row++) {
+          const d = (col - want.col) ** 2 + (row - want.row) ** 2;
+          if (d < far && widgetFits(w, { col, row }, size, others, grid, opts, avoid)) { far = d; near = { col, row }; }
+        }
+        const found = near;
+        if (!found) { onError(t("There is no free space on the desktop for another widget.")); return false; }
+        cell = found;
+      }
+    }
+    updateWidgets((ws) => ws.map((x) => (x.id === id ? { ...x, display: to.display, cell, size } : keep?.has(x.id) ? { ...x, cell: keep.get(x.id)! } : x)));
+    return true;
+  };
+
   /** The note box was moved and/or resized on the desktop: land the note on the nearest free spot to where it was let go. */
   const moveNote = (p: { id: string; dx: number; dy: number; size?: WidgetSize }) => {
     const f = planned?.widgets?.find((x) => x.widget.id === p.id);
@@ -116,5 +146,5 @@ export function useWidgetActions({ layout, grid, state, opts, avoid, panelsOn, c
     const s = noteSpot(p);
     void desktopLayer.sendDrag(s ? { groupId: widgetKey(p.id), x: s.cell.col, y: s.cell.row, w: s.span.w, h: s.span.h } : { groupId: widgetKey(p.id), reset: true });
   };
-  return { updateWidgets, lastAdded: lastAdded as MutableRefObject<Widget | null>, addWidget, removeWidget, setWidget, placeWidget, moveNote, noteSpot, noteDrag };
+  return { updateWidgets, lastAdded: lastAdded as MutableRefObject<Widget | null>, addWidget, removeWidget, setWidget, placeWidget, moveWidget, moveNote, noteSpot, noteDrag };
 }

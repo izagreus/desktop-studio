@@ -5,7 +5,6 @@ import { paletteFromPixels } from "../../core/palette";
 import { SCENE_COLORS, type Wallpaper } from "../../core/wallpapers";
 import { fileUrl } from "../../platform/walls";
 
-const KEY = "desktop-studio.wallColors";
 const cache = new Map<string, string[]>();
 
 /** Reads a small copy of a picture or a video's first second and returns its colours. */
@@ -29,10 +28,8 @@ async function readColors(path: string, video: boolean): Promise<string[]> {
   return paletteFromPixels(g.getImageData(0, 0, W, H).data);
 }
 
-/** `wallpaper`: Desktop Studio's own wallpaper on the main screen, else null; `windowsPath`: the Windows wallpaper. */
-export function useWallColors(wallpaper: Wallpaper | null, windowsPath: string | null) {
-  const [on, setOnState] = useState(() => { try { return localStorage.getItem(KEY) === "on"; } catch { return false; } });
-  const setOn = (v: boolean) => { try { localStorage.setItem(KEY, v ? "on" : "off"); } catch { /* ignore */ } setOnState(v); };
+/** `on`: a widget or the notch wants the colours. `wallpaper`: Desktop Studio's own wallpaper on the main screen, else null; `windowsPath`: the Windows wallpaper. */
+export function useWallColors(wallpaper: Wallpaper | null, windowsPath: string | null, on: boolean) {
   const scene = wallpaper?.type === "scene" ? SCENE_COLORS[wallpaper.id] ?? null : null;
   const file = wallpaper?.type === "file" ? { path: wallpaper.path, video: wallpaper.video } : !wallpaper && windowsPath ? { path: windowsPath, video: false } : null;
   const key = file ? `${file.path}|${file.video}` : "";
@@ -47,5 +44,5 @@ export function useWallColors(wallpaper: Wallpaper | null, windowsPath: string |
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [on, key]);
   const colors = !on ? null : scene ?? (read?.key === key && read.colors.length ? read.colors : null);
-  return { wallColors: on, setWallColors: setOn, wallPalette: colors };
+  return colors;
 }

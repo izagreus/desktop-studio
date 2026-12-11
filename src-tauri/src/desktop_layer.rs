@@ -503,6 +503,11 @@ pub async fn edit_open(app: AppHandle, bounds: Bounds) -> Result<(), String> {
 /// minimised window back over the one they just chose.
 #[tauri::command]
 pub fn edit_close(app: AppHandle, restore: Option<bool>) {
+    for (label, w) in app.webview_windows() {
+        if label.starts_with("edit-side-") {
+            let _ = w.hide();
+        }
+    }
     if let Some(w) = app.get_webview_window("edit") {
         if w.is_visible().unwrap_or(false) {
             let _ = w.hide();
@@ -512,6 +517,70 @@ pub fn edit_close(app: AppHandle, restore: Option<bool>) {
         }
     }
     let _ = app.emit_to("main", "edit-state", false);
+}
+
+#[derive(serde::Deserialize)]
+pub struct SideEdit {
+    pub key: String,
+    pub bounds: Bounds,
+}
+
+/// Edit mode on the other screens too: one overlay over each screen that has widgets, so they can be dragged there and
+/// from one screen to another. Called with the screens while edit mode is open; overlays of screens not listed are hidden.
+/// async: a plain command runs on the main thread, and building a window there never returns (the app freezes).
+#[tauri::command]
+pub async fn edit_sides(app: AppHandle, sides: Vec<SideEdit>) -> Result<(), String> {
+    let keep: Vec<String> = sides.iter().map(|s| side_edit_label(&s.key)).collect();
+    for (label, w) in app.webview_windows() {
+        if label.starts_with("edit-side-") && !keep.contains(&label) {
+            let _ = w.hide();
+        }
+    }
+    let main_open = app.get_webview_window("edit").is_some_and(|w| w.is_visible().unwrap_or(false));
+    if !main_open {
+        return Ok(());
+    }
+    for s in sides {
+        let label = side_edit_label(&s.key);
+        let w = match app.get_webview_window(&label) {
+            Some(w) => w,
+            None => build(&app, &label, &format!("edit&side={}", url_key(&s.key)), s.bounds, true, false, false)?,
+        };
+        let _ = w.set_position(tauri::PhysicalPosition::new(s.bounds.x, s.bounds.y));
+        let _ = w.set_size(tauri::PhysicalSize::new(s.bounds.w as u32, s.bounds.h as u32));
+        if !w.is_visible().unwrap_or(false) {
+            let _ = w.show();
+        }
+    }
+    Ok(())
+}
+
+/// Where the mouse is, in physical screen px (the edit overlay asks on release: its own last mouse event may be old).
+#[tauri::command]
+pub fn cursor_point() -> Option<serde_json::Value> {
+    #[cfg(windows)]
+    unsafe {
+        let mut p = windows::Win32::Foundation::POINT::default();
+        windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut p).ok()?;
+        Some(serde_json::json!({ "x": p.x, "y": p.y }))
+    }
+    #[cfg(not(windows))]
+    None
+}
+
+/// Some edit overlay has the focus: clicking from one screen's overlay to another's does not end edit mode.
+#[tauri::command]
+pub fn edit_focused(app: AppHandle) -> bool {
+    app.webview_windows().iter().any(|(label, w)| (label == "edit" || label.starts_with("edit-side-")) && w.is_focused().unwrap_or(false))
+}
+
+/// A screen key as it may go in a URL or a window label (the side layers use the same).
+fn url_key(key: &str) -> String {
+    key.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect()
+}
+
+fn side_edit_label(key: &str) -> String {
+    format!("edit-side-{}", url_key(key))
 }
 
 // ---------------- other screens ----------------
@@ -524,6 +593,8 @@ pub struct SideState {
     pub shown: Mutex<std::collections::HashMap<String, (String, Bounds, bool)>>,
     pub scenes: Mutex<std::collections::HashMap<String, Value>>,
     pub counter: std::sync::atomic::AtomicU32,
+    /// One side_show at a time: two at once (the app starting) would each make a layer for the same screen.
+    pub building: Mutex<()>,
 }
 
 /// Show (or move) the layer of another screen. Errors starting with "embed-failed" mean that screen gets no widgets.
@@ -531,6 +602,7 @@ pub struct SideState {
 pub async fn side_show(app: AppHandle, key: String, bounds: Bounds, transparent: Option<bool>) -> Result<(), String> {
     let transparent = transparent.unwrap_or(false);
     let side = app.state::<SideState>();
+    let _one = side.building.lock().unwrap_or_else(|p| p.into_inner());
     let old = side.shown.lock().map_err(|e| e.to_string())?.get(&key).cloned();
     if let Some((label, b, tr)) = &old {
         if *b == bounds && *tr == transparent && app.get_webview_window(label).is_some() {
@@ -544,7 +616,7 @@ pub async fn side_show(app: AppHandle, key: String, bounds: Bounds, transparent:
     {
         let n = side.counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
         let label = format!("side-{n}");
-        let url_key: String = key.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+        let url_key = url_key(&key);
         let win = build(&app, &label, &format!("layer&side={url_key}"), bounds, transparent, false, true)?;
         let raw = win.hwnd().map_err(|e| e.to_string())?.0 as usize;
         let (tx, rx) = std::sync::mpsc::channel();

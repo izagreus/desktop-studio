@@ -18,7 +18,7 @@ export interface IslandInputs {
   /** The screen the island sits on, and the screen the layer (and a picked wallpaper) is on. */
   screen: Monitor | undefined; layerScreenId: string | undefined;
   widgetsOn: boolean; wallpaper: Wallpaper | null; weActive: boolean; wallInfo: WallInfo | null;
-  hour12: boolean; place: Place | null; weather: ReturnType<typeof useWeather>; fahrenheit?: boolean;
+  hour12: boolean; tz?: string; place: Place | null; weather: ReturnType<typeof useWeather>; fahrenheit?: boolean;
   onError: (m: string) => void;
 }
 
@@ -33,7 +33,7 @@ export function useIslandSync(i: IslandInputs) {
     : { monitor: i.screen.bounds, wallpaper: originalWallpaper(i.wallInfo, monitorGrid(i.state, i.screen)), custom: ownWall };
   const info = i.mode === "off" ? null : {
     above: i.top.on, skip: i.top.skip, autoHide: i.top.on && !!i.top.hide, backdrop,
-    mode: i.mode, look: i.look, lang: getLang(), hour12: i.hour12, screen: i.screen?.bounds,
+    mode: i.mode, look: i.look, lang: getLang(), hour12: i.hour12, ...(i.tz ? { tz: i.tz } : {}), screen: i.screen?.bounds,
     ...(i.place ? { weather: i.weather[weatherKey(i.place)], place: i.place.name, fahrenheit: i.fahrenheit } : {}),
   };
   const key = JSON.stringify(info);

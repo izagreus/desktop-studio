@@ -33,12 +33,14 @@ export function NotchPanel({ s }: { s: Studio }) {
       {s.islandMode !== "off" && (
         <div className="isl-look">
           <div className="seg small" role="group" aria-label={t("Material")}>
-            {[false, true].map((g) => <button key={String(g)} className={!!s.islandLook.glass === g ? "on" : ""} aria-pressed={!!s.islandLook.glass === g}
-              onClick={() => { if (!!s.islandLook.glass !== g) s.setIslandLook({ ...s.islandLook, glass: g, opacity: g ? GLASS_TINT : 1 }); }}>{g ? t("Glass") : t("Solid")}</button>)}
+            {(["solid", "glass", "clear"] as const).map((m) => { const cur = s.islandLook.clear ? "clear" : s.islandLook.glass ? "glass" : "solid";
+              return <button key={m} className={cur === m ? "on" : ""} aria-pressed={cur === m}
+                onClick={() => { if (cur !== m) s.setIslandLook({ ...s.islandLook, glass: m === "glass", clear: m === "clear" || undefined, opacity: m === "glass" ? GLASS_TINT : 1 }); }}>{t(m === "glass" ? "Glass" : m === "clear" ? "Transparent" : "Solid")}</button>; })}
           </div>
-          <label><input type="color" value={s.islandLook.color} onChange={(e) => s.setIslandLook({ ...s.islandLook, color: e.target.value })} />{t("Color")}</label>
+          {!s.islandLook.clear && <label className="check"><input type="checkbox" checked={!!s.islandLook.fromWall} onChange={(e) => s.setIslandLook({ ...s.islandLook, fromWall: e.target.checked || undefined })} />{t("Colours from the wallpaper")}</label>}
+          {!s.islandLook.fromWall && !s.islandLook.clear && <label><input type="color" value={s.islandLook.color} onChange={(e) => s.setIslandLook({ ...s.islandLook, color: e.target.value })} />{t("Color")}</label>}
           <label><input type="color" value={s.islandLook.text} onChange={(e) => s.setIslandLook({ ...s.islandLook, text: e.target.value })} />{t("Text")}</label>
-          <label>{s.islandLook.glass ? t("Tint") : t("Opacity")}<input type="range" min={s.islandLook.glass ? 0 : 0.1} max={1} step={0.01} value={s.islandLook.opacity} onChange={(e) => s.setIslandLook({ ...s.islandLook, opacity: +e.target.value })} /></label>
+          {!s.islandLook.clear && <label>{s.islandLook.glass ? t("Tint") : t("Opacity")}<input type="range" min={s.islandLook.glass ? 0 : 0.1} max={1} step={0.01} value={s.islandLook.opacity} onChange={(e) => s.setIslandLook({ ...s.islandLook, opacity: +e.target.value })} /></label>}
         </div>
       )}
       {s.islandMode !== "off" && s.screens.length > 1 && (
@@ -77,8 +79,24 @@ function NotchExtras({ s }: { s: Studio }) {
   // A desktop PC has no battery: its switch is not shown at all.
   const [battery, setBattery] = useState(false);
   useEffect(() => { void island.status(true, false).then((v) => setBattery(!!v.battery)).catch(() => setBattery(false)); }, []);
+  const skies = s.widgets.filter((w) => w.kind === "weather" && w.place);
+  const sky = s.islandLook.weatherFrom === "home" ? "home" : (skies.find((w) => w.id === s.islandLook.weatherFrom) ?? skies[0])?.id;
+  const all = s.widgets.filter((w) => w.kind === "clock");
+  const clocks = all.filter((w) => w.zone); // a clock without a city shows this PC's time, the "This PC" choice
+  const first = all[0]?.zone ? all[0].id : "home";
+  const clock = s.islandLook.clockFrom === "home" ? "home" : clocks.find((w) => w.id === s.islandLook.clockFrom)?.id ?? first;
   return (
     <div className="notch-extras">
+      {clocks.length > 0 && (
+        <label className="check">{t("Time in the notch")}
+          <select value={clock} onChange={(e) => s.setIslandLook({ ...s.islandLook, clockFrom: e.target.value })}><option value="home">{t("This PC")}</option>{clocks.map((w) => <option key={w.id} value={w.id}>{w.zone?.name}</option>)}</select>
+        </label>
+      )}
+      {skies.length > 0 && (
+        <label className="check">{t("Weather in the notch")}
+          <select value={sky} onChange={(e) => s.setIslandLook({ ...s.islandLook, weatherFrom: e.target.value })}><option value="home">{t("This PC")}</option>{skies.map((w) => <option key={w.id} value={w.id}>{w.place?.name}</option>)}</select>
+        </label>
+      )}
       {battery && <Toggle on={show.battery} onChange={(battery) => set({ battery })} label={t("Battery")} hint={t("Charge level; shown at the top when low or when you plug in. Hidden on PCs without a battery")} />}
       {battery && show.battery && <Toggle on={!!show.batteryAlways} onChange={(batteryAlways) => set({ batteryAlways })} label={t("Always show the charge")} hint={t("The charge stays in the closed notch, not only when it is low")} />}
       <Toggle on={show.privacy} onChange={(privacy) => set({ privacy })} label={t("Microphone and camera")} hint={t("A dot while an app uses them, and a button to mute the microphone")} />

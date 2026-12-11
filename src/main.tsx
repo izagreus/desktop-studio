@@ -5,11 +5,12 @@ import { EditView, LayerView } from "./ui/DesktopViews";
 import { IslandView } from "./ui/IslandView";
 import { SearchView } from "./ui/SearchView";
 import { NoteView } from "./ui/NoteView";
+import { PinView } from "./ui/PinView";
 import "./ui/styles.css";
 
-// One bundle, six windows: the studio, the desktop widget layer (?view=layer), the edit overlay (?view=edit), the island (?view=island), quick search (?view=search), the note box (?view=note).
+// One bundle, seven windows: the studio, the desktop widget layer (?view=layer), the edit overlay (?view=edit), the island (?view=island), quick search (?view=search), the note box (?view=note), the widgets used with the mouse (?view=pin).
 const view = new URLSearchParams(location.search).get("view");
-const Root = view === "layer" ? LayerView : view === "edit" ? EditView : view === "island" ? IslandView : view === "search" ? SearchView : view === "note" ? NoteView : App;
+const Root = view === "layer" ? LayerView : view === "edit" ? EditView : view === "island" ? IslandView : view === "search" ? SearchView : view === "note" ? NoteView : view === "pin" ? PinView : App;
 
 // A small PC (few threads or little memory) drops blur effects: see html.lite in styles.css.
 const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;

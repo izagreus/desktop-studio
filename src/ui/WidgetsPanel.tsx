@@ -5,9 +5,10 @@ import { Confirm } from "./Confirm";
 import { USAGE_PARTS, usageShows, type UsagePart, clampNote, CLOCK_FACES, itemsToText, NOTE_ITEMS_MAX, NOTE_TEXT_MAX, NOTE_TITLE_MAX, noGlass, textToItems, type NoteItem, type Widget, type WidgetKind, type WidgetSize } from "../core/widgets";
 import { searchPlaces } from "../platform/weather";
 import { allText, specs } from "../platform/specs";
+import { mixer, type MixApp } from "../platform/mixer";
 import { SWATCHES, type Studio } from "./useStudio";
 
-export const KINDS: { id: WidgetKind; label: string }[] = [{ id: "clock", label: "Clock" }, { id: "calendar", label: "Calendar" }, { id: "weather", label: "Weather" }, { id: "folder", label: "Folder" }, { id: "note", label: "Note" }, { id: "usage", label: "PC usage" }, { id: "specs", label: "PC parts" }];
+export const KINDS: { id: WidgetKind; label: string }[] = [{ id: "clock", label: "Clock" }, { id: "calendar", label: "Calendar" }, { id: "weather", label: "Weather" }, { id: "folder", label: "Folder" }, { id: "note", label: "Note" }, { id: "usage", label: "PC usage" }, { id: "specs", label: "PC parts" }, { id: "mixer", label: "Sound mixer" }];
 const SIZES: { id: WidgetSize; label: string }[] = [{ id: "s", label: "Small" }, { id: "m", label: "Medium" }, { id: "l", label: "Large" }];
 
 function Seg<T extends string>({ label, value, options, onPick, raw }: { label: string; value: T; options: { id: T; label: string }[]; onPick: (v: T) => void; raw?: boolean }) {
@@ -22,6 +23,33 @@ const USAGE_LABELS: Record<UsagePart, string> = { cpu: "Processor (CPU)", gpu: "
 
 function Check({ label, on, set }: { label: string; on: boolean; set: (v: boolean) => void }) {
   return <label className="check"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} />{t(label)}</label>;
+}
+
+/** Sound mixer: which apps the widget shows. Every app with sound until some are unticked; from then on only the
+ *  ticked ones, when they run (a new app does not join by itself). Ticked apps stay listed here while closed. */
+function MixerApps({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }) {
+  const [apps, setApps] = useState<MixApp[]>([]);
+  useEffect(() => {
+    let gone = false;
+    const read = () => void mixer.apps().then((a) => !gone && setApps(a)).catch(() => {});
+    read();
+    const id = setInterval(read, 2000);
+    return () => { gone = true; clearInterval(id); };
+  }, []);
+  const only = w.onlyApps;
+  const rows = [...apps.map((a) => ({ key: a.key, name: a.name })), ...(only ?? []).filter((k) => !apps.some((a) => a.key === k)).map((k) => ({ key: k, name: k.replace(/\.exe$/, "") }))];
+  const shown = (key: string) => !only || only.includes(key);
+  const toggle = (key: string, on: boolean) => {
+    const base = only ?? rows.map((r) => r.key);
+    set({ onlyApps: on ? [...base.filter((k) => k !== key), key] : base.filter((k) => k !== key) });
+  };
+  return (
+    <div className="insp-sec"><h3>{t("Show")} {only && <button className="link" onClick={() => set({ onlyApps: undefined })}>{t("All apps")}</button>}</h3>
+      {rows.length ? rows.map((r) => <label key={r.key} className="check"><input type="checkbox" checked={shown(r.key)} onChange={(e) => toggle(r.key, e.target.checked)} />{r.name}</label>)
+        : <small>{t("No app is playing sound.")}</small>}
+      <small>{only ? t("Only the ticked apps show, while they run.") : t("Every app with sound shows. Untick the ones you do not want.")}</small>
+    </div>
+  );
 }
 
 function CityPicker({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }) {
@@ -194,10 +222,13 @@ export function WidgetSettings({ s, w, onStyle, onRemoved }: { s: Studio; w: Wid
         </div>
       )}
       {w.kind === "specs" && <SpecsCopy onError={s.setError} />}
+      {w.kind === "mixer" && <MixerApps w={w} set={set} />}
       {w.kind !== "note" && <Check label="Glass background" on={!w.plain} set={(v) => set({ plain: !v })} />}
       <div className="insp-sec"><h3>{t("Color")}</h3>
-        <div className="insp-swatches">{SWATCHES.map((c) => <button key={c} className={`sw ${c === w.color ? "on" : ""}`} style={{ background: c }} aria-label={c} onClick={() => set({ color: c })} />)}
-          <label className="sw any" title={t("Any color")}><input type="color" value={w.color} onChange={(e) => set({ color: e.target.value })} aria-label={t("Any color")} /></label></div>
+        {w.kind !== "note" && <Check label="Colours from the wallpaper" on={!!w.fromWall} set={(v) => set({ fromWall: v || undefined })} />}
+        {w.fromWall && !s.wallPalette && <p className="hint">{t("This wallpaper has no colours to take.")}</p>}
+        {!w.fromWall && <div className="insp-swatches">{SWATCHES.map((c) => <button key={c} className={`sw ${c === w.color ? "on" : ""}`} style={{ background: c }} aria-label={c} onClick={() => set({ color: c })} />)}
+          <label className="sw any" title={t("Any color")}><input type="color" value={w.color} onChange={(e) => set({ color: e.target.value })} aria-label={t("Any color")} /></label></div>}
         <div className="wid-colors"><label><input type="color" value={w.text ?? "#ffffff"} onChange={(e) => set({ text: e.target.value })} />{t("Text color")}</label></div>
       </div>
       {!noGlass(w) && <button className="insp-row" onClick={onStyle}><span>{t("Its own look")}</span><em>{w.style && Object.keys(w.style).length ? t("On") : t("Same as all groups")} ›</em></button>}
@@ -209,14 +240,14 @@ export function WidgetSettings({ s, w, onStyle, onRemoved }: { s: Studio; w: Wid
   );
 }
 
-/** PC parts: copies the whole list from here too, not only by double-clicking the widget. */
+/** PC parts: copies the whole list from here too, not only by clicking the widget. */
 function SpecsCopy({ onError }: { onError: (e: string) => void }) {
   const [done, setDone] = useState(false);
   const copy = () => void specs.read().then((p) => specs.copy(allText(p))).then(() => { setDone(true); setTimeout(() => setDone(false), 1600); }).catch((e) => onError(String(e)));
   return (
     <>
       <button className="btn small" onClick={copy}>{done ? t("Copied ✓") : t("Copy all")}</button>
-      <p className="hint">{t("Double-click a part on the desktop to copy it, or the title to copy them all.")}</p>
+      <p className="hint">{t("Click a part on the desktop to copy it, or the title to copy them all.")}</p>
     </>
   );
 }

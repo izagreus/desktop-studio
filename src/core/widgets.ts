@@ -5,7 +5,7 @@ import { t, type Lang } from "./i18n";
 import type { GroupStyle } from "./style";
 import type { Cell, LayoutOptions, LayoutResult, Rect, Workspace } from "./types";
 
-export type WidgetKind = "clock" | "calendar" | "weather" | "folder" | "note" | "usage" | "specs";
+export type WidgetKind = "clock" | "calendar" | "weather" | "folder" | "note" | "usage" | "specs" | "mixer";
 export type WidgetSize = "s" | "m" | "l";
 export type ClockFace = "digital" | "analog" | "minimal" | "flip" | "words";
 export interface Place { name: string; lat: number; lon: number }
@@ -20,6 +20,8 @@ export interface Widget {
   lang: Lang;
   /** Text colour (white if not set). */
   text?: string;
+  /** Takes its colour from the wallpaper instead of `color`. */
+  fromWall?: boolean;
   /** Own look; what is missing follows the groups' look. */
   style?: GroupStyle;
   /** No glass panel behind it. */
@@ -48,6 +50,8 @@ export interface Widget {
   show?: Partial<Record<UsagePart, boolean>>;
   /** PC usage widget: seconds between readings (missing = 1, as Task Manager). */
   every?: number;
+  /** Sound mixer widget: only these apps, while they run (their program file in lower case, "discord.exe"). Unset = every app with sound. */
+  onlyApps?: string[];
 }
 
 export type UsagePart = "cpu" | "gpu" | "ram" | "vram" | "disk" | "net" | "temps" | "graph" | "apps";
@@ -99,6 +103,7 @@ export const WIDGET_SIZES: Record<WidgetKind, Record<WidgetSize, { w: number; h:
   note: { s: { w: 2, h: 2 }, m: { w: 3, h: 3 }, l: { w: 4, h: 4 } },
   usage: { s: { w: 2, h: 2 }, m: { w: 3, h: 3 }, l: { w: 4, h: 4 } },
   specs: { s: { w: 3, h: 2 }, m: { w: 4, h: 3 }, l: { w: 5, h: 4 } },
+  mixer: { s: { w: 3, h: 2 }, m: { w: 3, h: 3 }, l: { w: 4, h: 4 } },
 };
 
 export interface WidgetFrame { widget: Widget; cells: Rect }

@@ -1,6 +1,6 @@
 // The notch / floating island: time and weather, and the playing song with its buttons while the mouse is on it.
 import { useEffect, useRef, useState, type WheelEvent } from "react";
-import { degrees, skyOf } from "../core/widgets";
+import { degrees, inZone, skyOf } from "../core/widgets";
 import { t as tr, type Lang } from "../core/i18n";
 import { island, isTauri, showOf, type Art, type Keys, type IslandInfo, type IslandStatus, type IslandVolume, type Media } from "../platform/island";
 import { rgba } from "../core/style";
@@ -149,9 +149,11 @@ export function IslandView() {
   };
   useEffect(() => {
     if (timerEnd === null) return;
-    const t = setTimeout(() => { startTimer(null); setRing(true); setTimeout(() => setRing(false), 15000); }, Math.max(0, timerEnd - Date.now()));
+    const t = setTimeout(() => { startTimer(null); setRing(true); }, Math.max(0, timerEnd - Date.now()));
     return () => clearTimeout(t);
   }, [timerEnd]);
+  // "Time's up" shows for 15 s (a new timer ends it sooner).
+  useEffect(() => { if (!ring) return; const t = setTimeout(() => setRing(false), 15000); return () => clearTimeout(t); }, [ring]);
   // The volume is read while it is open (it also changes from the keyboard's volume keys and the taskbar).
   const setVolHere = (v: IslandVolume) => { volHeld.current = Date.now(); setVol(v); };
   useEffect(() => {
@@ -169,9 +171,15 @@ export function IslandView() {
   useEffect(() => {
     if (hidden || (!wantKeys && !wantVol)) return;
     let last: Keys | null = null, lastVol: IslandVolume | null = null;
+    // The language each window had when last seen. Switching with Win+Space or Alt+Shift moves the focus to Windows'
+    // language list for a moment, so the change arrives with another window: still shown, unless that window simply
+    // had this language before (moving between apps when each app keeps its own language).
+    const byWin = new Map<number, string>();
     const seen = (k: Keys) => {
-      if (wantKeys && last && k.lang && last.lang && k.lang !== last.lang && k.win === last.win) flash({ kind: "lang", lang: k.lang });
+      const before = k.win === last?.win ? last?.lang : byWin.get(k.win ?? 0);
+      if (wantKeys && last && k.lang && last.lang && k.lang !== last.lang && k.lang !== before) flash({ kind: "lang", lang: k.lang });
       else if (wantKeys && last && k.caps !== last.caps) flash({ kind: "caps", on: k.caps });
+      if (k.lang) byWin.set(k.win ?? 0, k.lang);
       last = { lang: k.lang || last?.lang || "", caps: k.caps, win: k.win };
     };
     const heard = (vol: IslandVolume) => {
@@ -245,14 +253,15 @@ ${media.artist}` : "";
   useEffect(() => { if (hidden) setOpen(false); }, [hidden]);
 
   if (!info) return null;
-  const t = clockParts(now, info.hour12);
+  const here = inZone(now, info.tz); // the picked clock's city, else this PC's time
+  const t = clockParts(here, info.hour12);
   const w = info.weather;
   const press = (k: "prev" | "toggle" | "next") => void island.press(k).then(() => setTimeout(ask, 300));
   const time = <b dir="ltr">{t.h}:{t.m}</b>;
   const sky = w && <span className="isl-sky"><SkyIcon sky={skyOf(w.code)} day={w.day} />{degrees(w.temp, info.fahrenheit)}</span>;
   const bars = media?.playing && !hidden && <Bars />;
-  const date = <span className="isl-date" dir="auto">{new Intl.DateTimeFormat(`${info.lang}-u-nu-latn`, { weekday: "long", day: "numeric", month: "long" }).format(now)}</span>;
-  const day = <span className="isl-date" dir="auto">{new Intl.DateTimeFormat(`${info.lang}-u-nu-latn`, { weekday: "short", day: "numeric", month: "short" }).format(now)}</span>;
+  const date = <span className="isl-date" dir="auto">{new Intl.DateTimeFormat(`${info.lang}-u-nu-latn`, { weekday: "long", day: "numeric", month: "long" }).format(here)}</span>;
+  const day = <span className="isl-date" dir="auto">{new Intl.DateTimeFormat(`${info.lang}-u-nu-latn`, { weekday: "short", day: "numeric", month: "short" }).format(here)}</span>;
   const place = w && <div className="isl-place" dir="auto">{info.place}{w.days[0] && <> · <bdi dir="ltr">{degrees(w.days[0].max, info.fahrenheit)} / {degrees(w.days[0].min, info.fahrenheit)}</bdi></>}</div>;
   const cover = coverUrl && <img className="isl-art" src={coverUrl} alt="" draggable={false} onError={() => setArt(null)} />;
   const song = media && (
@@ -261,9 +270,9 @@ ${media.artist}` : "";
       <div className="isl-text"><strong dir="auto">{media.title}</strong>{media.artist && <small dir="auto">{media.artist}</small>}</div>
       {(cover || mode === "notch") && bars}
       <div className="isl-btns">
-        <button aria-label={tr("Previous")} onClick={() => press("prev")}><Icon d="prev" /></button>
-        <button aria-label={media.playing ? tr("Pause") : tr("Play")} onClick={() => press("toggle")}><Icon d={media.playing ? "pause" : "play"} /></button>
-        <button aria-label={tr("Next")} onClick={() => press("next")}><Icon d="next" /></button>
+        <button aria-label={tr("Previous", undefined, info.lang)} onClick={() => press("prev")}><Icon d="prev" /></button>
+        <button aria-label={media.playing ? tr("Pause", undefined, info.lang) : tr("Play", undefined, info.lang)} onClick={() => press("toggle")}><Icon d={media.playing ? "pause" : "play"} /></button>
+        <button aria-label={tr("Next", undefined, info.lang)} onClick={() => press("next")}><Icon d="next" /></button>
       </div>
     </div>
   );
@@ -289,13 +298,14 @@ ${media.artist}` : "";
   const volRow = open && vol && <VolumeRow vol={vol} setVol={setVolHere} lang={info.lang} />;
   // The mouse wheel over the open notch / island turns the sound up or down.
   const onWheel = (e: WheelEvent) => { if (!open || !vol) return; const l = Math.min(1, Math.max(0, (vol.muted ? 0 : vol.level) - Math.sign(e.deltaY) * 0.02)); setVolHere({ level: l, muted: false }); sendVolume(l); };
-  const glass = info.look.glass && !over; // over an app, glass would show the desktop behind it: solid instead
+  const glass = info.look.glass && !over;
+  const clear = !!info.look.clear && !over; // over an app, no background would lose the text: solid instead // over an app, glass would show the desktop behind it: solid instead
   const quiet = !w && !media && <div className="isl-place" dir="auto">{tr("Nothing playing", undefined, info.lang)}</div>;
   return (<>
     {tucked && <div className="isl-reveal" onMouseEnter={() => setWake((n) => n + 1)} />}
-    <div className={`isl ${mode} ${open ? "open" : ""} ${glass ? "glass" : ""} ${ring ? "ringing" : ""} ${tucked ? "tucked" : ""} ${charging ? "charging" : ""}`} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} onWheel={onWheel}
+    <div className={`isl ${mode} ${open ? "open" : ""} ${glass ? "glass" : ""} ${clear ? "clear" : ""} ${ring ? "ringing" : ""} ${tucked ? "tucked" : ""} ${charging ? "charging" : ""}`} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} onWheel={onWheel}
       // Glass over an app turns solid: its colour then covers fully (its own opacity is only the tint strength).
-      style={{ ["--isl" as string]: rgba(info.look.color, info.look.glass && !glass ? 1 : info.look.opacity), ["--t" as string]: glass ? info.look.opacity : 1, ["--top" as string]: `${-shape.top}px`, color: info.look.text, width: shape.w, height: shape.h, marginTop: shape.top }}>
+      style={{ ["--isl" as string]: clear ? "transparent" : rgba(info.look.color, (info.look.glass || info.look.clear) && !glass ? 1 : info.look.opacity), ["--t" as string]: glass ? info.look.opacity : 1, ["--top" as string]: `${-shape.top}px`, color: info.look.text, width: shape.w, height: shape.h, marginTop: shape.top }}>
       {glass && <IslandGlass backdrop={info.backdrop ?? null} />}
       {charging && <span className="isl-charge" aria-hidden />}
       <div className="isl-in" key={mode + open}>

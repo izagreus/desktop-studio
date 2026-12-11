@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getLang, isLang, setLang, storedLangPref, t, type LangPref } from "../core/i18n";
 import { carryRenames, mergeNewItems, relabelDefaultGroups, suggestWorkspace } from "../core/categorize";
 import { History } from "../core/engine";
-import { glassScene, screenEdges, widgetRect } from "../core/glass";
+import { cellAtScreen, glassScene, screenEdges, widgetRect } from "../core/glass";
 import { monitorGrid } from "../core/grid";
 import { normalizeWallpaper, type Wallpaper } from "../core/wallpapers";
 import { ALL_ON, normalizeFeatures, type Features, dueProfile, mapWaiting, NO_PROFILES, normalizeProfiles } from "../core/profiles";
@@ -14,7 +14,7 @@ import { planFromLayout, planFromSnapshot } from "../core/plan";
 import { snapshotFromState } from "../core/snapshots";
 import { WIDGET_GAP, groupStyle, normalizeStyle } from "../core/style";
 import type { DesktopState, LayoutOptions, Plan, Point, Workspace } from "../core/types";
-import { clampNote, widgetFrames, WIDGET_SIZES, weatherKey, type NoteItem, type Widget, type WidgetSize } from "../core/widgets";
+import { clampCell, clampNote, widgetFrames, WIDGET_SIZES, weatherKey, type NoteItem, type Widget, type WidgetSize } from "../core/widgets";
 import { ISLAND_LOOK, type IslandLook, type IslandMode, type IslandTop } from "../platform/island";
 import { autostartApi, installerLanguage, platform, wallpaperApi, type WallInfo } from "../platform/api";
 import { desktopLayer, screenKey, widgetKey, type LayerScene } from "../platform/desktopLayer";
@@ -191,15 +191,16 @@ export function useStudio() {
   const [widgetsOn, setWidgetsOnState] = useState(() => isLive && pref.get("widgets") !== "off");
 
   // ---------------- derived layout ----------------
-  const monitor = state?.monitors.find((m) => m.id === opts.monitorId) ?? state?.monitors[0];
+  const monitor = state?.monitors.find((m) => m.id === opts.monitorId) ?? state?.monitors.find((m) => m.primary) ?? state?.monitors[0]; // not the first listed: Windows may list another screen first
   const grid = useMemo(() => (state && monitor ? monitorGrid(state, monitor) : null), [state, monitor]);
   // The notch / island sits on the screen picked for it while that is connected, otherwise on Windows' main screen.
   const primaryScreen = state?.monitors.find((m) => m.primary) ?? state?.monitors[0];
   const islandScreen = state?.monitors.find((m) => m.id === screenOf(islandLook.screen, state.monitors, primaryScreen?.id ?? "")) ?? primaryScreen;
   // Colours from the wallpaper (notch and widgets): our own wallpaper when it shows, else Windows' (not under Wallpaper Engine).
   const winPath = grid && !wallInfo?.wallpaperEngine ? originalWallpaper(wallInfo, grid).path : null;
-  const { wallColors, setWallColors, wallPalette } = useWallColors(widgetsOn ? wallpaper : null, winPath);
-  const paint = useCallback((ws: Widget[]) => (wallPalette ? ws.map((w, i) => (w.kind === "note" ? w : { ...w, color: wallPalette[i % wallPalette.length] })) : ws), [wallPalette]);
+  const wallNeeded = !!workspace?.widgets?.some((w) => w.fromWall) || (islandMode !== "off" && !!islandLook.fromWall);
+  const wallPalette = useWallColors(widgetsOn ? wallpaper : null, winPath, wallNeeded);
+  const paint = useCallback((ws: Widget[]) => (wallPalette ? ws.map((w, i) => (w.fromWall ? { ...w, color: wallPalette[i % wallPalette.length] } : w)) : ws), [wallPalette]);
   // Groups keep clear of the notch / island when it is on.
   const avoid = useMemo(() => { const a = islandMode !== "off" && state && grid ? islandArea(state, grid, ISLAND_SIZE[islandMode], islandScreen?.id) : null; return a ? [a] : []; }, [islandMode, state, grid, islandScreen?.id]);
   // Widgets put on another screen are laid out there (see sideScenes); the rest, and those whose screen is away, here.
@@ -490,13 +491,13 @@ export function useStudio() {
 
   // ---------------- clock, calendar, weather ----------------
   const widgets = workspace?.widgets ?? [];
-  const { weather, sky, notchPlace } = useWeatherPlaces(widgets, islandMode, setWorkspace);
+  const { weather, sky, notchPlace } = useWeatherPlaces(widgets, islandMode, setWorkspace, islandLook.weatherFrom);
   useIslandSync({
-    mode: islandMode, look: wallPalette ? { ...islandLook, color: darkTint(wallPalette[0]) } : islandLook, top: islandTop, setTop: setIslandTop, state, screen: islandScreen, layerScreenId: monitor?.id,
-    widgetsOn, wallpaper, weActive, wallInfo, hour12: !!widgets.find((w) => w.kind === "clock")?.hour12,
+    mode: islandMode, look: wallPalette && islandLook.fromWall ? { ...islandLook, color: darkTint(wallPalette[0]) } : islandLook, top: islandTop, setTop: setIslandTop, state, screen: islandScreen, layerScreenId: monitor?.id,
+    widgetsOn, wallpaper, weActive, wallInfo, ...(() => { const cs = widgets.filter((w) => w.kind === "clock"); const c = islandLook.clockFrom === "home" ? undefined : cs.find((w) => w.id === islandLook.clockFrom) ?? cs[0]; return { hour12: !!(c ?? cs[0])?.hour12, tz: c?.zone?.tz }; })(),
     place: notchPlace, weather, fahrenheit: sky?.fahrenheit, onError: (m) => setError(m),
   });
-  const { lastAdded, addWidget, removeWidget, setWidget, placeWidget, moveNote, noteDrag } = useWidgetActions({
+  const { lastAdded, addWidget, removeWidget, setWidget, placeWidget, moveWidget, moveNote, noteDrag } = useWidgetActions({
     layout, grid, state, opts, avoid, panelsOn, consent, mark, changed, setWorkspace, setFeatures, onError: (m) => setError(m),
   });
 
@@ -564,7 +565,7 @@ export function useStudio() {
       const side = sideGrid(state, m, grid.monitor.dpi);
       const frames = widgetFrames({ ...workspace, widgets: mine }, side.grid, opts);
       out.push({ key: screenKey(m.id), bounds: m.bounds, scene: {
-        monitor: m.bounds, panels: [], frames: [], spacing: side.grid.spacing, scale: m.dpi / 96, edges: screenEdges(side.state, side.grid),
+        monitor: m.bounds, panels: [], frames: frames.map((f) => ({ groupId: widgetKey(f.widget.id), name: f.widget.kind, ...f.cells, sizes: WIDGET_SIZES[f.widget.kind] })), spacing: side.grid.spacing, scale: m.dpi / 96, edges: screenEdges(side.state, side.grid),
         wallpaper: originalWallpaper(wallInfo, side.grid),
         widgets: frames.map((f) => ({ widget: f.widget, rect: widgetRect(side.state, side.grid, f.cells, Math.min(style.boxSpace, WIDGET_GAP)), style: styleFor(widgetKey(f.widget.id)), weather: f.widget.place && weather[weatherKey(f.widget.place)] })),
       } });
@@ -578,14 +579,14 @@ export function useStudio() {
     const list = widgetsOn && features.widgets ? sideScenes : [];
     void desktopLayer.sideKeep(list.map((x) => x.key)).catch(() => {});
     for (const x of list) {
-      const scene: LayerScene = { ...x.scene, style, transparent: weActive, custom: null, lang: getLang() };
+      const scene: LayerScene = { ...x.scene, style, transparent: weActive, custom: null, lang: getLang(), screens: state?.monitors.length };
       void desktopLayer.sideShow(x.key, x.bounds, weActive).then(() => desktopLayer.sideUpdate(x.key, scene)).catch(() => {});
     }
   }, [sideScenes, widgetsOn, features.widgets, weActive, style, sideGen, isLive]);
 
   /** The complete scene: every panel with its own style, plus the wallpaper. */
   const dressed = (b: Omit<LayerScene, "style">): LayerScene => ({
-    ...b, transparent: weActive && !wallpaper, custom: wallpaper, style, lang: getLang(),
+    ...b, transparent: weActive && !wallpaper, custom: wallpaper, style, lang: getLang(), screens: state?.monitors.length,
     // Group panels only while icons are arranged, the panels are on, and Windows shows the desktop icons.
     panels: panelsOn ? b.panels.map((p) => ({ ...p, style: styleFor(p.groupId) })) : [],
     widgets: features.widgets ? b.widgets : [],
@@ -650,8 +651,53 @@ export function useStudio() {
     await desktopLayer.openEdit(grid.monitor.bounds).catch((e) => setError(String(e)));
   };
   const closeEdit = () => desktopLayer.closeEdit().catch(() => {});
-  const ref = useRef({ openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets, dressed, switchProfile, workspace, setWidget, removeWidget, moveNote, noteDrag, addWidget });
-  ref.current = { openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets, dressed, switchProfile, workspace, setWidget, removeWidget, moveNote, noteDrag, addWidget };
+  // Edit mode on the other screens with widgets too, kept in step while it is open.
+  useEffect(() => {
+    if (!editing || !desktopLayer.available()) return;
+    const list = widgetsOn && features.widgets ? sideScenes : [];
+    void desktopLayer.editSides(list.map((x) => ({ key: x.key, bounds: x.bounds }))).catch(() => {});
+  }, [editing, sideScenes, widgetsOn, features.widgets]);
+  /** Edit mode: a widget let go over another screen lands there, on the cell under its box (or the nearest free one). */
+  const dropWidget = (id: string, at: Point, pointer: Point) => {
+    const w = workspace?.widgets?.find((x) => x.id === id), m = state?.monitors.find((x) => pointer.x >= x.bounds.x && pointer.x < x.bounds.x + x.bounds.w && pointer.y >= x.bounds.y && pointer.y < x.bounds.y + x.bounds.h);
+    if (!w || !m || !state || !grid) return;
+    const main = m.id === mainId, on = main ? { state, grid } : sideGrid(state, m, grid.monitor.dpi);
+    const span = WIDGET_SIZES[w.kind][w.size];
+    if (span.w > on.grid.cols || span.h > on.grid.rows) { setError(t("There is no free space for that size.")); return; }
+    const cell = clampCell(cellAtScreen(on.state, on.grid, at, { w: span.w, h: span.h }, Math.min(style.boxSpace, WIDGET_GAP)), span, on.grid);
+    if (main) { moveWidget(w, { display: undefined, cell }, true, drawnCells(whereOf(w))); return; }
+    sideMove(w, m.id, cell);
+  };
+  /** Where the widgets of another screen are drawn now (their saved cells may overlap; the drawn ones never do). */
+  function drawnCells(monitorId: string) {
+    const keep = new Map<string, { col: number; row: number }>(), m = state?.monitors.find((x) => x.id === monitorId);
+    if (!m || !state || !grid || !workspace || monitorId === mainId) return keep;
+    const side = sideGrid(state, m, grid.monitor.dpi);
+    for (const f of widgetFrames({ ...workspace, widgets: widgets.filter((w) => whereOf(w) === monitorId) }, side.grid, opts)) keep.set(f.widget.id, { col: f.cells.x, row: f.cells.y });
+    return keep;
+  }
+  /** A widget moved to (or on) another screen: on the free spot nearest the cell asked for; the widgets there keep
+   *  their places. */
+  function sideMove(w: Widget, monitorId: string, want: { col: number; row: number }, size = w.size) {
+    const m = state?.monitors.find((x) => x.id === monitorId);
+    if (!m || !state || !grid) return;
+    const g = sideGrid(state, m, grid.monitor.dpi).grid, span = WIDGET_SIZES[w.kind][size];
+    const here = drawnCells(monitorId), from = whereOf(w) === monitorId ? new Map() : drawnCells(whereOf(w));
+    const taken = [...here].filter(([id]) => id !== w.id).map(([id, c]) => { const o = widgets.find((x) => x.id === id)!; return { x: c.col, y: c.row, ...WIDGET_SIZES[o.kind][o.size] }; });
+    const free = (c: { col: number; row: number }) => !taken.some((r) => c.col < r.x + r.w && r.x < c.col + span.w && c.row < r.y + r.h && r.y < c.row + span.h);
+    let cell: { col: number; row: number } | null = clampCell(want, span, g);
+    if (!free(cell)) {
+      let far = Infinity; cell = null;
+      for (let col = 0; col + span.w <= g.cols; col++) for (let row = 0; row + span.h <= g.rows; row++) {
+        const d = (col - want.col) ** 2 + (row - want.row) ** 2;
+        if (d < far && free({ col, row })) { far = d; cell = { col, row }; }
+      }
+    }
+    if (!cell) { setError(t("There is no free space for that size.")); return; }
+    moveWidget(w, { display: displayRef(m), cell, size }, false, new Map([...from, ...here]));
+  }
+  const ref = useRef({ openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets, dressed, switchProfile, workspace, setWidget, removeWidget, moveNote, noteDrag, addWidget, dropWidget, moveWidget, sideMove, whereOf, mainId });
+  ref.current = { openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets, dressed, switchProfile, workspace, setWidget, removeWidget, moveNote, noteDrag, addWidget, dropWidget, moveWidget, sideMove, whereOf, mainId };
   // Profiles with a switch time: checked every half minute. Moving icons waits while a game or other full-screen
   // app runs, while editing, and while icons are still moving; a profile picked by hand afterwards stays.
   const profRef = useRef(profiles);
@@ -675,7 +721,14 @@ export function useStudio() {
     if (!desktopLayer.available()) return;
     const offs = [
       desktopLayer.onEdit((c) => {
-        if (c.groupId.startsWith("w:")) { ref.current.placeWidget(c.groupId.slice(2), { cell: c.pin, size: c.size }); return; }
+        if (c.groupId.startsWith("w:")) {
+          const id = c.groupId.slice(2), w = ref.current.workspace?.widgets?.find((x) => x.id === id);
+          if (c.at && c.point) { ref.current.dropWidget(id, c.at, c.point); return; }
+          // A widget on another screen: its own overlay checked the spot, and that screen has no groups.
+          if (w && ref.current.whereOf(w) !== ref.current.mainId && c.pin) { ref.current.sideMove(w, ref.current.whereOf(w), c.pin, c.size); return; }
+          ref.current.placeWidget(id, { cell: c.pin, size: c.size });
+          return;
+        }
         // The overlay already moved the icons live: update the layout, re-read the desktop, then save at once.
         syncing.current = true;
         immediate.current = true;
@@ -724,7 +777,15 @@ export function useStudio() {
   }, [isLive, portals]);
   useEffect(() => {
     if (!isLive || !tools.available()) return;
-    let off: (() => void) | undefined, gone = false;
+    let off: (() => void) | undefined, offPin: (() => void) | undefined, gone = false;
+    // Edit mode with one group or widget picked out.
+    const editOn = async (id: string) => {
+      if (!ref.current.editing) await ref.current.openEdit();
+      // The edit window needs a moment to show the scene before it can pick the item out.
+      for (const ms of [250, 700]) setTimeout(() => void import("@tauri-apps/api/event").then((ev) => ev.emit("edit-focus", { id })).catch(() => {}), ms);
+    };
+    // Widgets used with the mouse sit in their own windows (PinView), which send their double-clicks here.
+    void import("@tauri-apps/api/event").then((ev) => ev.listen<{ id: string }>("pin-edit", (e) => void editOn(widgetKey(e.payload.id)))).then((u) => { if (gone) u(); else offPin = u; });
     void tools.onDesktopDblClick(async ({ x, y }) => {
       const hit = await tools.probePortal(x, y).catch(() => null);
       if (!hit) return;
@@ -742,16 +803,10 @@ export function useStudio() {
         sendNote();
         return;
       }
-      if (hit.path.startsWith("edit:")) {
-        const id = hit.path.slice(5);
-        if (!ref.current.editing) await ref.current.openEdit();
-        // The edit window needs a moment to show the scene before it can pick the item out.
-        for (const ms of [250, 700]) setTimeout(() => void import("@tauri-apps/api/event").then((ev) => ev.emit("edit-focus", { id })).catch(() => {}), ms);
-        return;
-      }
+      if (hit.path.startsWith("edit:")) return editOn(hit.path.slice(5));
       void tools.open(hit.path).catch((e) => setError(String(e)));
     }).then((u) => { if (gone) u(); else off = u; });
-    return () => { gone = true; off?.(); };
+    return () => { gone = true; off?.(); offPin?.(); };
   }, [isLive]);
   // The note box (double-click on a note): it asks for the note when it is ready, and sends changes and deletes back.
   const noteOpen = useRef<string | null>(null);
@@ -864,9 +919,9 @@ export function useStudio() {
     style, styleFor, setStyle, setGroupStyle, resetGroupStyle, applyPreset,
     reportText, widgets, weather, addWidget, removeWidget, setWidget, placeWidget,
     profiles, addProfile, renameProfile, removeProfile, switchProfile, setProfileTime,
-    islandMode, setIslandMode, islandLook, setIslandLook, islandTop, setIslandTop, wallpaper, setWallpaper, wallEvery, setWallEvery, wallColors, setWallColors, wallPalette,
+    islandMode, setIslandMode, islandLook, setIslandLook, islandTop, setIslandTop, wallpaper, setWallpaper, wallEvery, setWallEvery, wallPalette,
     panelsOn, iconsShown, screens: state?.monitors ?? [], mainScreen: mainId, sideScenes, islandScreen: islandScreen?.id ?? "",
-    setIslandScreen: (id: string) => { const m = state?.monitors.find((x) => x.id === id); setIslandLook((l) => ({ ...l, screen: !m || m.primary ? undefined : displayRef(m) })); }, screenOfWidget: whereOf,
+    setIslandScreen: (id: string) => { const m = state?.monitors.find((x) => x.id === id); setIslandLook((l) => ({ ...l, screen: !m || m.primary ? undefined : displayRef(m) })); }, screenOfWidget: whereOf, dropWidget,
     setWidgetScreen: (id: string, monitorId: string) => { const m = state?.monitors.find((x) => x.id === monitorId); setWidget(id, { display: !m || m.id === mainId ? undefined : displayRef(m) }); },
     features, setFeature: (patch: Partial<Features>) => setFeatures((f) => ({ ...f, ...patch })), shortcut, setShortcut, cleanKeys, setCleanKeys, searchKeys: searchKeys ?? true, setSearchKeys, noteKeys: noteKeys ?? true, setNoteKeys, searchApps, setSearchApps, openSearch: () => void tools.searchToggle(), cleanOn, toggleClean, langPref, setLangPref, theme, setTheme,
     widgetsOn, setWidgetsOn, widgetError, weActive, editing, openEdit, closeEdit, autostart, setAutostart,

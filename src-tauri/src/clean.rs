@@ -19,7 +19,7 @@ pub fn active(app: &AppHandle) -> bool {
 
 /// Our windows that sit on the desktop (not the main app window or the editor).
 pub fn is_desktop_window(label: &str) -> bool {
-    label == "island" || label == "layer" || label.starts_with("layer-") || label.starts_with("side-")
+    label == "island" || label == "layer" || label.starts_with("layer-") || label.starts_with("side-") || label.starts_with("pin-")
 }
 
 pub fn toggle(app: &AppHandle) {

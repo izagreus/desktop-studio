@@ -243,30 +243,56 @@ mod win {
         Ok(out)
     }
 
-    /// Every microphone that is plugged in and on. A PC often has two (a USB mic and the webcam's, or one
-    /// device seen twice) and an app may use any of them, not only the default one: the button covers them all.
-    unsafe fn mics() -> windows::core::Result<Vec<IAudioEndpointVolume>> {
+    /// Every device of one kind (microphones or speakers) that is plugged in and on, with its id. A PC often has
+    /// several (a USB mic and the webcam's; speakers and a headset) and an app such as Discord may use any of them,
+    /// not only the default one: the mute buttons cover them all.
+    unsafe fn endpoints(flow: windows::Win32::Media::Audio::EDataFlow) -> windows::core::Result<Vec<(String, IAudioEndpointVolume)>> {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-        let devices = all.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE)?;
+        let devices = all.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE)?;
         let mut out = Vec::new();
         for i in 0..devices.GetCount()? {
-            if let Ok(v) = devices.Item(i).and_then(|d| d.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None)) {
-                out.push(v);
+            let Ok(d) = devices.Item(i) else { continue };
+            let id = d.GetId().ok().and_then(|p| { let s = p.to_string().ok(); windows::Win32::System::Com::CoTaskMemFree(Some(p.0 as *const _)); s }).unwrap_or_default();
+            if let Ok(v) = d.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None) {
+                out.push((id, v));
             }
         }
         Ok(out)
     }
 
-    /// Muted only when every microphone is. None when there is none.
+    /// The microphones that were there when the notch's mute button muted them; None when it did not (or unmuted).
+    /// A microphone plugged in later is muted too while this holds. One the user turns on again elsewhere is left on.
+    static MIC_HELD: std::sync::Mutex<Option<std::collections::HashSet<String>>> = std::sync::Mutex::new(None);
+
+    /// Muted only when every microphone is. None when there is none. Read every few seconds while the notch shows the
+    /// microphone: that is also when a newly plugged microphone gets muted.
     pub unsafe fn mic_muted() -> Option<bool> {
-        let states: Vec<bool> = mics().ok()?.iter().filter_map(|v| v.GetMute().ok().map(|b| b.as_bool())).collect();
+        let mics = endpoints(eCapture).ok()?;
+        if let Ok(mut held) = MIC_HELD.lock() {
+            if let Some(known) = held.as_mut() {
+                for (id, v) in &mics {
+                    if known.insert(id.clone()) {
+                        let _ = v.SetMute(true, std::ptr::null());
+                    }
+                }
+                // Every microphone turned on again elsewhere (Windows' settings): the button's mute is over.
+                if !mics.is_empty() && mics.iter().all(|(_, v)| v.GetMute().is_ok_and(|m| !m.as_bool())) {
+                    *held = None;
+                }
+            }
+        }
+        let states: Vec<bool> = mics.iter().filter_map(|(_, v)| v.GetMute().ok().map(|b| b.as_bool())).collect();
         (!states.is_empty()).then(|| states.iter().all(|&m| m))
     }
 
     pub unsafe fn set_mic_mute(mute: bool) -> windows::core::Result<bool> {
-        for v in mics()? {
+        let mics = endpoints(eCapture)?;
+        for (_, v) in &mics {
             let _ = v.SetMute(mute, std::ptr::null());
+        }
+        if let Ok(mut held) = MIC_HELD.lock() {
+            *held = mute.then(|| mics.iter().map(|(id, _)| id.clone()).collect());
         }
         Ok(mic_muted().unwrap_or(false))
     }
@@ -283,17 +309,24 @@ mod win {
         Some(super::Volume { level: v.GetMasterVolumeLevelScalar().ok()?, muted: v.GetMute().ok()?.as_bool() })
     }
 
-    /// Raising the volume also unmutes, like the taskbar's slider.
+    /// The level is the default speakers' (as the taskbar's slider). Mute covers every speaker and headset that is on,
+    /// so an app playing to another one (Discord on a headset) goes quiet too. Raising the volume also unmutes them all.
     pub unsafe fn set_volume(level: Option<f32>, mute: Option<bool>) -> windows::core::Result<()> {
         let v = speaker()?;
+        let all = |m: bool| {
+            for (_, o) in endpoints(eRender).unwrap_or_default() {
+                let _ = o.SetMute(m, std::ptr::null());
+            }
+        };
         if let Some(l) = level {
             v.SetMasterVolumeLevelScalar(l.clamp(0.0, 1.0), std::ptr::null())?;
             if l > 0.0 && mute.is_none() {
-                let _ = v.SetMute(false, std::ptr::null());
+                all(false);
             }
         }
         if let Some(m) = mute {
             v.SetMute(m, std::ptr::null())?;
+            all(m);
         }
         Ok(())
     }

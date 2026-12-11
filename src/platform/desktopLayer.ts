@@ -17,6 +17,8 @@ export interface LayerScene {
   widgets?: { widget: Widget; rect: Rect; style: PanelStyle; weather?: Weather }[];
   /** The size of the grid, and how things meet the screen edges. */
   edges?: ScreenEdges;
+  /** How many screens there are (the edit overlay says widgets can be dragged across). */
+  screens?: number;
   /** The app's language, for the edit overlay. */
   lang?: Lang;
   spacing: { x: number; y: number };
@@ -42,7 +44,8 @@ export interface LayerScene {
 
 export type LayerDrag = { groupId: string; x: number; y: number; w: number; h: number } | { groupId: string; reset: true };
 
-export type EditChange = { groupId: string; pin?: { col: number; row: number }; width?: number; size?: WidgetSize };
+/** `at` + `point`: a widget let go over another screen; the top-left of its box and the mouse, in physical screen px. */
+export type EditChange = { groupId: string; pin?: { col: number; row: number }; width?: number; size?: WidgetSize; at?: { x: number; y: number }; point?: { x: number; y: number } };
 
 export const widgetKey = (id: string) => `w:${id}`;
 /** A screen's key for its own layer window (also used in that window's address, so letters and digits only). */
@@ -69,6 +72,12 @@ export const desktopLayer = {
   openEdit: async (bounds: Rect) => (await core()).invoke<void>("edit_open", { bounds }),
   /** restore=false: leave other windows minimised (the user already switched to one). */
   closeEdit: async (restore = true) => (await core()).invoke<void>("edit_close", { restore }),
+  /** Edit overlays on the other screens with widgets (shown only while edit mode is open). */
+  editSides: async (sides: { key: string; bounds: Rect }[]) => (await core()).invoke<void>("edit_sides", { sides }),
+  /** Where the mouse is (physical screen px). */
+  cursor: async () => (await core()).invoke<{ x: number; y: number }>("cursor_point"),
+  /** One of the edit overlays (any screen) has the focus. */
+  editFocused: async () => (await core()).invoke<boolean>("edit_focused"),
   onScene: async (cb: (s: LayerScene) => void) => (await ev()).listen<LayerScene>("layer-scene", (e) => cb(e.payload)),
   /** Move real icons right away (edit overlay, live while dragging). The final layout is applied on drop. */
   /** `persist: false` for the moves during a drag; the last one (the drop) saves the view. */

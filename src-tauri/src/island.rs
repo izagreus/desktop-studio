@@ -313,7 +313,7 @@ mod bare {
 }
 
 /// Directly above the desktop, below every app. "Show desktop" (Win+D) raises the desktop window, so this is repeated.
-fn sit_on_desktop(w: &tauri::WebviewWindow) {
+pub(crate) fn sit_on_desktop(w: &tauri::WebviewWindow) {
     #[cfg(windows)]
     unsafe {
         use windows::Win32::Foundation::HWND;
@@ -382,7 +382,8 @@ fn watch(app: AppHandle) {
     loop {
         let (above, skip) = {
             let state = app.state::<IslandState>();
-            let mut s = state.0.lock().unwrap();
+            // A panic elsewhere while holding the lock must not stop the notch for good.
+            let mut s = state.0.lock().unwrap_or_else(|p| p.into_inner());
             if s.info.is_none() {
                 s.watching = false;
                 s.size = SMALL;

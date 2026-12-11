@@ -342,7 +342,7 @@ pub async fn end_task(exes: Vec<String>, force: bool) -> Result<bool, String> {
 }
 
 #[cfg(windows)]
-mod win {
+pub mod win {
     use super::{cpu_share, cpu_temp_label, hidden, tidy, RunningApp};
     use std::collections::{HashMap, HashSet};
     use std::time::Duration;
@@ -444,7 +444,7 @@ mod win {
     }
 
     /// The file's description ("Google Chrome"), else its name without ".exe".
-    fn friendly(path: &str) -> String {
+    pub fn friendly(path: &str) -> String {
         use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
         let stem = std::path::Path::new(path).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
         let wide: Vec<u16> = path.encode_utf16().chain([0]).collect();

@@ -1,6 +1,6 @@
 // PC parts widget: processor, graphics card, memory, motherboard, drives and Windows, each with its maker.
-// A double-click on a part copies it (the desktop layer finds the row by its data-open="copy:…", see useStudio), and
-// a double-click on the title copies the whole list.
+// A click on a part copies it, and a click on the title copies the whole list. On the desktop the face is drawn by
+// its own window over the widget (PinView), which takes the clicks; rows carry data-open="copy:…".
 import { useEffect, useState } from "react";
 import { t } from "../core/i18n";
 import type { Widget } from "../core/widgets";

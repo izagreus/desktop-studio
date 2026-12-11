@@ -47,7 +47,7 @@ export const DEFAULT_STYLE: PanelStyle = {
   radius: 12,
   roundness: 0.14,
   labels: true,
-  folder: false,
+  folder: true,
   boxSpace: BOX_SPACE_MAX,
 };
 
@@ -70,9 +70,10 @@ export function cornerRadius(style: PanelStyle, w: number, h: number) {
 export type LookKeys = "fill" | "perGroupColor" | "color" | "tint" | "opacity" | "blur" | "brightness" | "contrast" | "roundness" | "folder";
 /** A suggested look: shape, corners, colours and glass in one click. Anything can be changed afterwards. A palette
  *  gives the groups new colours, in order (applied to All groups only). */
-export interface LookPreset { id: string; label: string; style: Pick<PanelStyle, LookKeys>; palette?: string[] }
+/** A preset leaves the shape (panel or folder) as it is: that has its own switch beside the looks. */
+export interface LookPreset { id: string; label: string; style: Pick<PanelStyle, Exclude<LookKeys, "folder">>; palette?: string[] }
 const look = (fill: PanelFill, tint: number, opacity: number, blur: number, brightness: number, contrast: number, roundness: number, more: Partial<PanelStyle> = {}) =>
-  ({ fill, perGroupColor: true, color: DEFAULT_STYLE.color, tint, opacity, blur, brightness, contrast, roundness, folder: false, ...more });
+  ({ fill, perGroupColor: true, color: DEFAULT_STYLE.color, tint, opacity, blur, brightness, contrast, roundness, ...more });
 export const STYLE_PRESETS: LookPreset[] = [
   { id: "glass", label: "Glass", style: look("image", 0.16, 0.85, 18, 0.85, 1.05, 0.14) },
   { id: "clear", label: "Clear", style: look("image", 0.08, 0.55, 4, 0.95, 1, 0.14) },
@@ -81,7 +82,6 @@ export const STYLE_PRESETS: LookPreset[] = [
   { id: "frosted", label: "Frosted", style: look("image", 0.1, 0.95, 34, 1.08, 0.9, 0.22) },
   { id: "dark", label: "Dark", style: look("solid", 0.18, 0.72, 0, 0.6, 1.1, 0.08) },
   { id: "color", label: "Color", style: look("gradient", 0.55, 0.78, 0, 0.9, 1, 0.22) },
-  { id: "folders", label: "Folders", style: look("image", 0.22, 0.88, 22, 0.8, 1.08, 0.12, { folder: true }) },
   { id: "mono", label: "Minimal", style: look("image", 0.06, 0.7, 26, 0.7, 1.12, 0.06, { perGroupColor: false, color: "#8a94a8" }) },
   { id: "pastel", label: "Pastel", style: look("gradient", 0.32, 0.72, 20, 1.08, 0.94, 0.3),
     palette: ["#ffb3ba", "#ffdfba", "#fff2a8", "#baffc9", "#bae1ff", "#d7baff", "#ffc6e8", "#c4f1f9"] },
@@ -94,7 +94,7 @@ export const STYLE_PRESETS: LookPreset[] = [
 /** The preset this look still matches (colour only counts when one colour is used for all), if any. */
 export function presetOf(st: PanelStyle) {
   const near = (a: unknown, b: unknown) => (typeof a === "number" && typeof b === "number" ? Math.abs(a - b) < 0.005 : a === b);
-  return STYLE_PRESETS.find((p) => (Object.keys(p.style) as LookKeys[]).every((k) => (k === "color" && p.style.perGroupColor) || near(p.style[k], st[k])));
+  return STYLE_PRESETS.find((p) => (Object.keys(p.style) as Exclude<LookKeys, "folder">[]).every((k) => (k === "color" && p.style.perGroupColor) || near(p.style[k], st[k])));
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo));

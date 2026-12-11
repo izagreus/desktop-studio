@@ -51,6 +51,8 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
   const offY = (size.h - union.h * scale) / 2;
   const vx = (x: number) => offX + (x - union.x) * scale; // virtual-screen -> canvas
   const vy = (y: number) => offY + (y - union.y) * scale;
+  /** The mouse as a point on the real screens (physical px). */
+  const toScreen = (e: React.PointerEvent) => { const r = box.current!.getBoundingClientRect(); return { x: Math.round(union.x + (e.clientX - r.left - offX) / scale), y: Math.round(union.y + (e.clientY - r.top - offY) / scale) }; };
   const o = cur.view.origin;
   const sp = cur.view.spacing;
   const tileW = sp.x * scale;
@@ -171,11 +173,26 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
       })}
 
       {s.features.widgets && s.sideScenes.flatMap((x) => (x.scene.widgets ?? []).map(({ widget, rect, weather }) => {
-        // On another screen: drawn where it is; moved there on the desktop or with the Screen choice.
-        const id = "w:" + widget.id;
+        // On another screen: dragged like the others, onto any screen.
+        const id = "w:" + widget.id, mine = drag?.id === id;
         return (
-          <div key={id} className={`pv-widget side ${selected === id ? "picked" : ""}`} onClick={(e) => { e.stopPropagation(); onSelect(id); }}
-            style={{ ...(noGlass(widget) ? {} : panelCss(s.styleFor(id), widget.color, Math.max(0.2, scale), { w: rect.w * scale, h: rect.h * scale })), left: vx(x.bounds.x + rect.x), top: vy(x.bounds.y + rect.y), width: rect.w * scale, height: rect.h * scale }}>
+          <div key={id} className={`pv-widget side ${mine ? "dragging" : ""} ${selected === id ? "picked" : ""}`} title={t("Drag to move")} onClick={(e) => { e.stopPropagation(); onSelect(id); }}
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              e.preventDefault();
+              try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+              setDrag({ id, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0 });
+            }}
+            onPointerMove={(e) => { if (mine) setDrag({ ...drag!, dx: e.clientX - drag!.x0, dy: e.clientY - drag!.y0 }); }}
+            onPointerUp={(e) => {
+              if (!mine) return;
+              const d = drag!;
+              setDrag(null);
+              if (Math.abs(d.dx) + Math.abs(d.dy) < 3) return;
+              s.dropWidget(widget.id, { x: Math.round(x.bounds.x + rect.x + d.dx / scale), y: Math.round(x.bounds.y + rect.y + d.dy / scale) }, toScreen(e));
+            }}
+            onPointerCancel={() => setDrag(null)}
+            style={{ ...(noGlass(widget) ? {} : panelCss(s.styleFor(id), widget.color, Math.max(0.2, scale), { w: rect.w * scale, h: rect.h * scale })), left: vx(x.bounds.x + rect.x), top: vy(x.bounds.y + rect.y), width: rect.w * scale, height: rect.h * scale, transform: mine ? `translate(${drag!.dx}px, ${drag!.dy}px)` : undefined }}>
             <WidgetFace w={widget} weather={weather} />
           </div>
         );
@@ -192,10 +209,17 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
               setDrag({ id, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0 });
             }}
             onPointerMove={(e) => { if (mine) setDrag({ ...drag!, dx: e.clientX - drag!.x0, dy: e.clientY - drag!.y0 }); }}
-            onPointerUp={() => {
+            onPointerUp={(e) => {
               if (!mine) return;
-              const dc = Math.round(drag!.dx / tileW), dr = Math.round(drag!.dy / tileH);
+              const dc = Math.round(drag!.dx / tileW), dr = Math.round(drag!.dy / tileH), d = drag!;
               setDrag(null);
+              // Let go over another screen: it moves there.
+              const p = toScreen(e), b = s.grid!.monitor.bounds;
+              if (p.x < b.x || p.y < b.y || p.x >= b.x + b.w || p.y >= b.y + b.h) {
+                const r = widgetRect(cur, s.grid!, cells, Math.min(s.style.boxSpace, WIDGET_GAP));
+                s.dropWidget(widget.id, { x: Math.round(b.x + r.x + d.dx / scale), y: Math.round(b.y + r.y + d.dy / scale) }, p);
+                return;
+              }
               if (dc || dr) s.placeWidget(widget.id, { cell: { col: cells.x + dc, row: cells.y + dr } });
             }}
             onPointerCancel={() => setDrag(null)}

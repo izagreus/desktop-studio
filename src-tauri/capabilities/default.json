@@ -1,14 +1,17 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "App windows: main studio, desktop widget layer, edit overlay, notch / island, quick search, note box. Core IPC/events only; app commands are registered in lib.rs.",
+  "description": "App windows: main studio, desktop widget layer (and its copies on other screens, side-*), edit overlay, notch / island, quick search, note box, widgets you use with the mouse (pin-*). Core IPC/events only; app commands are registered in lib.rs.",
   "windows": [
     "main",
     "layer-*",
+    "side-*",
     "edit",
+    "edit-side-*",
     "island",
     "search",
-    "note"
+    "note",
+    "pin-*"
   ],
   "permissions": [
     "core:default",

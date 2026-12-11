@@ -9,7 +9,7 @@ export type IslandMode = "off" | "notch" | "island";
 export interface IslandShow { battery: boolean; privacy: boolean; timer: boolean; /** a moment in the closed notch when the keyboard language or Caps Lock changes */ keys?: boolean; /** a moment in the closed notch when the volume changes (keyboard keys, taskbar) */ volumePop?: boolean; /** the charge stays in the closed notch / island, not only when low or plugged in */ batteryAlways?: boolean }
 export const ISLAND_SHOW: IslandShow = { battery: true, privacy: true, timer: true, keys: true, volumePop: true };
 /** glass: the wallpaper shows through blurred; opacity is then the strength of the colour over it. */
-export interface IslandLook { color: string; text: string; opacity: number; glass?: boolean; show?: IslandShow; /** the screen it sits on (unset: Windows' main screen) */ screen?: import("../core/displays").DisplayRef }
+export interface IslandLook { color: string; text: string; opacity: number; glass?: boolean; /** no background at all, only the text (solid while over an app) */ clear?: boolean; /** colour from the wallpaper instead of `color` */ fromWall?: boolean; /** the weather widget whose city the notch shows ("home": where this PC is; unset: the first) */ weatherFrom?: string; /** the clock widget whose time (city and 12/24 h) the notch shows ("home": this PC's time; unset: the first) */ clockFrom?: string; show?: IslandShow; /** the screen it sits on (unset: Windows' main screen) */ screen?: import("../core/displays").DisplayRef }
 export const ISLAND_LOOK: IslandLook = { color: "#0b0c0f", text: "#ffffff", opacity: 1 };
 export const showOf = (l: IslandLook): IslandShow => ({ ...ISLAND_SHOW, ...l.show });
 export const GLASS_TINT = 0.35;
@@ -17,7 +17,7 @@ export const GLASS_TINT = 0.35;
 export interface Backdrop { monitor: Rect; wallpaper: { path: string | null; mode: number; color: string }; custom: Wallpaper | null }
 /** on: the notch stays above open apps, except exclusive full screen and the apps in skip (program file names, lower case). */
 export interface IslandTop { on: boolean; skip: string[]; /** tuck the notch away over apps when not in use */ hide?: boolean }
-export interface IslandInfo { above?: boolean; skip?: string[]; /** tuck away over apps after a few idle seconds */ autoHide?: boolean; /** the screen it sits on now (physical px) */ screen?: { x: number; y: number; w: number; h: number }; backdrop?: Backdrop | null; mode: "notch" | "island"; look: IslandLook; lang: Lang; hour12: boolean; weather?: Weather; place?: string; fahrenheit?: boolean }
+export interface IslandInfo { above?: boolean; skip?: string[]; /** tuck away over apps after a few idle seconds */ autoHide?: boolean; /** the screen it sits on now (physical px) */ screen?: { x: number; y: number; w: number; h: number }; backdrop?: Backdrop | null; mode: "notch" | "island"; look: IslandLook; lang: Lang; hour12: boolean; /** IANA time zone of the picked clock; unset: this PC's */ tz?: string; weather?: Weather; place?: string; fahrenheit?: boolean }
 /** From Windows: battery (null without one), apps using the microphone / camera now, the microphone's mute. */
 export interface IslandVolume { level: number; muted: boolean }
 export interface IslandStatus { battery: { percent: number; charging: boolean; plugged: boolean } | null; mic: string[]; camera: string[]; micMuted: boolean | null }

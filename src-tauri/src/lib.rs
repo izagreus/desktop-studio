@@ -13,6 +13,8 @@ mod dupes;
 mod usage;
 mod we;
 mod note;
+mod mixer;
+mod pins;
 mod search;
 mod apps;
 mod icons;
@@ -445,6 +447,10 @@ pub fn run() {
             desktop_clicks::desktop_icons_shown,
             search::search_ready,
             note::note_open,
+            mixer::mixer_apps,
+            mixer::mixer_set,
+            pins::pin_spots,
+            pins::pin_spot,
             note::note_hide,
             note::note_shortcut,
             apps::start_apps,
@@ -483,6 +489,9 @@ pub fn run() {
             desktop_layer::side_scene,
             desktop_layer::edit_open,
             desktop_layer::edit_close,
+            desktop_layer::edit_sides,
+            desktop_layer::edit_focused,
+            desktop_layer::cursor_point,
             desktop_layer::desktop_tree,
             desktop_layer::desktop_covered,
             walls::walls_list,
