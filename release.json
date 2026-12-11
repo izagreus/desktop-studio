@@ -9,16 +9,16 @@
   },
   "downloads": 115,
   "highlights": {
-    "version": "0.1.29",
+    "version": "0.1.30",
     "ar": [
-      "أربع خلفيات متحركة جديدة: ثقب أسود، مطر على الشباك، مدينة بالليل، وجمر",
-      "الخلفية تتغير لوحدها كل يوم أو كل أسبوع",
-      "النوتش والويدجت ياخذون ألوان الخلفية، والأيقونات المكررة تنجمع بمجموعة وحدة"
+      "ويدجت جديد لمكسر الصوت: صوت وكتم لكل تطبيق من الدسكتوب مباشرة",
+      "ويدجت المكسر وقطع الجهاز يشتغلون بالماوس مكانهم ويبقون بعد Win+D",
+      "انقل أي ويدجت بين الشاشتين بالسحب، والكتم من النوتش يشمل كل الأجهزة"
     ],
     "en": [
-      "Four new moving wallpapers: Black hole, Rain, City night and Embers",
-      "The wallpaper changes by itself every day or every week",
-      "Notch and widgets take the wallpaper colors, and copied icons gather in one group"
+      "New sound mixer widget: volume and mute for each app, right on the desktop",
+      "Mixer and PC parts widgets work with the mouse in place and stay after Win+D",
+      "Drag any widget from one screen to the other, and the notch mute covers every device"
     ]
   }
 }
