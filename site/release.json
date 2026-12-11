@@ -1,13 +1,13 @@
 {
-  "version": "0.1.28",
-  "date": "2026-12-10",
-  "notes": "https://github.com/izagreus/desktop-studio/releases/tag/v0.1.28",
+  "version": "0.1.29",
+  "date": "2026-12-11",
+  "notes": "https://github.com/izagreus/desktop-studio/releases/tag/v0.1.29",
   "exe": {
-    "url": "https://github.com/izagreus/desktop-studio/releases/download/v0.1.28/Desktop.Studio_0.1.28_x64-setup.exe",
-    "name": "Desktop.Studio_0.1.28_x64-setup.exe",
-    "size": 3797960
+    "url": "https://github.com/izagreus/desktop-studio/releases/download/v0.1.29/Desktop.Studio_0.1.29_x64-setup.exe",
+    "name": "Desktop.Studio_0.1.29_x64-setup.exe",
+    "size": 3876915
   },
-  "downloads": 114,
+  "downloads": 115,
   "highlights": {
     "version": "0.1.29",
     "ar": [
