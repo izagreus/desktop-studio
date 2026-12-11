@@ -1,7 +1,7 @@
 // Group actions: name, colour, icon, sorting rules, order, which icons are in which group. Each is one Undo step
 // (`mark`); the ones that change where icons go also ask for the desktop to be arranged again (`changed`).
 import type { Dispatch, SetStateAction } from "react";
-import { applyRules, parseRules, suggestWorkspace } from "../../core/categorize";
+import { applyRules, parseRules, sortLoose, suggestWorkspace } from "../../core/categorize";
 import { t } from "../../core/i18n";
 import { UNSORTED } from "../../core/layout";
 import { newId } from "../../core/snapshots";
@@ -87,11 +87,23 @@ export function useGroupActions({ state, workspace, setWorkspace, mark, changed 
     });
     changed(false);
   };
+  /** Icons with no group (Other) go into groups by their type; a deleted kind's group comes back. Other groups stay. */
+  const sortLooseIcons = (): number => {
+    if (!workspace || !state) return 0;
+    const ids = new Set(workspace.groups.map((g) => g.id));
+    const loose = state.items.filter((i) => !ids.has(workspace.assignments[i.id]));
+    const r = sortLoose(workspace, loose);
+    if (!r.moved) return 0;
+    mark();
+    setWorkspace(r.workspace);
+    changed(false);
+    return r.moved;
+  };
   const resetGroups = () => {
     if (!state) return;
     mark();
     setWorkspace((ws) => ({ ...suggestWorkspace(state.items), style: ws?.style, widgets: ws?.widgets }));
     changed(false);
   };
-  return { updateGroups, setGroupIcon, setGroupRules, sortByRules, renameGroup, recolorGroup, addGroup, removeGroup, moveGroup, assignItem, resetGroups };
+  return { updateGroups, setGroupIcon, setGroupRules, sortByRules, renameGroup, recolorGroup, addGroup, removeGroup, moveGroup, assignItem, sortLooseIcons, resetGroups };
 }

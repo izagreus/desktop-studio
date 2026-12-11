@@ -23,7 +23,7 @@ Desktop Studio sorts the icons on your Windows desktop into glass groups that yo
 - Choose color, transparency, image and corners, per group or for all.
 - Add a clock (five faces), a calendar with the Hijri date, or your city's weather (data by Open-Meteo.com).
 - Optional notch or floating island with time, weather, the song's cover and media buttons, and bars that move with the sound, solid or glass. It stays on the desktop, under your open apps.
-- Optional wallpapers, off until you turn them on: six built-in scenes, still or moving up to 4K, or your own pictures and videos. Movement pauses while a game or a maximised window covers the desktop.
+- Optional wallpapers, off until you turn them on: ten built-in scenes such as a black hole, rain on the window and a city at night, still or moving up to 4K, or your own pictures and videos. It can change by itself every day or every week. Movement pauses while a game or a maximised window covers the desktop.
 - More widgets: a folder widget with your newest downloads, a group widget that shows any group's icons in a box (double-click one to open it), and a note you write in the app.
 - Quick search with Ctrl+Alt+F finds anything on your desktop and the apps in your Start menu, and opens it with Enter.
 - Sorting rules per group, by word or file type such as .psd: new icons that fit go to that group.
@@ -31,6 +31,8 @@ Desktop Studio sorts the icons on your Windows desktop into glass groups that yo
 - App colors, including Black for OLED screens. Lighter on small PCs.
 - Save the look to a file and load it later or on another PC.
 - Save profiles, for example Gaming and Work, and switch the whole desktop set-up from the app or the tray, or by itself at a time you choose each day.
+- The notch and widgets can take the wallpaper's colors.
+- Copied icons gather in a Duplicates group, and one button moves the copies to the Recycle Bin.
 - Reset the look and layout to the defaults with one button.
 - Turn icon sorting, group panels, widgets and the live layer on or off, each with its own switch.
 - Works with Wallpaper Engine.
@@ -41,7 +43,7 @@ Desktop Studio sorts the icons on your Windows desktop into glass groups that yo
 **Screenshots:** `1-desktop-v028.png`, `2-running-v028.png`, `3-app-v028.png`, `4-wallpapers-v028.png`, `5-looks-v028.png`, `6-add-v028.png` and `7-sunset-v028.png` in `store/screenshots/`, in this order (2880 to 3200 px wide). They are rendered from the app's real interface (demo page `.local/shots.tmp.tsx`) with made-up icons, apps, weather and song; no personal files. The other files there show older looks; do not upload them.
 
 ## Why runFullTrust (Submission options)
-Desktop Studio is a Win32 desktop app. It reads and sets the positions of the user's desktop icons through the Windows Shell interfaces IShellWindows and IFolderView2, and shows decorative panels behind the icons. These APIs are not available in an app container. It does not need administrator rights and does not move, rename, delete or change files on the desktop. Icons are moved only after the user allows it once in the app.
+Desktop Studio is a Win32 desktop app. It reads and sets the positions of the user's desktop icons through the Windows Shell interfaces IShellWindows and IFolderView2, and shows decorative panels behind the icons. These APIs are not available in an app container. It does not need administrator rights and does not move, rename or change files on the desktop. The only file action is optional: when the user presses "Move copies to the Recycle Bin" and confirms, exact copies of desktop icons (for example "App - Copy") go to the Recycle Bin, where they can be restored. Icons are moved only after the user allows it once in the app.
 
 The globalMediaControl capability lets the optional island show the playing song and its previous, play and next buttons.
 

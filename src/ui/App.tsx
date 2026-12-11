@@ -3,6 +3,7 @@ import { parseLook } from "../core/look";
 import { tools } from "../platform/tools";
 import { LANGS, t } from "../core/i18n";
 import { Canvas } from "./Canvas";
+import { Confirm } from "./Confirm";
 import { Icon, Logo } from "./icons";
 import { DESKTOP, Inspector, type Pick } from "./Inspector";
 import { KINDS } from "./WidgetsPanel";
@@ -161,7 +162,9 @@ function Settings({ s, up, onClose }: { s: Studio; up: Updates; onClose: () => v
       </>}
 
       <h3 className="set-head">{t("Fix and reset")}</h3>
-      <button className="menu-btn" onClick={() => { s.resetGroups(); onClose(); }}>{t("Re-sort icons into groups")}<small>{t("Start the groups over automatically")}</small></button>
+      <Confirm ask={t("Start all groups over? Your groups, their names and colours are replaced by new ones sorted by type, and icons move on the desktop. Undo puts them back.")} yes={t("Start over")} onYes={() => { s.resetGroups(); onClose(); }}>
+        {(open) => <button className="menu-btn" onClick={open}>{t("Re-sort icons into groups")}<small>{t("Start the groups over automatically")}</small></button>}
+      </Confirm>
       {sureReset ? (
         <div className="confirm-row">
           <span>{t("Put layout, look, island and wallpaper back to the defaults? Your groups and widgets stay.")}</span>

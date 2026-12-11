@@ -3,6 +3,7 @@ import { t } from "../core/i18n";
 import { DUPES, UNSORTED } from "../core/layout";
 import type { DesktopItem, Group } from "../core/types";
 import { SWATCHES, type Studio } from "./useStudio";
+import { Confirm } from "./Confirm";
 import { GroupGlyph } from "./icons";
 import { GROUP_ICON_IDS, groupIconOf, suggestGroupIcon } from "../core/groupIcons";
 
@@ -98,12 +99,16 @@ export function GroupSettings({ s, g, onStyle, onRemoved }: { s: Studio; g: Grou
           <input className="insp-input" key={g.id} defaultValue={(g.rules ?? []).join(", ")} placeholder={t("e.g. .psd, invoice, minecraft")} aria-label={t("Sorting rules")}
             onBlur={(e) => s.setGroupRules(g.id, e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
           <span className="hint">{t("New icons come here when their name has one of these words, or they are one of these file types.")}</span>
-          {!!g.rules?.length && <button className="btn small" onClick={() => setSorted(s.sortByRules())}>{t("Sort icons already here")}</button>}
+          {!!g.rules?.length && <Confirm ask={t("Move the icons that fit these words into their groups? They move on the desktop. Undo puts them back.")} yes={t("Move")} onYes={() => setSorted(s.sortByRules())}>
+            {(open) => <button className="btn small" onClick={open}>{t("Sort icons already here")}</button>}
+          </Confirm>}
           {sorted !== null && <span className="hint">{sorted ? t("{n} icons moved to their groups", { n: sorted }) : t("Every icon is already in its group")}</span>}
         </div>
       )}
       {!fixed && <button className="insp-row" onClick={onStyle}><span>{t("Its own look")}</span><em>{g.style && Object.keys(g.style).length ? t("On") : t("Same as all groups")} ›</em></button>}
-      {!fixed && <button className="insp-danger" onClick={() => { s.removeGroup(g.id); onRemoved(); }}>{t("Delete group (its icons stay on the desktop)")}</button>}
+      {!fixed && <Confirm ask={t("Delete “{name}”? Its icons stay on the desktop and go to Unsorted. Undo brings the group back.", { name: g.name })} yes={t("Delete")} onYes={() => { s.removeGroup(g.id); onRemoved(); }}>
+        {(open) => <button className="insp-danger" onClick={open}>{t("Delete group (its icons stay on the desktop)")}</button>}
+      </Confirm>}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { tools } from "../platform/tools";
 import { t } from "../core/i18n";
+import { Confirm } from "./Confirm";
 import { USAGE_PARTS, usageShows, type UsagePart, clampNote, CLOCK_FACES, itemsToText, NOTE_ITEMS_MAX, NOTE_TEXT_MAX, NOTE_TITLE_MAX, noGlass, textToItems, type NoteItem, type Widget, type WidgetKind, type WidgetSize } from "../core/widgets";
 import { searchPlaces } from "../platform/weather";
 import { allText, specs } from "../platform/specs";
@@ -201,7 +202,9 @@ export function WidgetSettings({ s, w, onStyle, onRemoved }: { s: Studio; w: Wid
       </div>
       {!noGlass(w) && <button className="insp-row" onClick={onStyle}><span>{t("Its own look")}</span><em>{w.style && Object.keys(w.style).length ? t("On") : t("Same as all groups")} ›</em></button>}
       {s.isLive && !s.widgetsOn && <p className="hint">{t("Widgets need “Live layer behind icons”. Turn it on in Settings.")}</p>}
-      <button className="insp-danger" onClick={() => { s.removeWidget(w.id); onRemoved(); }}>{t("Remove widget")}</button>
+      <Confirm ask={w.kind === "note" ? t("Remove this note? Its text goes with it. Undo brings it back.") : t("Remove this widget? Undo brings it back.")} yes={t("Remove")} onYes={() => { s.removeWidget(w.id); onRemoved(); }}>
+        {(open) => <button className="insp-danger" onClick={open}>{t("Remove widget")}</button>}
+      </Confirm>
     </div>
   );
 }

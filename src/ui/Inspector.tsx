@@ -5,6 +5,8 @@ import type { LayoutOptions } from "../core/types";
 import { widgetKey } from "../platform/desktopLayer";
 import { GroupSettings, membersOf } from "./GroupsPanel";
 import { GroupGlyph, Icon, Mini } from "./icons";
+import { Confirm } from "./Confirm";
+import { Toggle } from "./Toggle";
 import { NotchPanel } from "./NotchPanel";
 import { Slider, StylePanel } from "./StylePanel";
 import type { Studio } from "./useStudio";
@@ -140,7 +142,9 @@ function DesktopSettings({ s, groups, setPick }: { s: Studio; groups: NonNullabl
             const moved = groups.filter((g) => g.pin || g.width).length;
             return (
               <div className="insp-tidy">
-                <button className="btn small" disabled={!moved || s.busy || s.editing} onClick={s.tidyUp}><Icon name="tidy" size={15} />{t("Put groups back in rows")}</button>
+                <Confirm ask={t("Put {n} groups back in rows? Their icons move on the desktop. Undo puts them back.", { n: moved })} yes={t("Put back")} onYes={s.tidyUp}>
+                  {(open) => <button className="btn small" disabled={!moved || s.busy || s.editing} onClick={open}><Icon name="tidy" size={15} />{t("Put groups back in rows")}</button>}
+                </Confirm>
                 <span className="hint">{moved ? t("{n} groups you moved or resized go back into neat rows.", { n: moved }) : t("Every group is in its row.")}</span>
               </div>
             );
@@ -153,6 +157,7 @@ function DesktopSettings({ s, groups, setPick }: { s: Studio; groups: NonNullabl
               <button key={p.id} title={t(p.label)} className={look === p.id ? "on" : ""} aria-pressed={look === p.id} onClick={() => s.applyPreset(p)}><i style={{ background: swatch(p.id) }} /><span>{t(p.label)}</span></button>
             ))}
           </div>
+          <Toggle on={s.wallColors} onChange={s.setWallColors} label={t("Notch and widgets take the wallpaper's colours")} hint={s.wallColors && !s.wallPalette ? t("This wallpaper has no colours to take.") : undefined} />
           <button className="insp-row" onClick={() => setPick({ kind: "look", scope: "all", back: DESKTOP })}><span>{t("More look settings")}</span><em>›</em></button>
         </div>
         <div className="insp-sec">
@@ -163,6 +168,14 @@ function DesktopSettings({ s, groups, setPick }: { s: Studio; groups: NonNullabl
             {copies > 0 && <ListRow color={DUPES.color} name={t(DUPES.name)} count={copies} onClick={() => setPick({ kind: "group", id: DUPES.id })} />}
             {unsorted > 0 && <ListRow color={UNSORTED.color} name={t(UNSORTED.name)} count={unsorted} onClick={() => setPick({ kind: "group", id: UNSORTED.id })} />}
           </ul>
+          {unsorted > 0 && (
+            <div className="insp-tidy">
+              <Confirm ask={t("Sort {n} icons into groups? They move on the desktop. Undo puts them back.", { n: unsorted })} yes={t("Sort")} onYes={() => s.sortLooseIcons()}>
+                {(open) => <button className="btn small" disabled={s.busy || s.editing} onClick={open}><Icon name="tidy" size={15} />{t("Sort into groups by type")}</button>}
+              </Confirm>
+              <span className="hint">{t("{n} icons without a group go into groups like Games, Work and Media. Your groups stay.", { n: unsorted })}</span>
+            </div>
+          )}
         </div>
         {s.widgets.length > 0 && (
           <div className="insp-sec">

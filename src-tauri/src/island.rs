@@ -356,8 +356,13 @@ pub async fn island_set(app: AppHandle, state: tauri::State<'_, IslandState>, in
         use tauri_plugin_global_shortcut::GlobalShortcutExt;
         let want = info.as_ref().is_some_and(|i| above_of(i).0);
         let keys = app.global_shortcut();
+        // Never stops the notch: two updates at once can both see it free and the second gets "already registered"
+        // (it is ours then), and another app may own the keys. Either way the notch still shows.
         if want != keys.is_registered("ctrl+alt+i") {
-            if want { keys.register("ctrl+alt+i") } else { keys.unregister("ctrl+alt+i") }.map_err(|e| format!("Ctrl+Alt+I: {e}"))?;
+            let r = if want { keys.register("ctrl+alt+i") } else { keys.unregister("ctrl+alt+i") };
+            if let Err(e) = r {
+                eprintln!("Ctrl+Alt+I: {e}");
+            }
         }
     }
     let _ = app.emit_to("island", "island-info", info);

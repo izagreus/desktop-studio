@@ -9,16 +9,16 @@
   },
   "downloads": 114,
   "highlights": {
-    "version": "0.1.28",
+    "version": "0.1.29",
     "ar": [
-      "ودجت «استهلاك الجهاز»: المعالج وكارت الشاشة والذاكرة والنت والحرارة على سطح المكتب",
-      "تبويب Running داخل بحث Ctrl+Alt+F: البرامج المفتوحة من الأكثر استهلاكاً، وتنهي أي واحد منها",
-      "خلفيات الفيديو من Wallpaper Engine تشتغل داخل التطبيق، والزجاج ياخذ ألوانها"
+      "أربع خلفيات متحركة جديدة: ثقب أسود، مطر على الشباك، مدينة بالليل، وجمر",
+      "الخلفية تتغير لوحدها كل يوم أو كل أسبوع",
+      "النوتش والويدجت ياخذون ألوان الخلفية، والأيقونات المكررة تنجمع بمجموعة وحدة"
     ],
     "en": [
-      "PC usage widget: processor, graphics card, memory, network and temperatures on your desktop",
-      "A Running tab in Ctrl+Alt+F search: open apps busiest first, and End task on any of them",
-      "Wallpaper Engine videos play inside the app, with glass that takes their colors"
+      "Four new moving wallpapers: Black hole, Rain, City night and Embers",
+      "The wallpaper changes by itself every day or every week",
+      "Notch and widgets take the wallpaper colors, and copied icons gather in one group"
     ]
   }
 }

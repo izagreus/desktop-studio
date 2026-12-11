@@ -88,6 +88,26 @@ export function suggestWorkspace(items: DesktopItem[]): Workspace {
 }
 
 /**
+ * Sorts only the given icons (ones left without a group) by their type. An icon whose kind already has a group goes
+ * into it; a kind with no group gets its group back, added after the others. Groups the user has stay as they are.
+ */
+export function sortLoose(ws: Workspace, loose: DesktopItem[]): { workspace: Workspace; moved: number } {
+  if (!loose.length) return { workspace: ws, moved: 0 };
+  const groups = [...ws.groups];
+  const assignments = { ...ws.assignments };
+  for (const it of loose) {
+    const id = suggestCategory(it).categoryId;
+    if (!groups.some((g) => g.id === id)) {
+      const c = CATEGORIES.find((x) => x.id === id);
+      if (!c) continue;
+      groups.push({ id: c.id, name: t(c.name), color: c.color, order: groups.length, itemOrder: [] });
+    }
+    assignments[it.id] = id;
+  }
+  return { workspace: { ...ws, groups, assignments }, moved: loose.length };
+}
+
+/**
  * A rename changes an item's path (its identity) but not its place on the desktop. Carry the group and manual order
  * over when an item vanished and one with the same extension and kind appeared on exactly the same spot.
  */

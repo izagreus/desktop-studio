@@ -1,6 +1,6 @@
 // Wallpaper drawer: the Windows one, built-in scenes, and the user's own pictures and videos.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { normalizeWallpaper, SCENES, WALL_SITES, type WallFile, type WallLibrary, type Wallpaper } from "../core/wallpapers";
+import { normalizeWallpaper, SCENES, WALL_EVERY, WALL_SITES, type WallFile, type WallLibrary, type Wallpaper } from "../core/wallpapers";
 import { t } from "../core/i18n";
 import { fileUrl, walls } from "../platform/walls";
 import { Toggle } from "./Toggle";
@@ -107,6 +107,16 @@ export function WallpaperPanel({ s }: { s: Studio }) {
           </div>
           <small>{scene.moving ? t("Picks the sharpness and smoothness this PC keeps up with, and goes lighter when the PC is busy, so the notch and your apps stay smooth.") : t("Drawn at your screen's full resolution")}</small>
           {scene.moving && <small>{t("The preview in this window stays still; it moves on your desktop.")}</small>}
+        </div>
+      )}
+
+      {w && (w.type === "scene" || lib.files.some((f) => f.path === w.path)) && (
+        <div className="wp-opts">
+          <h3>{t("Change by itself")}</h3>
+          <div className="seg small" role="group" aria-label={t("Change by itself")}>
+            {WALL_EVERY.map((e) => <button key={e.id} className={s.wallEvery === e.id ? "on" : ""} aria-pressed={s.wallEvery === e.id} onClick={() => s.setWallEvery(e.id)}>{t(e.label)}</button>)}
+          </div>
+          {s.wallEvery !== "off" && <small>{w.type === "scene" ? t("The next built-in wallpaper comes when a new day or week starts.") : t("The next wallpaper from your list comes when a new day or week starts.")}</small>}
         </div>
       )}
 

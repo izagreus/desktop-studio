@@ -31,6 +31,9 @@ import { useProfiles } from "./studio/useProfiles";
 import { useGroupActions } from "./studio/useGroupActions";
 import { useLookActions } from "./studio/useLookActions";
 import { useIslandSync } from "./studio/useIslandSync";
+import { useWallColors } from "./studio/useWallColors";
+import { useWallRotate } from "./studio/useWallRotate";
+import { darkTint } from "../core/palette";
 import { useWeatherPlaces } from "./studio/useWeatherPlaces";
 
 export { SWATCHES } from "./studio/useGroupActions";
@@ -70,6 +73,7 @@ export function useStudio() {
   const [islandLook, setIslandLook] = useState<IslandLook>(ISLAND_LOOK);
   const [islandTop, setIslandTop] = useState<IslandTop>({ on: false, skip: [] }); // the notch above open apps
   const [wallpaper, setWallpaper] = useState<Wallpaper | null>(null);
+  const { wallEvery, setWallEvery } = useWallRotate(wallpaper, setWallpaper);
   const [features, setFeatures] = useState<Features>(ALL_ON);
   // Ctrl+Alt+E is gone: edit mode opens by double-clicking a group or widget on the desktop (or the button here).
   const [shortcut, setShortcut] = useState(false);
@@ -183,22 +187,31 @@ export function useStudio() {
     void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused, island: islandMode, islandLook, islandTop, wallpaper, profiles, features, shortcut, lang: langPref, theme, cleanShortcut: cleanKeys, searchShortcut: searchKeys ?? true, searchApps, noteShortcut: noteKeys ?? true } }).catch((e) => setError(t("Your changes could not be saved: {e}", { e: String(e) })));
   }, [workspace, opts, consent, paused, islandMode, islandLook, islandTop, wallpaper, profiles, features, shortcut, langPref, theme, cleanKeys, searchKeys, searchApps, noteKeys]);
 
+  const [wallInfo, setWallInfo] = useState<WallInfo | null>(null);
+  const [widgetsOn, setWidgetsOnState] = useState(() => isLive && pref.get("widgets") !== "off");
+
   // ---------------- derived layout ----------------
   const monitor = state?.monitors.find((m) => m.id === opts.monitorId) ?? state?.monitors[0];
   const grid = useMemo(() => (state && monitor ? monitorGrid(state, monitor) : null), [state, monitor]);
   // The notch / island sits on the screen picked for it while that is connected, otherwise on Windows' main screen.
   const primaryScreen = state?.monitors.find((m) => m.primary) ?? state?.monitors[0];
   const islandScreen = state?.monitors.find((m) => m.id === screenOf(islandLook.screen, state.monitors, primaryScreen?.id ?? "")) ?? primaryScreen;
+  // Colours from the wallpaper (notch and widgets): our own wallpaper when it shows, else Windows' (not under Wallpaper Engine).
+  const winPath = grid && !wallInfo?.wallpaperEngine ? originalWallpaper(wallInfo, grid).path : null;
+  const { wallColors, setWallColors, wallPalette } = useWallColors(widgetsOn ? wallpaper : null, winPath);
+  const paint = useCallback((ws: Widget[]) => (wallPalette ? ws.map((w, i) => (w.kind === "note" ? w : { ...w, color: wallPalette[i % wallPalette.length] })) : ws), [wallPalette]);
   // Groups keep clear of the notch / island when it is on.
   const avoid = useMemo(() => { const a = islandMode !== "off" && state && grid ? islandArea(state, grid, ISLAND_SIZE[islandMode], islandScreen?.id) : null; return a ? [a] : []; }, [islandMode, state, grid, islandScreen?.id]);
   // Widgets put on another screen are laid out there (see sideScenes); the rest, and those whose screen is away, here.
   const mainId = grid?.monitor.id ?? "";
   const screenKeyOf = JSON.stringify(state?.monitors.map((m) => [m.id, m.bounds.w, m.bounds.h]) ?? []);
   const whereOf = (w: Widget) => screenOf(w.display, state?.monitors ?? [], mainId);
-  const mainWorkspace = useMemo(() => (workspace?.widgets?.some((w) => w.display)
-    ? { ...workspace, widgets: workspace.widgets.filter((w) => whereOf(w) === mainId) } : workspace),
+  const mainWorkspace = useMemo(() => {
+    if (!workspace) return workspace;
+    const mine = workspace.widgets?.some((w) => w.display) ? workspace.widgets.filter((w) => whereOf(w) === mainId) : workspace.widgets;
+    return mine ? { ...workspace, widgets: paint(mine) } : workspace;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [workspace, screenKeyOf, mainId]);
+  }, [workspace, screenKeyOf, mainId, paint]);
   const { dupes, cleanDupes } = useDupes(state, () => scan(), (m) => setError(m));
   const layout = useMemo(() => {
     if (!state || !mainWorkspace || !grid) return null;
@@ -307,7 +320,6 @@ export function useStudio() {
   }, [workspace, opts, plan, profiles.active]);
 
   // ---------------- glass fallback + wallpaper info ----------------
-  const [wallInfo, setWallInfo] = useState<WallInfo | null>(null);
   const refreshWall = useCallback(async () => {
     if (!wallpaperApi.available()) return;
     try { setWallInfo(await wallpaperApi.info()); } catch { setWallInfo(null); }
@@ -328,7 +340,6 @@ export function useStudio() {
   };
 
   // ---------------- widgets (live panels behind the icons) ----------------
-  const [widgetsOn, setWidgetsOnState] = useState(() => isLive && pref.get("widgets") !== "off");
   const [widgetError, setWidgetError] = useState<string | null>(null);
 
   const drawIntoWallpaper = async (st: DesktopState, g: NonNullable<typeof grid>, l: NonNullable<typeof layout>) => {
@@ -474,14 +485,14 @@ export function useStudio() {
   };
 
   // ---------------- groups ----------------
-  const { updateGroups, setGroupIcon, setGroupRules, sortByRules, renameGroup, recolorGroup, addGroup, removeGroup, moveGroup, assignItem, resetGroups } =
+  const { updateGroups, setGroupIcon, setGroupRules, sortByRules, renameGroup, recolorGroup, addGroup, removeGroup, moveGroup, assignItem, sortLooseIcons, resetGroups } =
     useGroupActions({ state, workspace, setWorkspace, mark, changed });
 
   // ---------------- clock, calendar, weather ----------------
   const widgets = workspace?.widgets ?? [];
   const { weather, sky, notchPlace } = useWeatherPlaces(widgets, islandMode, setWorkspace);
   useIslandSync({
-    mode: islandMode, look: islandLook, top: islandTop, setTop: setIslandTop, state, screen: islandScreen, layerScreenId: monitor?.id,
+    mode: islandMode, look: wallPalette ? { ...islandLook, color: darkTint(wallPalette[0]) } : islandLook, top: islandTop, setTop: setIslandTop, state, screen: islandScreen, layerScreenId: monitor?.id,
     widgetsOn, wallpaper, weActive, wallInfo, hour12: !!widgets.find((w) => w.kind === "clock")?.hour12,
     place: notchPlace, weather, fahrenheit: sky?.fahrenheit, onError: (m) => setError(m),
   });
@@ -548,7 +559,7 @@ export function useStudio() {
     const out: { key: string; bounds: Point & { w: number; h: number }; scene: Omit<LayerScene, "style"> }[] = [];
     for (const m of state.monitors) {
       if (m.id === mainId) continue;
-      const mine = widgets.filter((w) => whereOf(w) === m.id);
+      const mine = paint(widgets.filter((w) => whereOf(w) === m.id));
       if (!mine.length) continue;
       const side = sideGrid(state, m, grid.monitor.dpi);
       const frames = widgetFrames({ ...workspace, widgets: mine }, side.grid, opts);
@@ -560,7 +571,7 @@ export function useStudio() {
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLive, state, grid, workspace, weather, wallInfo, style.boxSpace]);
+  }, [isLive, state, grid, workspace, weather, wallInfo, style.boxSpace, paint]);
   const [sideGen, setSideGen] = useState(0); // Explorer restarted: the other screens' layers are made again
   useEffect(() => {
     if (!desktopLayer.available() || !isLive) return;
@@ -848,12 +859,12 @@ export function useStudio() {
     isLive, state, workspace, opts, monitor, grid, layout, plan, targetPositions, outOfPlace, status, busy, blocker, error: error ?? readError,
     setError: (m: string | null) => { setError(m); if (m === null) setReadError(null); },
     consent, askConsent, allow, notNow, paused, setPaused, arrange, undo, canUndo: undoCount > 0, restoreOriginal,
-    renameGroup, recolorGroup, setGroupIcon, setGroupRules, sortByRules, addGroup, removeGroup, moveGroup, assignItem, resetGroups, resetSettings,
+    renameGroup, recolorGroup, setGroupIcon, setGroupRules, sortByRules, addGroup, removeGroup, moveGroup, assignItem, resetGroups, sortLooseIcons, resetSettings,
     setArrange, setIconsPerRow, pinGroup, resizeGroup, tidyUp,
     style, styleFor, setStyle, setGroupStyle, resetGroupStyle, applyPreset,
     reportText, widgets, weather, addWidget, removeWidget, setWidget, placeWidget,
     profiles, addProfile, renameProfile, removeProfile, switchProfile, setProfileTime,
-    islandMode, setIslandMode, islandLook, setIslandLook, islandTop, setIslandTop, wallpaper, setWallpaper,
+    islandMode, setIslandMode, islandLook, setIslandLook, islandTop, setIslandTop, wallpaper, setWallpaper, wallEvery, setWallEvery, wallColors, setWallColors, wallPalette,
     panelsOn, iconsShown, screens: state?.monitors ?? [], mainScreen: mainId, sideScenes, islandScreen: islandScreen?.id ?? "",
     setIslandScreen: (id: string) => { const m = state?.monitors.find((x) => x.id === id); setIslandLook((l) => ({ ...l, screen: !m || m.primary ? undefined : displayRef(m) })); }, screenOfWidget: whereOf,
     setWidgetScreen: (id: string, monitorId: string) => { const m = state?.monitors.find((x) => x.id === monitorId); setWidget(id, { display: !m || m.id === mainId ? undefined : displayRef(m) }); },
