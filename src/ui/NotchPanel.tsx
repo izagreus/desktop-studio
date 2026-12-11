@@ -80,7 +80,10 @@ function NotchExtras({ s }: { s: Studio }) {
   return (
     <div className="notch-extras">
       {battery && <Toggle on={show.battery} onChange={(battery) => set({ battery })} label={t("Battery")} hint={t("Charge level; shown at the top when low or when you plug in. Hidden on PCs without a battery")} />}
+      {battery && show.battery && <Toggle on={!!show.batteryAlways} onChange={(batteryAlways) => set({ batteryAlways })} label={t("Always show the charge")} hint={t("The charge stays in the closed notch, not only when it is low")} />}
       <Toggle on={show.privacy} onChange={(privacy) => set({ privacy })} label={t("Microphone and camera")} hint={t("A dot while an app uses them, and a button to mute the microphone")} />
+      <Toggle on={!!show.keys} onChange={(keys) => set({ keys })} label={t("Keyboard language and Caps Lock")} hint={t("Shows for a moment when you switch the keyboard language or turn Caps Lock on or off")} />
+      <Toggle on={!!show.volumePop} onChange={(volumePop) => set({ volumePop })} label={t("Volume")} hint={t("Shows for a moment when the volume changes, from the keyboard keys or the taskbar")} />
       <Toggle on={show.timer} onChange={(timer) => set({ timer })} label={t("Timer")} hint={t("5, 15 or 25 minutes from the notch; the time left shows at the top")} />
     </div>
   );

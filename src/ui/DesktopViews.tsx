@@ -6,8 +6,6 @@ import { getLang, setLang, t as tr } from "../core/i18n";
 import { cornerRadius, panelColor, panelCss } from "../core/style";
 import { desktopLayer, widgetKey, type LayerScene } from "../platform/desktopLayer";
 import { WallpaperView } from "./WallpaperView";
-import { fileUrl } from "../platform/walls";
-import type { PanelStyle } from "../core/style";
 import { WidgetFace } from "./WidgetFace";
 import { GroupGlyph } from "./icons";
 import { iconOf, loadIcons } from "./shellIcons";
@@ -107,82 +105,7 @@ function useFullscreen(active: boolean) {
   return full;
 }
 
-type Pic = { url: string; w: number; h: number };
-
-/** Wallpaper Engine draws where this window can't see (Windows won't let it be captured), so glass has nothing to
- *  blur. A still picture of its current wallpaper (its preview, or a frame of a video wallpaper) is drawn under each
- *  panel instead and blurred there, so the glass takes the wallpaper's colors. Drawn once, so it costs nothing after.
- *  Checked again every 20 s, so a new wallpaper is picked up. */
-function useWeBackdrop(on: boolean, monitor: number, aspect: number): Pic | null {
-  const [pic, setPic] = useState<Pic | null>(null);
-  useEffect(() => {
-    if (!on) { setPic(null); return; }
-    let gone = false, last = "", url: string | null = null;
-    const still = async (b: { path: string; video: boolean }): Promise<Pic | null> => {
-      const src = fileUrl(b.path);
-      let img: CanvasImageSource & { width?: number; height?: number; videoWidth?: number; videoHeight?: number };
-      if (b.video) {
-        const v = document.createElement("video");
-        v.muted = true; v.preload = "auto"; v.crossOrigin = "anonymous"; v.src = src;
-        await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; });
-        v.currentTime = Math.min(1, v.duration / 2 || 0);
-        await new Promise((ok) => { v.onseeked = ok; setTimeout(ok, 1500); });
-        img = v;
-      } else {
-        const i = new Image();
-        i.crossOrigin = "anonymous"; // or the canvas is locked and can't be read back
-        i.src = src;
-        await i.decode();
-        img = i; // a GIF gives its first frame: a still
-      }
-      const iw = (img.videoWidth || img.width) ?? 1, ih = (img.videoHeight || img.height) ?? 1;
-      // Blurred anyway: a small picture is enough. Shaped like the screen and filling it, as Wallpaper Engine shows it.
-      const c = document.createElement("canvas");
-      c.width = 960; c.height = Math.round(960 / aspect);
-      const sc = Math.max(c.width / iw, c.height / ih);
-      c.getContext("2d")!.drawImage(img, (c.width - iw * sc) / 2, (c.height - ih * sc) / 2, iw * sc, ih * sc);
-      if (b.video) { (img as HTMLVideoElement).removeAttribute("src"); (img as HTMLVideoElement).load(); }
-      const u = await new Promise<string | null>((ok) => c.toBlob((bl) => ok(bl ? URL.createObjectURL(bl) : null), "image/jpeg", 0.85));
-      return u ? { url: u, w: c.width, h: c.height } : null;
-    };
-    const check = async () => {
-      try {
-        const { invoke } = await import("@tauri-apps/api/core");
-        const b = await invoke<{ path: string; video: boolean } | null>("we_backdrop", { monitor });
-        const key = b ? b.path : "";
-        if (gone || key === last) return;
-        last = key;
-        const p = b ? await still(b) : null;
-        if (gone) { if (p) URL.revokeObjectURL(p.url); return; }
-        if (url) URL.revokeObjectURL(url);
-        url = p?.url ?? null;
-        setPic(p);
-      } catch { /* not running, moved, unreadable: plain tinted glass */ }
-    };
-    void check();
-    const id = setInterval(() => void check(), 20000);
-    return () => { gone = true; clearInterval(id); if (url) URL.revokeObjectURL(url); };
-  }, [on, monitor, aspect]);
-  return pic;
-}
-
-/** The picture under one panel: the screen-sized wallpaper, shifted so this panel shows its own part of it. */
-function Under({ pic, scene, k, box, style, look }: { pic: Pic; scene: LayerScene; k: number; box: { left: number; top: number; w: number; h: number; transform: string; radius: string }; style: PanelStyle; look: number }) {
-  const blur = style.blur * look, pad = Math.ceil(blur * 2);
-  const mw = scene.monitor.w * k, mh = scene.monitor.h * k, sc = Math.max(mw / pic.w, mh / pic.h);
-  const bw = pic.w * sc, bh = pic.h * sc, ox = (mw - bw) / 2, oy = (mh - bh) / 2;
-  return (
-    <div className="dl-under" style={{ left: box.left, top: box.top, width: box.w, height: box.h, transform: box.transform, borderRadius: box.radius }}>
-      <i style={{ inset: -pad, backgroundImage: `url(${pic.url})`, backgroundSize: `${bw}px ${bh}px`,
-        backgroundPosition: `${ox - box.left + pad}px ${oy - box.top + pad}px`,
-        filter: `blur(${blur}px) brightness(${style.brightness}) contrast(${style.contrast}) saturate(1.4)` }} />
-    </div>
-  );
-}
-
 function Panels({ scene, k, edit, live = {} }: { scene: LayerScene; k: number; edit?: boolean; live?: Live }) {
-  const side = typeof location !== "undefined" && new URLSearchParams(location.search).has("side");
-  const pic = useWeBackdrop(!!scene.transparent && !edit, side ? 1 : 0, Math.round((scene.monitor.w / scene.monitor.h) * 100) / 100);
   const full = useFullscreen(!!scene.widgets?.some((w) => w.widget.seconds));
   const st = scene.style;
   // Offset/size change of a group that is being dragged on the desktop (cells -> CSS px).
@@ -198,11 +121,9 @@ function Panels({ scene, k, edit, live = {} }: { scene: LayerScene; k: number; e
       {scene.panels.map((p) => {
         const m = shift(p.groupId), ps = p.style ?? st, b = panelBox(p, ps);
         const w = b.w * k + m.dw, h = b.h * k + m.dh;
-        const under = !edit && pic && ps.fill === "image";
-        const css = edit ? {} : { ...panelCss(ps, p.color, look, { w, h }, { noBackdrop: scene.transparent && !under }), ...(under ? { backdropFilter: "none" } : {}) };
+        // Over Wallpaper Engine the glass is clear, like the notch: the live wallpaper shows through.
+        const css = edit ? {} : panelCss(ps, p.color, look, { w, h }, { noBackdrop: scene.transparent });
         return [
-          under && <Under key={`u-${p.groupId}`} pic={pic} scene={scene} k={k} style={ps} look={look}
-            box={{ left: b.x * k, top: b.y * k, w, h, transform: `translate(${m.dx}px, ${m.dy}px)`, radius: `${cornerRadius(ps, w, h)}px` }} />,
           <div key={p.groupId} className={`dl-panel ${b.head ? "folder" : ""}`} data-group={p.groupId}
             style={{ left: b.x * k, top: b.y * k, width: w, height: h, transform: `translate(${m.dx}px, ${m.dy}px)`, ["--c" as string]: panelColor(ps, p.color), ...css }}>
             {b.head > 0 && !edit && (
@@ -216,12 +137,9 @@ function Panels({ scene, k, edit, live = {} }: { scene: LayerScene; k: number; e
       {scene.widgets?.map(({ widget, rect, style, weather }) => {
         const m = shift(widgetKey(widget.id));
         const w = rect.w * k + m.dw, h = rect.h * k + m.dh;
-        const under = !!pic && !noGlass(widget) && style.fill === "image";
         return [
-          under && <Under key={`u-${widget.id}`} pic={pic!} scene={scene} k={k} style={style} look={look}
-            box={{ left: rect.x * k, top: rect.y * k, w, h, transform: `translate(${m.dx}px, ${m.dy}px)`, radius: `${cornerRadius(style, w, h)}px` }} />,
           <div key={widget.id} className="dl-widget" style={{ left: rect.x * k, top: rect.y * k, width: w, height: h, transform: `translate(${m.dx}px, ${m.dy}px)`,
-            ...(noGlass(widget) ? {} : { ...panelCss(style, widget.color, look, { w, h }, { noBackdrop: scene.transparent && !under }), ...(under ? { backdropFilter: "none" } : {}) }) }}>
+            ...(noGlass(widget) ? {} : panelCss(style, widget.color, look, { w, h }, { noBackdrop: scene.transparent })) }}>
             <WidgetFace w={widget} weather={weather} paused={() => full.current} />
           </div>,
         ];
@@ -493,10 +411,11 @@ export function EditView() {
   };
 
   return (
-    <div className={`edit-root ${drag ? "dragging" : ""}`} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel}>
+    <div className={`edit-root ${drag ? "dragging" : ""}`} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel}
+      onDoubleClick={(e) => { if (e.target === e.currentTarget && !dragRef.current) void desktopLayer.closeEdit(); }}>
       <div className="edit-banner">
         <span className="edit-dot" /> <b>{tr("Editing desktop")}</b>
-        <span className="edit-hint">{tr("Drag a group or widget to move it · drag its right edge to resize")}</span>
+        <span className="edit-hint">{tr("Drag a group or widget to move it · drag its right edge to resize · double-click an empty spot to finish")}</span>
         <button className="edit-done" onClick={() => void desktopLayer.closeEdit()}>{tr("Done")} <kbd>Esc</kbd></button>
       </div>
       {[...scene.panels, ...(scene.widgets ?? []).map((w) => ({ groupId: widgetKey(w.widget.id), name: "", color: w.widget.color, icon: null, rect: w.rect, label: null, labelAbove: false, style: w.style }))].map((p) => {

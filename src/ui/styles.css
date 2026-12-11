@@ -272,8 +272,6 @@ input[type="color"] { width: 34px; height: 28px; padding: 0; border: 1px solid v
 html.desktop-view, html.desktop-view body { background: transparent; overflow: hidden; }
 .dl-root { position: fixed; inset: 0; }
 /* A blurred still of the Wallpaper Engine wallpaper under a panel (Wallpaper Engine itself can't be blurred). */
-.dl-under { position: absolute; overflow: hidden; pointer-events: none; will-change: transform; }
-.dl-under > i { position: absolute; background-repeat: no-repeat; }
 .dl-panel { position: absolute; box-sizing: border-box; transition: transform .11s cubic-bezier(.2,.8,.2,1), width .11s, height .11s; will-change: transform; }
 .dl-tag { position: absolute; display: flex; align-items: center; gap: .5em; padding: 0 .9em 0 .75em; border-radius: 99px; color: #fff; font-weight: 600; white-space: nowrap; background: rgba(18, 22, 32, .5); border: 1px solid rgba(255, 255, 255, .24); backdrop-filter: blur(10px) saturate(1.4); box-shadow: 0 4px 14px rgba(0, 0, 0, .3); text-shadow: 0 1px 2px rgba(0, 0, 0, .5); transition: transform .11s cubic-bezier(.2,.8,.2,1); }
 .dl-tag.with-icon::before, .edit-tag.with-icon:not(.inside)::before { display: none; }
@@ -282,7 +280,8 @@ html.desktop-view, html.desktop-view body { background: transparent; overflow: h
 .dl-tag::before { content: ""; width: .55em; height: .55em; border-radius: 50%; background: var(--c); }
 .edit-root { position: fixed; inset: 0; background: rgba(0, 0, 0, .02); user-select: none; cursor: default; }
 .edit-root.dragging { cursor: grabbing; }
-.edit-banner { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 10; display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; border-radius: 99px; color: #fff; font: 13px "Segoe UI Variable Text", "Segoe UI", sans-serif; background: rgba(22, 26, 36, .82); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 10px 30px rgba(0, 0, 0, .35); animation: drop .2s ease-out; }
+/* Below the notch / island (up to ~58 px from the top), so the two never overlap. */
+.edit-banner { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 10; display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; border-radius: 99px; color: #fff; font: 13px "Segoe UI Variable Text", "Segoe UI", sans-serif; background: rgba(22, 26, 36, .82); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 10px 30px rgba(0, 0, 0, .35); animation: drop .2s ease-out; }
 @keyframes drop { from { transform: translate(-50%, -8px); opacity: 0; } }
 .edit-dot { width: 8px; height: 8px; border-radius: 50%; background: #4c8dff; box-shadow: 0 0 0 4px rgba(76, 141, 255, .25); }
 .edit-hint { color: rgba(255, 255, 255, .6); }
@@ -480,7 +479,7 @@ html.lite .edit-banner { background: rgba(22, 26, 36, .94); }
 .insp-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 .insp-chips .pick { width: auto; min-width: 0; height: 56px; border: 1px solid var(--line); }
 .insp-chips .pick.on { border-color: var(--accent); }
-.insp-tidy { align-self: flex-start; }
+.insp-tidy { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .insp-looks { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .insp-looks button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--text-2); font-size: 10.5px; cursor: pointer; min-width: 0; }
 .insp-looks i { width: 100%; aspect-ratio: 1.35; border-radius: 9px; border: 1px solid var(--line); }
@@ -534,6 +533,19 @@ html.lite .edit-banner { background: rgba(22, 26, 36, .94); }
 .wid-note-list input:not([type]) { flex: 1; min-width: 0; height: 28px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); }
 .add-grid kbd { font: inherit; font-size: 10px; color: var(--text-3); }
 .insp-top { gap: 6px; }
+/* Wallpaper and notch: two cards with a little picture of what they look like. */
+.insp-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.insp-card { display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 8px 8px 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--text); text-align: start; cursor: pointer; transition: border-color .15s, transform .15s, box-shadow .15s; }
+.insp-card:hover { border-color: var(--accent); transform: translateY(-1px); box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }
+.insp-card b { margin: 6px 2px 0; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.insp-card em { margin: 0 2px; font-style: normal; font-size: 11.5px; color: var(--text-3); }
+.insp-card em.on { color: var(--accent); }
+.ic-shot { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: 9px; overflow: hidden; color: rgba(255, 255, 255, .75);
+  background: linear-gradient(150deg, #3f8df0, #5a3fc0 55%, #16244a) center / cover no-repeat; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
+/* The notch on a little screen: a pill at the top (a notch hangs from the edge, an island floats). */
+.ic-notch i { position: absolute; left: 50%; top: 0; width: 38%; height: 13%; transform: translateX(-50%); border-radius: 0 0 7px 7px; background: var(--n, #0b0c0f); box-shadow: 0 0 0 1px rgba(255, 255, 255, .22); }
+.ic-notch.island i { top: 8%; width: 30%; height: 12%; border-radius: 99px; }
+.ic-notch.off i { opacity: .25; }
 .frame.panel .frame-label.ghost { opacity: 0; transition: opacity .15s; pointer-events: none; }
 .frame.panel:hover .frame-label.ghost, .frame.panel.picked .frame-label.ghost, .frame.panel:focus-visible .frame-label.ghost { opacity: 1; }
 .frame.panel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -543,3 +555,5 @@ html.lite .edit-banner { background: rgba(22, 26, 36, .94); }
 .pv-widget.side { cursor: pointer; }
 .pv-notch { position: absolute; left: 50%; top: 0; width: 16%; max-width: 90px; height: 6px; transform: translateX(-50%); border-radius: 0 0 5px 5px; background: #0b0c0f; box-shadow: 0 0 0 1px rgba(255, 255, 255, .25); z-index: 2; pointer-events: none; }
 .pv-notch.island { top: 3px; height: 6px; border-radius: 4px; width: 12%; }
+.insp-range { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin-top: 8px; }
+.insp-range input { flex: 1 1 100%; accent-color: var(--accent); }

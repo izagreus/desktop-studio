@@ -76,6 +76,8 @@ const look = (fill: PanelFill, tint: number, opacity: number, blur: number, brig
 export const STYLE_PRESETS: LookPreset[] = [
   { id: "glass", label: "Glass", style: look("image", 0.16, 0.85, 18, 0.85, 1.05, 0.14) },
   { id: "clear", label: "Clear", style: look("image", 0.08, 0.55, 4, 0.95, 1, 0.14) },
+  // No blur and no dark layer: the wallpaper (a live Wallpaper Engine one too) shows through, with a light colour.
+  { id: "see", label: "Transparent", style: look("image", 0.3, 0, 0, 1, 1, 0.14) },
   { id: "frosted", label: "Frosted", style: look("image", 0.1, 0.95, 34, 1.08, 0.9, 0.22) },
   { id: "dark", label: "Dark", style: look("solid", 0.18, 0.72, 0, 0.6, 1.1, 0.08) },
   { id: "color", label: "Color", style: look("gradient", 0.55, 0.78, 0, 0.9, 1, 0.22) },
@@ -132,16 +134,20 @@ export function rgba(hex: string, a: number) {
  */
 export function panelCss(style: PanelStyle, groupColor: string, scale = 1, size?: { w: number; h: number }, o: { noBackdrop?: boolean } = {}): Record<string, string> {
   const c = panelColor(style, groupColor);
-  // Over another app's live wallpaper (Wallpaper Engine) there is nothing to blur, so the glass is a
-  // stronger translucent tint instead.
+  // Over another app's live wallpaper (Wallpaper Engine) there is nothing to blur, so the box is plain see-through:
+  // the Tint slider sets how much of the group's colour is laid on (0 none, full a strong colour) and the Opacity
+  // slider how dark it is (0 fully clear, full nearly solid). The edge and shine follow Opacity, so at 0 only a thin
+  // faint edge is left: no haze.
   if (o.noBackdrop && style.fill === "image") {
-    const tint = rgba(c, Math.min(1, style.tint * 1.4 + 0.06));
+    const tint = rgba(c, style.tint * 0.5);
+    const veil = rgba("#0b0d14", Math.min(0.92, style.opacity * 0.8 * (2 - style.brightness)));
+    const shine = 0.14 * style.opacity;
     return {
-      background: `linear-gradient(155deg, rgba(255,255,255,${0.2 * style.opacity}) 0%, rgba(255,255,255,0.04) 45%, rgba(255,255,255,0.02) 100%), linear-gradient(${tint}, ${tint}), ${rgba("#0b0d14", style.opacity * 0.55 * (2 - style.brightness))}`,
+      background: `linear-gradient(160deg, rgba(255,255,255,${shine}) 0%, rgba(255,255,255,${shine / 4}) 42%, rgba(255,255,255,0) 100%), linear-gradient(${tint}, ${tint}), ${veil}`,
       backdropFilter: "none",
       borderRadius: `${size ? cornerRadius(style, size.w, size.h) : style.radius * scale}px`,
-      border: `${Math.max(1, scale)}px solid rgba(255,255,255,${0.16 + 0.22 * style.opacity})`,
-      boxShadow: `inset 0 1px 0 rgba(255,255,255,${0.18 + 0.2 * style.opacity}), 0 ${8 * scale}px ${24 * scale}px rgba(0,0,0,${0.2 + 0.25 * style.opacity})`,
+      border: `${Math.max(1, scale)}px solid rgba(255,255,255,${0.1 + 0.1 * style.opacity})`,
+      boxShadow: style.opacity > 0.05 ? `inset 0 1px 0 rgba(255,255,255,${0.2 * style.opacity}), 0 ${8 * scale}px ${24 * scale}px rgba(0,0,0,${0.2 * style.opacity})` : "none",
     };
   }
   const base =

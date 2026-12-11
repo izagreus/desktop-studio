@@ -3,9 +3,10 @@ import { tools } from "../platform/tools";
 import { t } from "../core/i18n";
 import { USAGE_PARTS, usageShows, type UsagePart, clampNote, CLOCK_FACES, itemsToText, NOTE_ITEMS_MAX, NOTE_TEXT_MAX, NOTE_TITLE_MAX, noGlass, textToItems, type NoteItem, type Widget, type WidgetKind, type WidgetSize } from "../core/widgets";
 import { searchPlaces } from "../platform/weather";
+import { allText, specs } from "../platform/specs";
 import { SWATCHES, type Studio } from "./useStudio";
 
-export const KINDS: { id: WidgetKind; label: string }[] = [{ id: "clock", label: "Clock" }, { id: "calendar", label: "Calendar" }, { id: "weather", label: "Weather" }, { id: "folder", label: "Folder" }, { id: "note", label: "Note" }, { id: "usage", label: "PC usage" }];
+export const KINDS: { id: WidgetKind; label: string }[] = [{ id: "clock", label: "Clock" }, { id: "calendar", label: "Calendar" }, { id: "weather", label: "Weather" }, { id: "folder", label: "Folder" }, { id: "note", label: "Note" }, { id: "usage", label: "PC usage" }, { id: "specs", label: "PC parts" }];
 const SIZES: { id: WidgetSize; label: string }[] = [{ id: "s", label: "Small" }, { id: "m", label: "Medium" }, { id: "l", label: "Large" }];
 
 function Seg<T extends string>({ label, value, options, onPick, raw }: { label: string; value: T; options: { id: T; label: string }[]; onPick: (v: T) => void; raw?: boolean }) {
@@ -185,8 +186,13 @@ export function WidgetSettings({ s, w, onStyle, onRemoved }: { s: Studio; w: Wid
         <div className="insp-sec"><h3>{t("Show")}</h3>
           {USAGE_PARTS.map((p) => <Check key={p} label={USAGE_LABELS[p]} on={usageShows(w, p)} set={(v) => set({ show: { ...w.show, [p]: v } })} />)}
           {!w.size.startsWith("l") && <small>{t("A bigger size fits more of them.")}</small>}
+          <label className="insp-range">{t("Update every")} <b dir="ltr">{t("{n} s", { n: w.every ?? 1 })}</b>
+            <input type="range" min={1} max={5} step={0.5} value={w.every ?? 1} onChange={(e) => set({ every: +e.target.value === 1 ? undefined : +e.target.value })} /></label>
+          <small>{t("Quicker readings use a little more of the processor.")}</small>
+          {usageShows(w, "temps") && <p className="hint">{t("Windows does not give the processor's temperature. It shows here while HWiNFO runs with Shared Memory Support on.")}</p>}
         </div>
       )}
+      {w.kind === "specs" && <SpecsCopy onError={s.setError} />}
       {w.kind !== "note" && <Check label="Glass background" on={!w.plain} set={(v) => set({ plain: !v })} />}
       <div className="insp-sec"><h3>{t("Color")}</h3>
         <div className="insp-swatches">{SWATCHES.map((c) => <button key={c} className={`sw ${c === w.color ? "on" : ""}`} style={{ background: c }} aria-label={c} onClick={() => set({ color: c })} />)}
@@ -197,5 +203,17 @@ export function WidgetSettings({ s, w, onStyle, onRemoved }: { s: Studio; w: Wid
       {s.isLive && !s.widgetsOn && <p className="hint">{t("Widgets need “Live layer behind icons”. Turn it on in Settings.")}</p>}
       <button className="insp-danger" onClick={() => { s.removeWidget(w.id); onRemoved(); }}>{t("Remove widget")}</button>
     </div>
+  );
+}
+
+/** PC parts: copies the whole list from here too, not only by double-clicking the widget. */
+function SpecsCopy({ onError }: { onError: (e: string) => void }) {
+  const [done, setDone] = useState(false);
+  const copy = () => void specs.read().then((p) => specs.copy(allText(p))).then(() => { setDone(true); setTimeout(() => setDone(false), 1600); }).catch((e) => onError(String(e)));
+  return (
+    <>
+      <button className="btn small" onClick={copy}>{done ? t("Copied ✓") : t("Copy all")}</button>
+      <p className="hint">{t("Double-click a part on the desktop to copy it, or the title to copy them all.")}</p>
+    </>
   );
 }

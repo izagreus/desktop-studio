@@ -1,5 +1,5 @@
 // PC usage widget: processor, graphics card, memory, disk and network, temperatures, a minute of history and the
-// busiest apps; each can be switched on or off. The figures come from the app (read every 2 s, paused while a game
+// busiest apps; each can be switched on or off. The figures come from the app (read every second, paused while a game
 // or video fills a screen).
 import { useEffect, useState } from "react";
 import { t } from "../core/i18n";
@@ -8,16 +8,19 @@ import { memText, speedText, usage, type Usage } from "../platform/usage";
 
 const GPU = "#a78bfa", RAM = "#34d399", VRAM = "#f472b6", DISK = "#fbbf24", NET = "#38bdf8";
 
-function useUsage(paused?: () => boolean) {
+function useUsage(paused?: () => boolean, asked = 1) {
+  const every = Math.min(5, Math.max(1, Number(asked) || 1)); // a damaged setting never makes a runaway timer
   const [u, setU] = useState<Usage | null>(null);
   useEffect(() => {
     let live = true;
-    const ask = () => { if (!paused?.()) void usage.now().then((x) => { if (live && x.ready) setU(x); }).catch(() => {}); };
+    // Asked twice per reading so a new one shows at once; the same reading is not drawn again.
+    let last = "";
+    const ask = () => { if (!paused?.()) void usage.now(every * 1000).then((x) => { const k = `${x.cpu}|${x.ram}|${x.gpu}|${x.disk}|${x.net_down}|${x.paused}`; if (live && x.ready && k !== last) { last = k; setU(x); } }).catch(() => {}); };
     ask();
-    const id = setInterval(ask, 2000);
+    const id = setInterval(ask, Math.max(125, every * 500));
     return () => { live = false; clearInterval(id); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [every]);
   return u;
 }
 
@@ -58,7 +61,7 @@ function Graph({ u, color, gpu }: { u: Usage; color: string; gpu: boolean }) {
 }
 
 export function UsageFace({ w, paused }: { w: Widget; paused?: () => boolean }) {
-  const u = useUsage(paused);
+  const u = useUsage(paused, w.every ?? 1);
   const dir = w.lang === "ar" ? "rtl" : "ltr";
   if (!u) return <div className="w-empty" dir={dir}>{t("Reading the PC…", undefined, w.lang)}</div>;
   const on = (p: UsagePart) => usageShows(w, p);
@@ -67,8 +70,8 @@ export function UsageFace({ w, paused }: { w: Widget; paused?: () => boolean }) 
     ...(on("cpu") ? [{ key: "cpu", label: "CPU", value: u.cpu, color: w.color, extra: temps ? deg(u.cpu_temp) : null }] : []),
     ...(on("gpu") && u.gpu != null ? [{ key: "gpu", label: "GPU", value: u.gpu, color: GPU, extra: temps ? deg(u.gpu_temp) : null }] : []),
     ...(on("ram") ? [{ key: "ram", label: "RAM", value: u.ram, color: RAM, extra: `${u.ram_used_gb.toFixed(1)} / ${Math.round(u.ram_total_gb)} GB` }] : []),
-    ...(on("vram") && u.vram_gb != null ? [{ key: "vram", label: "VRAM", value: null, color: VRAM, text: `${u.vram_gb.toFixed(1)} GB` }] : []),
-    ...(on("disk") && u.disk != null ? [{ key: "disk", label: t("Disk", undefined, w.lang), value: u.disk, color: DISK }] : []),
+    ...(on("vram") && u.vram_gb != null ? [(u.vram_total_gb ? { key: "vram", label: "VRAM", value: Math.min(100, (u.vram_gb / u.vram_total_gb) * 100), color: VRAM, extra: `${u.vram_gb.toFixed(1)} / ${Math.round(u.vram_total_gb)} GB` } : { key: "vram", label: "VRAM", value: null, color: VRAM, text: `${u.vram_gb.toFixed(1)} GB` })] : []),
+    ...(on("disk") && u.disk != null ? [{ key: "disk", label: t("Disk", undefined, w.lang), value: u.disk, color: DISK, extra: temps ? deg(u.disk_temp ?? null) : null }] : []),
     ...(on("net") && u.net_down != null ? [{ key: "net", label: t("Network", undefined, w.lang), value: null, color: NET, text: `↓ ${speedText(u.net_down)}  ↑ ${speedText(u.net_up ?? 0)}` }] : []),
   ];
   const note = u.paused ? <small className="u-note">{t("Paused: full screen", undefined, w.lang)}</small> : null;

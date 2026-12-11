@@ -19,6 +19,8 @@ struct Inner {
     size: (f64, f64),
     /// The region the window has now, physical px.
     cut: (i32, i32),
+    /// The size (page px) the region was last cut for.
+    cut_for: (f64, f64),
     watching: bool,
 }
 #[derive(Default)]
@@ -114,6 +116,17 @@ pub fn fullscreen_app() -> bool {
     fullscreen()
 }
 
+/// A game in exclusive full screen on any screen.
+pub fn exclusive_fullscreen() -> bool {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
+        return matches!(SHQueryUserNotificationState(), Ok(s) if s == QUNS_RUNNING_D3D_FULL_SCREEN);
+    }
+    #[cfg(not(windows))]
+    false
+}
+
 /// Exclusive full screen (most such games) on the main screen: nothing can be drawn over it, so the notch always rests.
 fn exclusive_on_main() -> bool {
     #[cfg(windows)]
@@ -194,17 +207,22 @@ fn set_topmost(w: &tauri::WebviewWindow, on: bool) {
 }
 
 /// Only the top centre `size` (logical px) of the window exists for the mouse and the eye.
-fn cut(w: &tauri::WebviewWindow, state: &IslandState, size: (f64, f64), force: bool) {
+/// Cuts the window to the size the page last asked for. The size is read and the region set under one lock:
+/// the page (island_size) and the watcher both call this, and an old size applied after a new one used to stick.
+fn cut(w: &tauri::WebviewWindow, state: &IslandState, force: bool) {
     let Ok(k) = w.scale_factor() else { return };
     let Ok(full) = w.inner_size() else { return };
-    let want = (((size.0 * k).round() as i32).min(full.width as i32), ((size.1 * k).round() as i32).min(full.height as i32));
-    {
+    let want = {
         let Ok(mut s) = state.0.lock() else { return };
+        let size = s.size;
+        s.cut_for = size;
+        let want = (((size.0 * k).round() as i32).min(full.width as i32), ((size.1 * k).round() as i32).min(full.height as i32));
         if s.cut == want && !force {
             return;
         }
         s.cut = want;
-    }
+        want
+    };
     #[cfg(windows)]
     if let Ok(h) = w.hwnd() {
         use windows::Win32::Foundation::HWND;
@@ -213,6 +231,13 @@ fn cut(w: &tauri::WebviewWindow, state: &IslandState, size: (f64, f64), force: b
         // Windows owns the region after this call.
         unsafe { SetWindowRgn(HWND(h.0), Some(CreateRectRgn(x, 0, x + want.0, want.1)), true) };
     }
+}
+
+/// Every cut runs on the main thread (where island_size runs too), one after another: an old size can no longer
+/// land after a new one, and no lock is held while Windows redraws the window.
+fn cut_soon(app: &AppHandle, w: &tauri::WebviewWindow, force: bool) {
+    let (a, w) = (app.clone(), w.clone());
+    let _ = app.run_on_main_thread(move || cut(&w, &a.state::<IslandState>(), force));
 }
 
 /// Top centre of the main screen. Cheap to repeat, so a changed resolution or scale is picked up by the watcher.
@@ -350,7 +375,7 @@ fn watch(app: AppHandle) {
     let mut told = false;
     let mut seen: Option<(isize, String)> = None; // the last window in use and its program, read again only when it changes
     loop {
-        let (size, above, skip) = {
+        let (above, skip) = {
             let state = app.state::<IslandState>();
             let mut s = state.0.lock().unwrap();
             if s.info.is_none() {
@@ -362,7 +387,7 @@ fn watch(app: AppHandle) {
                 return;
             }
             let (above, skip) = s.info.as_ref().map(above_of).unwrap_or_default();
-            (s.size, above, skip)
+            (above, skip)
         };
         let w = app.get_webview_window("island").or_else(|| {
             WebviewWindowBuilder::new(&app, "island", WebviewUrl::App("index.html?view=island".into()))
@@ -400,7 +425,7 @@ fn watch(app: AppHandle) {
                         let _ = rx.recv_timeout(std::time::Duration::from_secs(2));
                     }
                     place(&app, w);
-                    cut(w, &app.state::<IslandState>(), size, true);
+                    cut_soon(&app, w, true);
                 })
         });
         if let Some(w) = w {
@@ -447,7 +472,10 @@ fn watch(app: AppHandle) {
             }
             if !rest {
                 let moved = place(&app, &w);
-                cut(&w, &app.state::<IslandState>(), size, moved);
+                let stale = app.state::<IslandState>().0.lock().is_ok_and(|s| s.cut_for != s.size);
+                if moved || stale {
+                    cut_soon(&app, &w, moved);
+                }
                 set_topmost(&w, over);
                 if !over {
                     sit_on_desktop(&w);
@@ -472,7 +500,7 @@ pub fn island_size(app: AppHandle, state: tauri::State<IslandState>, w: f64, h: 
         s.size = size;
     }
     if let Some(win) = app.get_webview_window("island") {
-        cut(&win, &state, size, false);
+        cut(&win, &state, false);
     }
 }
 

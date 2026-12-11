@@ -18,6 +18,10 @@ export const tools = {
   /** Ctrl+Alt+N: a new note from anywhere, without opening the app. */
   noteShortcut: (enabled: boolean) => call<void>("note_shortcut", { enabled }),
   searchToggle: () => call<void>("search_toggle"),
+  /** A key per desktop file that copies of it share (path -> key); folders and unreadable files are left out. */
+  dupKeys: (paths: string[]) => call<Record<string, string>>("dup_keys", { paths }),
+  /** Moves copies to the Recycle Bin, only those that still have a file like them left on the desktop. */
+  recycleCopies: (paths: string[]) => call<number>("recycle_copies", { paths }),
   /** Listen for double-clicks on empty spots of the desktop (physical screen px), for folder widgets. */
   desktopClicks: (on: boolean) => call<void>("desktop_clicks", { on }),
   /** Windows' "Show desktop icons" is on. */
@@ -28,6 +32,8 @@ export const tools = {
   /** The note edit box, over the note on the desktop (physical screen px). */
   noteOpen: (r: { x: number; y: number; w: number; h: number }) => call<void>("note_open", r),
   noteHide: () => call<void>("note_hide"),
+  /** Puts text on the clipboard. */
+  copyText: (text: string) => call<void>("copy_text", { text }),
   /** Asks the desktop layers which folder-widget row or note (if any) is at this screen point. */
   probePortal: async (x: number, y: number): Promise<Portal | null> => {
     const ev = await import("@tauri-apps/api/event");

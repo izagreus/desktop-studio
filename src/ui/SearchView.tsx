@@ -73,7 +73,7 @@ export function SearchView() {
     let live = true;
     const ask = () => void usage.now().then((u) => { if (live) setUse(u); }).catch((e) => setErr(String(e)));
     ask();
-    const id = setInterval(ask, 2000);
+    const id = setInterval(ask, 1000);
     return () => { live = false; clearInterval(id); };
   }, [mode, shown]);
   const running = useMemo(() => {

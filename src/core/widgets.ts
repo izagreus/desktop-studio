@@ -5,7 +5,7 @@ import { t, type Lang } from "./i18n";
 import type { GroupStyle } from "./style";
 import type { Cell, LayoutOptions, LayoutResult, Rect, Workspace } from "./types";
 
-export type WidgetKind = "clock" | "calendar" | "weather" | "folder" | "note" | "usage";
+export type WidgetKind = "clock" | "calendar" | "weather" | "folder" | "note" | "usage" | "specs";
 export type WidgetSize = "s" | "m" | "l";
 export type ClockFace = "digital" | "analog" | "minimal" | "flip" | "words";
 export interface Place { name: string; lat: number; lon: number }
@@ -46,6 +46,8 @@ export interface Widget {
   items?: NoteItem[];
   /** PC usage widget: what it shows (missing = the default for its size, see usageShows). */
   show?: Partial<Record<UsagePart, boolean>>;
+  /** PC usage widget: seconds between readings (missing = 1, as Task Manager). */
+  every?: number;
 }
 
 export type UsagePart = "cpu" | "gpu" | "ram" | "vram" | "disk" | "net" | "temps" | "graph" | "apps";
@@ -96,6 +98,7 @@ export const WIDGET_SIZES: Record<WidgetKind, Record<WidgetSize, { w: number; h:
   folder: { s: { w: 3, h: 3 }, m: { w: 4, h: 4 }, l: { w: 5, h: 5 } },
   note: { s: { w: 2, h: 2 }, m: { w: 3, h: 3 }, l: { w: 4, h: 4 } },
   usage: { s: { w: 2, h: 2 }, m: { w: 3, h: 3 }, l: { w: 4, h: 4 } },
+  specs: { s: { w: 3, h: 2 }, m: { w: 4, h: 3 }, l: { w: 5, h: 4 } },
 };
 
 export interface WidgetFrame { widget: Widget; cells: Rect }
@@ -167,8 +170,8 @@ export function widgetFits(w: Widget, cell: Cell, size: WidgetSize, layout: Layo
 }
 
 // ---------------- text ----------------
-const AR_HOURS = ["الدنعش", "الوحدة", "الثنتين", "الثلاثة", "الأربعة", "الخمسة", "الستة", "السبعة", "الثمانية", "التسعة", "العشرة", "الدعش"];
-const AR_PARTS = ["", "وخمسة", "وعشرة", "وربع", "وثلث", "ونص إلا خمسة", "ونص", "ونص وخمسة", "إلا ثلث", "إلا ربع", "إلا عشرة", "إلا خمسة"];
+const AR_HOURS = ["الثانية عشرة", "الواحدة", "الثانية", "الثالثة", "الرابعة", "الخامسة", "السادسة", "السابعة", "الثامنة", "التاسعة", "العاشرة", "الحادية عشرة"];
+const AR_PARTS = ["تمامًا", "وخمس دقائق", "وعشر دقائق", "والربع", "والثلث", "والنصف إلا خمس دقائق", "والنصف", "والنصف وخمس دقائق", "إلا ثلثًا", "إلا ربعًا", "إلا عشر دقائق", "إلا خمس دقائق"];
 const EN_HOURS = ["twelve", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven"];
 const EN_PARTS = ["", "five past", "ten past", "quarter past", "twenty past", "twenty-five past", "half past", "twenty-five to", "twenty to", "quarter to", "ten to", "five to"];
 const FR_HOURS = ["douze heures", "une heure", "deux heures", "trois heures", "quatre heures", "cinq heures", "six heures", "sept heures", "huit heures", "neuf heures", "dix heures", "onze heures"];
@@ -178,7 +181,7 @@ const ES_PARTS = ["", "y cinco", "y diez", "y cuarto", "y veinte", "y veinticinc
 const ZH_HOURS = ["十二点", "一点", "两点", "三点", "四点", "五点", "六点", "七点", "八点", "九点", "十点", "十一点"];
 const ZH_PARTS = ["整", "五分", "十分", "一刻", "二十分", "二十五分", "半", "三十五分", "四十分", "三刻", "五十分", "五十五分"];
 
-/** The time in words, in five-minute steps (Iraqi Arabic, English, French, Spanish or Chinese), as two lines. */
+/** The time in words, in five-minute steps (Arabic, English, French, Spanish or Chinese), as two lines. */
 /** The wall-clock time in time zone `tz` as a local Date, so every clock face draws it as it draws local time.
  *  An unknown zone gives the PC's own time. */
 export function inZone(d: Date, tz?: string): Date {

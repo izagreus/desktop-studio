@@ -272,7 +272,7 @@ mod win {
     }
 
     /// The speakers or headphones Windows plays to now (the same one the taskbar's volume shows).
-    unsafe fn speaker() -> windows::core::Result<IAudioEndpointVolume> {
+    pub unsafe fn speaker() -> windows::core::Result<IAudioEndpointVolume> {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
         all.GetDefaultAudioEndpoint(eRender, eMultimedia)?.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None)
@@ -311,4 +311,152 @@ mod tests {
         assert_eq!(app_name("Zoom", true), "Zoom");
         assert_eq!(app_name(r"C:\Program Files\WindowsApps\WhatsApp\WhatsApp.Root.exe", false), "WhatsApp");
     }
+}
+
+/// The keyboard language of the window in use (its two-letter code, "ar", "en") and whether Caps Lock is on,
+/// for the notch to show when either changes. Reading only.
+#[derive(serde::Serialize, Clone, Debug, Default)]
+pub struct Keys {
+    pub lang: String,
+    pub caps: bool,
+    /// The input thread of the window in use: each window keeps its own language, so a switch of windows is not a change.
+    pub win: u32,
+}
+
+#[derive(PartialEq)]
+struct KeysCmp(String, bool, u32);
+
+static KEYS_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static KEYS_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+static VOL_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static RESEND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// One light thread for the closed notch's pop-ups: the keyboard language, Caps Lock and the volume, read 20 times a
+/// second and told to the notch only when one changes ("island-keys", "island-volume").
+/// - The language is read directly (GetKeyboardLayout of the window in use).
+/// - Caps Lock: read once through the main thread (the toggle is kept per input thread), then flipped on each press of
+///   the key seen with GetAsyncKeyState; read again through the main thread only when the window in use changes.
+///   Never a timer on the main thread.
+/// - The volume: one audio endpoint kept open (looked up again every few seconds, in case the device changed), read
+///   five times a second. Nothing else is created per read.
+/// Stops when the page switches it off, or when the notch window is gone.
+#[tauri::command]
+pub fn island_keys_watch(app: tauri::AppHandle, on: bool, volume: Option<bool>) {
+    use std::sync::atomic::Ordering;
+    use tauri::{Emitter, Manager};
+    KEYS_ON.store(on, Ordering::SeqCst);
+    VOL_ON.store(on && volume.unwrap_or(false), Ordering::SeqCst);
+    if !on {
+        return;
+    }
+    if KEYS_RUNNING.swap(true, Ordering::SeqCst) {
+        RESEND.store(true, Ordering::SeqCst); // a page that just started needs the current state
+        return;
+    }
+    std::thread::spawn(move || {
+        let caps_main = |app: &tauri::AppHandle| -> Option<bool> {
+            let (tx, rx) = std::sync::mpsc::channel();
+            app.run_on_main_thread(move || {
+                let _ = tx.send(island_keys().caps);
+            })
+            .ok()?;
+            rx.recv_timeout(std::time::Duration::from_millis(500)).ok()
+        };
+        let mut caps = caps_main(&app).unwrap_or(false);
+        let (mut down, mut tid) = (caps_held(), 0u32);
+        let mut last: Option<KeysCmp> = None;
+        #[cfg(windows)]
+        let mut speaker: Option<windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume> = None;
+        let mut last_vol: Option<Volume> = None;
+        let mut tick: u32 = 0;
+        while KEYS_ON.load(Ordering::SeqCst) && app.get_webview_window("island").is_some() {
+            if RESEND.swap(false, Ordering::SeqCst) {
+                last = None;
+                last_vol = None;
+            }
+            let (lang, win) = lang_now();
+            let held = caps_held();
+            if held && !down {
+                caps = !caps;
+            }
+            down = held;
+            if win != tid {
+                tid = win;
+                if let Some(c) = caps_main(&app) {
+                    caps = c;
+                }
+            }
+            let now = KeysCmp(lang.clone(), caps, win);
+            if last.as_ref() != Some(&now) {
+                last = Some(now);
+                let _ = app.emit_to("island", "island-keys", Keys { lang, caps, win });
+            }
+            #[cfg(windows)]
+            if VOL_ON.load(Ordering::SeqCst) && tick % 4 == 0 {
+                if tick % 100 == 0 {
+                    speaker = None;
+                }
+                if speaker.is_none() {
+                    speaker = unsafe { win::speaker().ok() };
+                }
+                let v = speaker.as_ref().and_then(|s| unsafe { Some(Volume { level: s.GetMasterVolumeLevelScalar().ok()?, muted: s.GetMute().ok()?.as_bool() }) });
+                match v {
+                    Some(v) => {
+                        if last_vol.is_none_or(|o| (o.level - v.level).abs() > 0.004 || o.muted != v.muted) {
+                            last_vol = Some(v);
+                            let _ = app.emit_to("island", "island-volume", v);
+                        }
+                    }
+                    None => speaker = None,
+                }
+            }
+            tick = tick.wrapping_add(1);
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        KEYS_RUNNING.store(false, Ordering::SeqCst);
+        if KEYS_ON.load(Ordering::SeqCst) && app.get_webview_window("island").is_some() {
+            island_keys_watch(app, true, Some(VOL_ON.load(Ordering::SeqCst)));
+        }
+    });
+}
+
+fn caps_held() -> bool {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CAPITAL};
+        return (GetAsyncKeyState(VK_CAPITAL.0 as i32) as u16 & 0x8000) != 0;
+    }
+    #[allow(unreachable_code)]
+    false
+}
+
+/// The language of the window in use and its input thread.
+fn lang_now() -> (String, u32) {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::Globalization::{LCIDToLocaleName, LOCALE_ALLOW_NEUTRAL_NAMES};
+        use windows::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayout;
+        use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+        let tid = GetWindowThreadProcessId(GetForegroundWindow(), None);
+        let langid = (GetKeyboardLayout(tid).0 as usize & 0xFFFF) as u32;
+        let mut buf = [0u16; 85];
+        let n = if langid == 0 { 0 } else { LCIDToLocaleName(langid, Some(&mut buf), LOCALE_ALLOW_NEUTRAL_NAMES) };
+        let name = String::from_utf16_lossy(&buf[..(n.max(1) as usize - 1)]);
+        return (name.split('-').next().unwrap_or("").to_lowercase(), tid);
+    }
+    #[allow(unreachable_code)]
+    (String::new(), 0)
+}
+
+#[tauri::command]
+pub fn island_keys() -> Keys {
+    let (lang, win) = lang_now();
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CAPITAL};
+        return Keys { lang, caps: GetKeyState(VK_CAPITAL.0 as i32) & 1 != 0, win };
+    }
+    #[allow(unreachable_code)]
+    Keys { lang, caps: false, win }
 }

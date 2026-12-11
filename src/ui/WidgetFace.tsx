@@ -5,6 +5,7 @@ import { getLang, t as tr } from "../core/i18n";
 import { degrees, hijriDate, inZone, monthGrid, skyOf, skyText, timeInWords, type Sky, type Weather, type Widget } from "../core/widgets";
 import { FolderFace } from "./FolderFace";
 import { NoteFace } from "./NoteFace";
+import { SpecsFace } from "./SpecsFace";
 import { UsageFace } from "./UsageFace";
 import "./widgets.css";
 
@@ -159,7 +160,7 @@ export function WidgetFace({ w: own, weather, paused }: { w: Widget; weather?: W
   const now = useNow(w.kind === "clock" && !!w.seconds && w.face !== "words", paused);
   return (
     <div className={`w-face ${w.plain ? "plain" : ""}`} style={{ color: w.text }}>
-      {w.kind === "clock" ? <Clock w={w} now={now} /> : w.kind === "calendar" ? <Calendar w={w} now={now} /> : w.kind === "folder" ? <FolderFace w={w} paused={paused} /> : w.kind === "note" ? <NoteFace w={w} /> : w.kind === "usage" ? <UsageFace w={w} paused={paused} /> : <WeatherFace w={w} data={weather} now={now} />}
+      {w.kind === "clock" ? <Clock w={w} now={now} /> : w.kind === "calendar" ? <Calendar w={w} now={now} /> : w.kind === "folder" ? <FolderFace w={w} paused={paused} /> : w.kind === "note" ? <NoteFace w={w} /> : w.kind === "usage" ? <UsageFace w={w} paused={paused} /> : w.kind === "specs" ? <SpecsFace w={w} /> : <WeatherFace w={w} data={weather} now={now} />}
     </div>
   );
 }

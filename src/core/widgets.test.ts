@@ -64,9 +64,9 @@ describe("text", () => {
   it("says the time", () => {
     expect(timeInWords(at(12, 0), "en")).toEqual(["twelve", "o’clock"]);
     expect(timeInWords(at(11, 45), "en")).toEqual(["quarter to", "twelve"]);
-    expect(timeInWords(at(15, 30), "ar")).toEqual(["الثلاثة", "ونص"]);
-    expect(timeInWords(at(23, 50), "ar")).toEqual(["الدنعش", "إلا عشرة"]);
-    expect(timeInWords(at(15, 35), "ar")).toEqual(["الثلاثة", "ونص وخمسة"]);
+    expect(timeInWords(at(15, 30), "ar")).toEqual(["الثالثة", "والنصف"]);
+    expect(timeInWords(at(23, 50), "ar")).toEqual(["الثانية عشرة", "إلا عشر دقائق"]);
+    expect(timeInWords(at(15, 35), "ar")).toEqual(["الثالثة", "والنصف وخمس دقائق"]);
   });
   it("hijri date follows Umm al-Qura and the correction", () => {
     // 1 Muharram 1446 = 7 July 2024

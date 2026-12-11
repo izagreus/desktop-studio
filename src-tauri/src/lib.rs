@@ -8,6 +8,8 @@ mod clean;
 mod status;
 mod render;
 mod tools;
+mod specs;
+mod dupes;
 mod usage;
 mod we;
 mod note;
@@ -422,6 +424,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             render::render_gpu,
+            specs::pc_specs,
+            specs::copy_text,
+            dupes::dup_keys,
+            dupes::recycle_copies,
             usage::usage_now,
             usage::app_focus,
             usage::end_task,
@@ -489,6 +495,8 @@ pub fn run() {
             island::island_set,
             island::island_info,
             island::island_size,
+            status::island_keys,
+            status::island_keys_watch,
             audio::island_levels,
             island::media_now,
             island::media_art,

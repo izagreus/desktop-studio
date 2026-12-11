@@ -105,8 +105,8 @@
 .isl.glass::before, .isl.glass::after { display: none; }
 .isl-glass { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
 .isl-glass canvas { position: absolute; left: 50%; top: var(--top); transform: translateX(-50%); transition: top .36s var(--ease); }
-.isl-glass::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(160deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, .05) 42%, rgba(255, 255, 255, .02)), var(--isl); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2), inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 -10px 22px -14px rgba(255, 255, 255, .3); transition: background-color .2s; }
-.isl.notch .isl-glass::after { box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .26), inset 1px 0 0 rgba(255, 255, 255, .16), inset -1px 0 0 rgba(255, 255, 255, .16), inset 0 -10px 22px -14px rgba(255, 255, 255, .3); }
+.isl-glass::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(160deg, rgba(255, 255, 255, calc(.2 * var(--t, 1))), rgba(255, 255, 255, calc(.05 * var(--t, 1))) 42%, rgba(255, 255, 255, 0)), var(--isl); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, calc(.04 + .16 * var(--t, 1))), inset 0 1px 0 rgba(255, 255, 255, calc(.24 * var(--t, 1))); transition: background-color .2s; }
+.isl.notch .isl-glass::after { box-shadow: inset 0 -1px 0 rgba(255, 255, 255, calc(.05 + .21 * var(--t, 1))), inset 1px 0 0 rgba(255, 255, 255, calc(.03 + .13 * var(--t, 1))), inset -1px 0 0 rgba(255, 255, 255, calc(.03 + .13 * var(--t, 1))); }
 .isl.island.glass { box-shadow: none; }
 .isl-in { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; animation: isl-in .3s ease-out both; }
 @keyframes isl-in { from { opacity: 0; transform: scale(.96); } }
@@ -266,7 +266,7 @@ html.lite .isl.notch .isl-glass::after { box-shadow: inset 0 -1px 0 rgba(255, 25
 .u-bar-top em { margin-inline-start: auto; font-style: normal; font-weight: 700; }
 .u-track { height: max(3px, calc(var(--fs) * .32)); border-radius: 99px; background: rgba(255, 255, 255, .14); overflow: hidden; }
 /* Grows with transform, not width: a width change lays the whole page out again on every frame of the animation. */
-.u-track > span { display: block; width: 100%; height: 100%; border-radius: inherit; transform-origin: left; transition: transform .6s ease; }
+.u-track > span { display: block; width: 100%; height: 100%; border-radius: inherit; transform-origin: left; transition: transform .35s ease; }
 [dir="rtl"] .u-track > span { transform-origin: right; }
 .u-graph { width: 100%; height: calc(var(--fs) * 2.6); flex: none; }
 .u-apps { display: flex; flex-direction: column; gap: calc(var(--fs) * .2); border-top: 1px solid rgba(255, 255, 255, .14); padding-top: calc(var(--fs) * .4); font-size: min(5cqw, calc(var(--fs) * .85)); }
@@ -274,3 +274,35 @@ html.lite .isl.notch .isl-glass::after { box-shadow: inset 0 -1px 0 rgba(255, 25
 .u-apps b { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .u-apps em { font-style: normal; opacity: .8; }
 .u-note { position: absolute; bottom: -4cqh; inset-inline: 0; text-align: center; font-size: min(4.4cqw, 5cqh); opacity: .7; }
+/* PC parts: --fs is the text size, shared out by how many parts it shows */
+.sp-face { --fs: 7cqh; width: 90cqw; height: 88cqh; display: flex; flex-direction: column; justify-content: safe center; gap: calc(var(--fs) * .55); }
+.sp-title { display: flex; align-items: center; justify-content: space-between; gap: 1em; font-size: calc(var(--fs) * .85); font-weight: 700; letter-spacing: .02em; }
+.sp-title span { opacity: .75; }
+.sp-title em { font-style: normal; font-size: .85em; font-weight: 600; padding: .15em .7em; border-radius: 99px; background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .18); opacity: .9; }
+.sp-title em.on { background: rgba(52, 211, 153, .2); border-color: rgba(52, 211, 153, .5); color: #6ee7b7; }
+.sp-row { display: flex; flex-direction: column; gap: calc(var(--fs) * .12); min-width: 0; border-radius: .6em; transition: background-color .2s; }
+.sp-row.copied { background: rgba(52, 211, 153, .16); }
+.sp-top { display: flex; align-items: center; gap: .5em; min-width: 0; font-size: var(--fs); line-height: 1.25; white-space: nowrap; }
+.sp-top b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sp-brand { flex: none; font-size: .72em; font-weight: 800; letter-spacing: .03em; padding: .12em .5em; border-radius: .45em; color: var(--b); background: color-mix(in srgb, var(--b) 18%, transparent); border: 1px solid color-mix(in srgb, var(--b) 45%, transparent); }
+.sp-sub { display: flex; gap: .7em; font-size: calc(var(--fs) * .78); opacity: .72; white-space: nowrap; overflow: hidden; }
+.sp-sub i { font-style: normal; overflow: hidden; text-overflow: ellipsis; }
+.sp-row.copied .sp-sub { color: #6ee7b7; opacity: 1; font-weight: 600; }
+.sp-face.s { gap: calc(var(--fs) * .5); }
+.sp-face[dir="rtl"] .sp-top { justify-content: flex-end; } /* the names stay left-to-right, on the reading side */
+/* Moments in the closed notch: keyboard language, Caps Lock, volume */
+.isl-badge.key b { font-size: 13px; font-weight: 700; min-width: 18px; text-align: center; }
+.isl-badge.key svg { width: 15px; opacity: .8; }
+.isl-badge.caps { opacity: .7; } .isl-badge.caps.on { opacity: 1; color: #fbbf24; }
+.isl-badge.caps b { font-size: 11px; letter-spacing: .06em; }
+.isl-badge.vol i { position: relative; display: block; width: 46px; height: 4px; border-radius: 99px; background: rgba(255, 255, 255, .22); overflow: hidden; }
+.isl-badge.vol i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--v); border-radius: inherit; background: currentColor; transition: width .15s ease-out; }
+.isl-badge.vol.muted { opacity: .55; }
+/* Plugged in: a green light sweeps across the notch once, and the bolt pulses */
+.isl-charge { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; z-index: 0; }
+.isl-charge::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(74, 222, 128, .0) 10%, rgba(74, 222, 128, .55) 50%, rgba(74, 222, 128, 0) 90%, transparent); transform: translateX(-100%); animation: isl-sweep 1.4s cubic-bezier(.4, 0, .2, 1) .15s 2 both; }
+.isl.charging { box-shadow: 0 0 0 1px rgba(74, 222, 128, .45), 0 4px 22px rgba(74, 222, 128, .35); transition: box-shadow .4s; }
+.isl.charging .isl-badge.charge svg { animation: isl-bolt .7s ease-in-out 4 alternate; }
+@keyframes isl-sweep { to { transform: translateX(100%); } }
+@keyframes isl-bolt { from { transform: scale(1); } to { transform: scale(1.35); filter: drop-shadow(0 0 4px #4ade80); } }
+@media (prefers-reduced-motion: reduce) { .isl-charge::before, .isl.charging .isl-badge.charge svg { animation: none; } }

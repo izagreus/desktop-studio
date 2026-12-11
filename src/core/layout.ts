@@ -4,6 +4,8 @@ import type { MonitorGrid } from "./grid";
 import { widgetFrames } from "./widgets";
 
 export const UNSORTED: Group = { id: "__unsorted", name: "Unsorted", color: "#7d8590", order: 9999, itemOrder: [] };
+/** Copies of icons already on the desktop gather here, so the groups they repeat stay tidy (Windows can't stack them). */
+export const DUPES: Group = { id: "__dupes", name: "Duplicates", color: "#d29922", order: 9998, itemOrder: [] };
 
 export const DEFAULT_LAYOUT: LayoutOptions = {
   kind: "panels",
@@ -32,15 +34,16 @@ export function isTransient(it: Pick<DesktopItem, "name" | "parsingPath" | "hidd
 const KIND_ORDER = ["system", "folder", "application", "shortcut", "internetShortcut", "file"];
 
 /** Items of each group in final order. Groups sorted by `order`; unknown groups fall into Unsorted. */
-export function orderedGroups(items: DesktopItem[], ws: Workspace, opts: LayoutOptions): { group: Group; items: DesktopItem[] }[] {
+export function orderedGroups(items: DesktopItem[], ws: Workspace, opts: LayoutOptions, dupes: Record<string, string> = {}): { group: Group; items: DesktopItem[] }[] {
   const byId = new Map(ws.groups.map((g) => [g.id, g]));
   const buckets = new Map<string, DesktopItem[]>();
   for (const it of items) {
     if ((it.hidden && !opts.includeHidden) || isTransient(it)) continue;
-    const gid = byId.has(ws.assignments[it.id]) ? ws.assignments[it.id] : UNSORTED.id;
+    const gid = dupes[it.id] ? DUPES.id : byId.has(ws.assignments[it.id]) ? ws.assignments[it.id] : UNSORTED.id;
     (buckets.get(gid) ?? buckets.set(gid, []).get(gid)!).push(it);
   }
   const groups = [...ws.groups].sort((a, b) => a.order - b.order);
+  if (buckets.has(DUPES.id)) groups.push(DUPES);
   if (buckets.has(UNSORTED.id)) groups.push(UNSORTED);
   return groups
     .filter((g) => buckets.get(g.id)?.length)
@@ -324,13 +327,13 @@ export function islandArea(state: DesktopState, grid: MonitorGrid, size: { w: nu
  *  switching names or the folder look never changes the layout or moves an icon. */
 export const nameRow = (_ws?: Pick<Workspace, "style" | "groups">) => 1;
 
-export function computeLayout(items: DesktopItem[], ws: Workspace, grid: MonitorGrid, opts: LayoutOptions, avoid: Rect[] = []): LayoutResult {
+export function computeLayout(items: DesktopItem[], ws: Workspace, grid: MonitorGrid, opts: LayoutOptions, avoid: Rect[] = [], dupes: Record<string, string> = {}): LayoutResult {
   const res: LayoutResult = { placements: {}, frames: [], overflow: [], warnings: [] };
   if (grid.cols <= 0 || grid.rows <= 0) {
     res.warnings.push("Monitor work area has no usable grid cells.");
     return res;
   }
-  const groups = orderedGroups(items, ws, opts);
+  const groups = orderedGroups(items, ws, opts, dupes);
   const ctx: Ctx = { res, frameOf: new Map() };
   if (opts.kind === "panels") res.widgets = widgetFrames(ws, grid, opts, avoid);
   if (opts.kind === "panels") panels(groups, grid, opts, ctx, nameRow(ws), avoid);

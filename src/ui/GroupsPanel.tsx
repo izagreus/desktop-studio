@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { t } from "../core/i18n";
-import { UNSORTED } from "../core/layout";
+import { DUPES, UNSORTED } from "../core/layout";
 import type { DesktopItem, Group } from "../core/types";
 import { SWATCHES, type Studio } from "./useStudio";
 import { GroupGlyph } from "./icons";
@@ -11,7 +11,9 @@ export function membersOf(s: Studio, g: Group): DesktopItem[] {
   const ws = s.workspace, items = s.state?.items ?? [];
   if (!ws) return [];
   const known = new Set(ws.groups.map((x) => x.id));
-  const list = g.id === UNSORTED.id ? items.filter((i) => !known.has(ws.assignments[i.id])) : items.filter((i) => ws.assignments[i.id] === g.id);
+  const copy = (i: DesktopItem) => !!s.dupes[i.id];
+  const list = g.id === DUPES.id ? items.filter(copy)
+    : g.id === UNSORTED.id ? items.filter((i) => !copy(i) && !known.has(ws.assignments[i.id])) : items.filter((i) => !copy(i) && ws.assignments[i.id] === g.id);
   const rank = new Map(g.itemOrder.map((id, k) => [id, k]));
   return list.sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9) || a.name.localeCompare(b.name));
 }
@@ -23,7 +25,9 @@ export function membersOf(s: Studio, g: Group): DesktopItem[] {
 export function GroupSettings({ s, g, onStyle, onRemoved }: { s: Studio; g: Group; onStyle: () => void; onRemoved: () => void }) {
   const [sorted, setSorted] = useState<number | null>(null);
   const [over, setOver] = useState(false);
-  const fixed = g.id === UNSORTED.id;
+  const fixed = g.id === UNSORTED.id || g.id === DUPES.id;
+  const [ask, setAsk] = useState(false);
+  const [gone, setGone] = useState<number | null>(null);
   const icon = fixed ? null : groupIconOf(g);
   const members = membersOf(s, g);
   const perRow = g.width ?? s.layout?.frames.find((f) => f.groupId === g.id)?.cells.w ?? s.opts.panelWidth;
@@ -75,6 +79,19 @@ export function GroupSettings({ s, g, onStyle, onRemoved }: { s: Studio; g: Grou
         </div>
         <span className="hint">{t("Drag an icon onto another group in the preview to move it there.")}</span>
       </div>
+      {g.id === DUPES.id && (
+        <div className="insp-sec">
+          <span className="hint">{t("Copies of icons that are already on your desktop. The icon they repeat stays in its group.")}</span>
+          {!ask ? <button className="btn small" disabled={!members.length} onClick={() => { setAsk(true); setGone(null); }}>{t("Move copies to the Recycle Bin")}</button> : (
+            <div className="dup-ask">
+              <span>{t("Move {n} copies to the Recycle Bin? You can put them back from there.", { n: members.length })}</span>
+              <button className="btn small primary" onClick={() => { setAsk(false); void s.cleanDupes().then(setGone); }}>{t("Move")}</button>
+              <button className="btn small" onClick={() => setAsk(false)}>{t("Cancel")}</button>
+            </div>
+          )}
+          {gone !== null && <span className="hint">{t("{n} copies moved to the Recycle Bin", { n: gone })}</span>}
+        </div>
+      )}
       {!fixed && (
         <div className="insp-sec">
           <h3>{t("Sorting rules")}</h3>

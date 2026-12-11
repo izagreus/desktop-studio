@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type WheelEvent } from "react";
 import { degrees, skyOf } from "../core/widgets";
 import { t as tr, type Lang } from "../core/i18n";
-import { island, showOf, type Art, type IslandInfo, type IslandStatus, type IslandVolume, type Media } from "../platform/island";
+import { island, isTauri, showOf, type Art, type Keys, type IslandInfo, type IslandStatus, type IslandVolume, type Media } from "../platform/island";
 import { rgba } from "../core/style";
 import { IslandGlass } from "./IslandGlass";
 import { clockParts, SkyIcon, useNow } from "./WidgetFace";
@@ -24,7 +24,8 @@ const ICON = {
   play: "M7 4v16l13-8z", mic: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0h-2a4 4 0 0 1-8 0zM11 18h2v3h-2z",
   micOff: "M3.3 2 2 3.3l6 6V12a4 4 0 0 0 6 3.4l1.5 1.5A6 6 0 0 1 6 11H4a8 8 0 0 0 7 7.9V21h2v-2.1a8 8 0 0 0 3.9-1.6l3.8 3.8 1.3-1.3zM16 11V6a4 4 0 0 0-7.7-1.5L16 12.2q0-.6 0-1.2zm2 0q0 1-.3 2l1.6 1.6A8 8 0 0 0 20 11z",
   timer: "M9 1h6v2H9zm3 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm1 8.4-3.3 2-1-1.7 2.3-1.4V8h2z", stop: "M6 6h12v12H6z",
-  bolt: "M13 2 4 14h6l-1 8 9-12h-6z", pause: "M6 4h4v16H6zM14 4h4v16h-4z", note: "M9 18a3 3 0 1 1-2-2.8V5l11-2v11a3 3 0 1 1-2-2.8V7L9 8.2z",
+  bolt: "M13 2 4 14h6l-1 8 9-12h-6z", caps: "M12 3 3 12h5v5h8v-5h5zM8 19h8v2H8z", speaker: "M4 9h4l5-4v14l-5-4H4z",
+  keyboard: "M2 6h20v12H2zm2 2v2h2V8zm3 0v2h2V8zm3 0v2h2V8zm3 0v2h2V8zm3 0v2h2V8zM4 11v2h2v-2zm3 0v2h2v-2zm3 0v2h2v-2zm3 0v2h2v-2zm3 0v2h2v-2zM7 14v2h10v-2z", pause: "M6 4h4v16H6zM14 4h4v16h-4z", note: "M9 18a3 3 0 1 1-2-2.8V5l11-2v11a3 3 0 1 1-2-2.8V7L9 8.2z",
 };
 const Icon = ({ d }: { d: keyof typeof ICON }) => <svg viewBox="0 0 24 24" aria-hidden><path d={ICON[d]} fill="currentColor" /></svg>;
 
@@ -102,6 +103,11 @@ export function IslandView() {
   const [timerEnd, setTimerEnd] = useState<number | null>(() => { const v = Number(localStorage.getItem(TIMER_KEY)); return v > Date.now() ? v : null; });
   const [ring, setRing] = useState(false); // the timer just ended
   const [plugFlash, setPlugFlash] = useState(false);
+  // A moment in the closed notch when the keyboard language, Caps Lock or the volume changes.
+  type Pop = { kind: "lang"; lang: string } | { kind: "caps"; on: boolean } | { kind: "vol"; level: number; muted: boolean };
+  const [pop, setPop] = useState<(Pop & { n: number }) | null>(null);
+  const popTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const flash = (p: Pop) => { clearTimeout(popTimer.current); setPop((o) => ({ ...p, n: (o?.n ?? 0) + 1 })); popTimer.current = setTimeout(() => setPop(null), 1500); };
   const [vol, setVol] = useState<IslandVolume | null>(null);
   const volHeld = useRef(0); // just changed here: the next reads may still show the old value
   const now = useNow(timerEnd !== null);
@@ -115,7 +121,7 @@ export function IslandView() {
   }, []);
 
   // Tucked away over apps after a few quiet seconds; the mouse at the top edge brings it back (a thin strip stays).
-  const autoHide = !!info?.autoHide && over && !open && !ring && !timerEnd;
+  const autoHide = !!info?.autoHide && over && !open && !ring && !timerEnd && !pop;
   useEffect(() => {
     setTucked(false);
     if (!autoHide) return;
@@ -155,6 +161,38 @@ export function IslandView() {
     const t = setInterval(get, 700);
     return () => clearInterval(t);
   }, [open, hidden]);
+  // Keyboard language, Caps Lock and the volume: one light Rust thread watches them and says when one changes; the
+  // closed notch shows a moment. A volume change made here (slider, wheel) is not shown again.
+  const wantKeys = !!show?.keys, wantVol = !!show?.volumePop;
+  const openRef = useRef(open);
+  openRef.current = open;
+  useEffect(() => {
+    if (hidden || (!wantKeys && !wantVol)) return;
+    let last: Keys | null = null, lastVol: IslandVolume | null = null;
+    const seen = (k: Keys) => {
+      if (wantKeys && last && k.lang && last.lang && k.lang !== last.lang && k.win === last.win) flash({ kind: "lang", lang: k.lang });
+      else if (wantKeys && last && k.caps !== last.caps) flash({ kind: "caps", on: k.caps });
+      last = { lang: k.lang || last?.lang || "", caps: k.caps, win: k.win };
+    };
+    const heard = (vol: IslandVolume) => {
+      const moved = lastVol && (Math.abs(vol.level - lastVol.level) > 0.004 || vol.muted !== lastVol.muted);
+      if (wantVol && moved && !openRef.current && Date.now() - volHeld.current > 1200) flash({ kind: "vol", level: vol.level, muted: vol.muted });
+      lastVol = vol;
+    };
+    const offs = [island.onKeys(seen), island.onVolume(heard)];
+    let stop = false;
+    if (isTauri()) void island.keysWatch(true, wantVol);
+    else {
+      // Browser preview: sample readings from the address.
+      const get = () => { if (stop) return; void island.keys().then(seen).catch(() => {}); if (wantVol) void island.volume().then((x) => x && heard(x)).catch(() => {}); };
+      get();
+      const t = setInterval(get, 250);
+      return () => { stop = true; clearInterval(t); offs.forEach((o) => void o.then((f) => f())); };
+    }
+    return () => { stop = true; void island.keysWatch(false); offs.forEach((o) => void o.then((f) => f())); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hidden, wantKeys, wantVol]);
+  useEffect(() => () => clearTimeout(popTimer.current), []);
   const ask = () => void island.media().then(setMedia).catch(() => setMedia(null));
   useEffect(() => {
     if (hidden) return; // a game is running: no polling
@@ -184,11 +222,14 @@ ${media.artist}` : "";
   const micKnown = !!show?.privacy && status?.micMuted !== null && status?.micMuted !== undefined;
   // While closed, one small thing at most: the timer, low or charging battery.
   const batAlert = bat && ((bat.percent <= 20 && !bat.plugged) || plugFlash) ? bat : null;
-  const badge = ring ? "ring" : timerEnd ? "timer" : batAlert ? "battery" : null;
+  const badge = ring ? "ring" : pop ? "pop" : timerEnd ? "timer" : batAlert ? "battery" : null;
+  const charging = !!plugFlash && !!bat?.plugged; // just plugged in: a green sweep across the notch
+  // Asked for: the charge stays in the closed notch too (the badge above takes its place while it shows).
+  const batKeep = !open && !badge && !!show?.batteryAlways && bat ? bat : null;
   const tools = timerOn || micKnown || !!bat;
   // The notch's grid puts an 8 px gap before the row, the island's column does not: measured row height.
   const extra = (open && tools ? (mode === "notch" ? 46 : 40) : 0) + (open && vol ? 34 : 0);
-  const shape = shapeOf(mode, open, media, !!info?.weather, !!coverUrl, extra, badge ? 64 : 0);
+  const shape = shapeOf(mode, open, media, !!info?.weather, !!coverUrl, extra, badge ? 64 : batKeep ? 62 : 0);
   // The window is cut to the shape (clicks beside it reach the desktop): wider before the animation, tight again after it.
   const win = useRef({ w: 0, h: 0 });
   useEffect(() => {
@@ -227,12 +268,16 @@ ${media.artist}` : "";
     </div>
   );
   const dots = (mic.length > 0 || cam.length > 0) && <span className="isl-dots" title={[...mic.map((a) => `${tr("Microphone", undefined, info.lang)}: ${a}`), ...cam.map((a) => `${tr("Camera", undefined, info.lang)}: ${a}`)].join("\n")}>{mic.length > 0 && <i className="mic" />}{cam.length > 0 && <i className="cam" />}</span>;
-  const badgeEl = badge === "ring" ? <span className="isl-badge ring"><Icon d="timer" />{tr("Time's up", undefined, info.lang)}</span>
+  const popEl = pop && (pop.kind === "lang" ? <span className="isl-badge key" key={pop.n}><Icon d="keyboard" /><b dir="auto">{pop.lang === "ar" ? "ع" : pop.lang.toUpperCase()}</b></span>
+    : pop.kind === "caps" ? <span className={`isl-badge caps ${pop.on ? "on" : ""}`} key={pop.n}><Icon d="caps" /><b>{pop.on ? "CAPS" : "caps"}</b></span>
+    : <span className={`isl-badge vol ${pop.muted ? "muted" : ""}`} key={pop.n}><Icon d="speaker" /><i style={{ ["--v" as string]: `${pop.muted ? 0 : Math.round(pop.level * 100)}%` }} /></span>);
+  const badgeEl = badge === "pop" ? popEl : badge === "ring" ? <span className="isl-badge ring"><Icon d="timer" />{tr("Time's up", undefined, info.lang)}</span>
     : badge === "timer" ? <span className="isl-badge"><Icon d="timer" /><bdi dir="ltr">{left(timerEnd! - now.getTime())}</bdi></span>
     : badge === "battery" ? <span className={`isl-badge ${batAlert!.plugged ? "charge" : "low"}`}>{batAlert!.plugged && <Icon d="bolt" />}<bdi dir="ltr">{batAlert!.percent}%</bdi></span> : null;
+  const batView = (b: NonNullable<typeof bat>) => <span className={`isl-bat ${b.percent <= 20 && !b.plugged ? "low" : ""}`} title={b.plugged ? tr("Charging", undefined, info.lang) : ""}><i style={{ ["--p" as string]: `${b.percent}%` }} />{b.plugged && <Icon d="bolt" />}<bdi dir="ltr">{b.percent}%</bdi></span>;
   const toolRow = open && tools && (
     <div className="isl-tools">
-      {bat && <span className={`isl-bat ${bat.percent <= 20 && !bat.plugged ? "low" : ""}`} title={bat.plugged ? tr("Charging", undefined, info.lang) : ""}><i style={{ ["--p" as string]: `${bat.percent}%` }} />{bat.plugged && <Icon d="bolt" />}<bdi dir="ltr">{bat.percent}%</bdi></span>}
+      {bat && batView(bat)}
       {micKnown && <button className={`isl-tool ${status!.micMuted ? "off" : ""} ${mic.length ? "live" : ""}`} title={mic.length ? mic.join(", ") : ""}
         aria-label={status!.micMuted ? tr("Unmute microphone", undefined, info.lang) : tr("Mute microphone", undefined, info.lang)}
         onClick={() => void island.micMute(!status!.micMuted).then(() => askStatus())}><Icon d={status!.micMuted ? "micOff" : "mic"} /></button>}
@@ -248,12 +293,14 @@ ${media.artist}` : "";
   const quiet = !w && !media && <div className="isl-place" dir="auto">{tr("Nothing playing", undefined, info.lang)}</div>;
   return (<>
     {tucked && <div className="isl-reveal" onMouseEnter={() => setWake((n) => n + 1)} />}
-    <div className={`isl ${mode} ${open ? "open" : ""} ${glass ? "glass" : ""} ${ring ? "ringing" : ""} ${tucked ? "tucked" : ""}`} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} onWheel={onWheel}
-      style={{ ["--isl" as string]: rgba(info.look.color, info.look.opacity), ["--top" as string]: `${-shape.top}px`, color: info.look.text, width: shape.w, height: shape.h, marginTop: shape.top }}>
+    <div className={`isl ${mode} ${open ? "open" : ""} ${glass ? "glass" : ""} ${ring ? "ringing" : ""} ${tucked ? "tucked" : ""} ${charging ? "charging" : ""}`} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} onWheel={onWheel}
+      // Glass over an app turns solid: its colour then covers fully (its own opacity is only the tint strength).
+      style={{ ["--isl" as string]: rgba(info.look.color, info.look.glass && !glass ? 1 : info.look.opacity), ["--t" as string]: glass ? info.look.opacity : 1, ["--top" as string]: `${-shape.top}px`, color: info.look.text, width: shape.w, height: shape.h, marginTop: shape.top }}>
       {glass && <IslandGlass backdrop={info.backdrop ?? null} />}
+      {charging && <span className="isl-charge" aria-hidden />}
       <div className="isl-in" key={mode + open}>
-        {!open && mode === "notch" && <><span className="isl-side">{dots}{time}</span><span className="isl-side end">{badgeEl}{bars}{bars && cover}{!badgeEl && (sky || (!bars && day))}</span></>}
-        {!open && mode === "island" && <>{dots}{media?.playing && cover}{time}{badgeEl ?? (media?.playing ? <span className="isl-song"><em dir="auto">{media.title}</em></span> : sky)}{bars}</>}
+        {!open && mode === "notch" && <><span className="isl-side">{dots}{time}</span><span className="isl-side end">{badgeEl}{batKeep && batView(batKeep)}{bars}{bars && cover}{!badgeEl && (sky || (!bars && day))}</span></>}
+        {!open && mode === "island" && <>{dots}{media?.playing && cover}{time}{batKeep && batView(batKeep)}{badgeEl ?? (media?.playing ? <span className="isl-song"><em dir="auto">{media.title}</em></span> : sky)}{bars}</>}
         {open && mode === "notch" && <><div className="isl-col">{time}{date}</div><div className="isl-col end">{sky}{place}{quiet}</div>{song}{volRow}{toolRow}</>}
         {open && mode === "island" && <><div className="isl-row">{dots}{time}{date}{sky}</div>{place}{quiet}{song}{volRow}{toolRow}</>}
       </div>

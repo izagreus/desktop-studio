@@ -1,5 +1,5 @@
 //! How busy the PC is, for the usage widget and the "Running" list of quick search (Ctrl+Alt+F).
-//! One sampler thread reads everything every 2 s while someone is looking (a widget, the search box) and stops by
+//! One sampler thread reads everything every second while someone is looking (a widget, the search box) and stops by
 //! itself 15 s after the last look; while a game or video fills a screen it reads nothing. Reading only: the one thing
 //! here that changes anything is `end_task`, which the person asks for app by app.
 use serde::Serialize;
@@ -8,10 +8,21 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-const EVERY: Duration = Duration::from_secs(2);
+/// How often to read, as asked by whoever is looking (a widget's own setting; quick search asks for 1 s).
+/// The quickest ask wins, until it has not been repeated for a while.
+static WANT: Mutex<(Option<Instant>, u64)> = Mutex::new((None, 1000));
+const FASTEST_MS: u64 = 1000;
+const SLOWEST_MS: u64 = 5000;
+
+/// The reading gap in ms to keep, after a look that asked for `want` ms (`now` is when; held = the gap kept so far).
+pub fn next_gap(held: (Option<Instant>, u64), want: u64, now: Instant) -> (Option<Instant>, u64) {
+    let want = want.clamp(FASTEST_MS, SLOWEST_MS);
+    let lapsed = held.0.map_or(true, |at| now.duration_since(at) > Duration::from_millis(held.1 * 2 + 2000));
+    if want <= held.1 || lapsed { (Some(now), want) } else { held }
+}
 const IDLE: Duration = Duration::from_secs(15);
-/// One minute of history at one point every 2 s.
-const KEEP: usize = 30;
+/// One minute of history at one point a second (as often as Task Manager).
+const KEEP: usize = 60;
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 pub struct RunningApp {
@@ -44,9 +55,13 @@ pub struct Usage {
     pub net_up: Option<f64>,
     /// Graphics card memory in use, GB.
     pub vram_gb: Option<f64>,
+    /// The graphics card's own memory, GB (the biggest card's, from DXGI).
+    pub vram_total_gb: Option<f64>,
     /// °C. The graphics card's comes from Windows (as in Task Manager); the processor's only from HWiNFO when it runs.
     pub gpu_temp: Option<f64>,
     pub cpu_temp: Option<f64>,
+    /// °C, the warmest drive (NVMe/SATA report it to Windows; no admin needed).
+    pub disk_temp: Option<f64>,
     pub history: History,
     /// Open apps (with a window), busiest first.
     pub apps: Vec<RunningApp>,
@@ -68,8 +83,13 @@ static ASKED: Mutex<Option<Instant>> = Mutex::new(None);
 static RUNNING: AtomicBool = AtomicBool::new(false);
 
 /// The latest reading; starts the sampler if it is not running.
+/// Async: it runs off the main thread (a sync command runs on it, and widgets ask often).
 #[tauri::command]
-pub fn usage_now() -> Usage {
+pub async fn usage_now(every_ms: Option<u64>) -> Usage {
+    {
+        let mut w = WANT.lock().unwrap();
+        *w = next_gap(*w, every_ms.unwrap_or(1000), Instant::now());
+    }
     *ASKED.lock().unwrap() = Some(Instant::now());
     if !RUNNING.swap(true, Ordering::SeqCst) {
         std::thread::spawn(sampler);
@@ -83,7 +103,9 @@ fn sampler() {
     s.read();
     std::thread::sleep(Duration::from_millis(500));
     loop {
-        let paused = crate::island::fullscreen();
+        // Only a game in exclusive full screen pauses the readings: a full-screen window on one screen must not freeze
+        // the widget showing on another.
+        let paused = crate::island::exclusive_fullscreen();
         if paused {
             if let Some(u) = LAST.lock().unwrap().as_mut() {
                 u.paused = true;
@@ -92,7 +114,10 @@ fn sampler() {
             let u = s.read();
             *LAST.lock().unwrap() = Some(u);
         }
-        std::thread::sleep(EVERY);
+        // Read first, then sleep: a lock taken inside the sleep call stays held for the whole sleep, and
+        // usage_now (on the main thread) then waits on it, freezing the app.
+        let gap = WANT.lock().unwrap().1;
+        std::thread::sleep(Duration::from_millis(gap));
         let idle = ASKED.lock().unwrap().map_or(true, |t| t.elapsed() > IDLE);
         if idle {
             *LAST.lock().unwrap() = None;
@@ -149,6 +174,25 @@ pub fn cpu_share(busy_100ns: u64, wall: Duration, cores: usize) -> f64 {
     if total <= 0.0 { 0.0 } else { (busy_100ns as f64 / total * 100.0).clamp(0.0, 100.0) }
 }
 
+/// GPU busy % the way Task Manager shows it: each engine adds up the share of every program using it, and the busiest
+/// engine is the figure. `items` are counter instances like "pid_1234_luid_0x0_0x1_phys_0_eng_0_engtype_3D".
+pub fn gpu_busy(items: &[(String, f64)]) -> Option<f64> {
+    if items.is_empty() {
+        return None;
+    }
+    let mut by: HashMap<&str, f64> = HashMap::new();
+    for (name, v) in items {
+        let key = name.find("luid_").map(|i| &name[i..]).unwrap_or(name);
+        *by.entry(key).or_default() += v;
+    }
+    Some(by.values().cloned().fold(0.0, f64::max).clamp(0.0, 100.0))
+}
+
+/// Disk busy %: the busiest drive (Task Manager shows each drive; an average would hide a busy one).
+pub fn disk_busy(items: &[(String, f64)]) -> Option<f64> {
+    items.iter().filter(|(n, _)| n != "_Total").map(|(_, idle)| (100.0 - idle).clamp(0.0, 100.0)).reduce(f64::max)
+}
+
 /// Which HWiNFO reading is the processor's temperature (Intel: "CPU Package", AMD: "CPU (Tctl/Tdie)").
 pub fn cpu_temp_label(label: &str) -> bool {
     let l = label.to_lowercase();
@@ -169,8 +213,18 @@ struct Sampler {
     names: HashMap<String, String>,
     history: History,
     reads: u32,
+    /// Slow or slow-changing readings, kept between reads so the once-a-second figures stay cheap:
+    /// the app list (every 2 s), temperatures (graphics card and processor every 2 s, drives every 10 s).
+    apps: (Option<Instant>, Vec<RunningApp>),
+    temps: (Option<Instant>, Option<f64>, Option<f64>),
+    disk_temp: (Option<Instant>, Option<f64>),
     #[cfg(windows)]
     pdh: Option<win::Pdh>,
+}
+
+/// Whether a kept reading is older than `every` (or was never taken).
+fn stale(at: Option<Instant>, now: Instant, every: Duration) -> bool {
+    at.map_or(true, |a| now - a >= every)
 }
 
 impl Sampler {
@@ -182,6 +236,9 @@ impl Sampler {
             names: HashMap::new(),
             history: History::default(),
             reads: 0,
+            apps: (None, vec![]),
+            temps: (None, None, None),
+            disk_temp: (None, None),
             #[cfg(windows)]
             pdh: win::Pdh::open(),
         }
@@ -195,12 +252,13 @@ impl Sampler {
     #[cfg(windows)]
     fn read(&mut self) -> Usage {
         let now = Instant::now();
-        let wall = self.at.map(|a| now - a);
         self.at = Some(now);
         self.reads += 1;
         let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
 
-        let cpu = match (win::system_times(), self.sys) {
+        let p = self.pdh.as_mut().map(|p| p.read()).unwrap_or_default();
+        // Task Manager's figure ("% Processor Utility", which counts the boost clock); from processor times if unavailable.
+        let times = match (win::system_times(), self.sys) {
             (Some((idle, total)), Some((pi, pt))) if total > pt => {
                 let (di, dt) = (idle.saturating_sub(pi), total - pt);
                 self.sys = Some((idle, total));
@@ -211,13 +269,25 @@ impl Sampler {
                 0.0
             }
         };
-        let p = self.pdh.as_mut().map(|p| p.read()).unwrap_or_default();
+        let cpu = p.cpu.map(|c| c.clamp(0.0, 100.0)).unwrap_or(times);
         let (gpu, disk) = (p.gpu, p.disk);
         let (ram_used, ram_total) = win::memory();
         let ram = if ram_total > 0.0 { ram_used / ram_total * 100.0 } else { 0.0 };
 
-        let mut apps = win::processes(&mut self.procs, wall, cores, &mut self.names);
-        busiest_first(&mut apps);
+        // The early reads always look, so the list has figures quickly.
+        if self.reads <= 2 || stale(self.apps.0, now, Duration::from_millis(1900)) {
+            let wall = self.apps.0.map(|a| now - a);
+            let mut apps = win::processes(&mut self.procs, wall, cores, &mut self.names);
+            busiest_first(&mut apps);
+            self.apps = (Some(now), apps);
+        }
+        if stale(self.temps.0, now, Duration::from_millis(1900)) {
+            self.temps = (Some(now), win::gpu_temp(), win::hwinfo_cpu_temp());
+        }
+        if stale(self.disk_temp.0, now, Duration::from_secs(10)) {
+            self.disk_temp = (Some(now), win::disk_temp());
+        }
+        let apps = self.apps.1.clone();
 
         push(&mut self.history.cpu, cpu);
         push(&mut self.history.gpu, gpu.unwrap_or(0.0));
@@ -232,8 +302,10 @@ impl Sampler {
             net_down: p.down,
             net_up: p.up,
             vram_gb: p.vram,
-            gpu_temp: win::gpu_temp(),
-            cpu_temp: win::hwinfo_cpu_temp(),
+            vram_total_gb: win::vram_total_gb(),
+            gpu_temp: self.temps.1,
+            cpu_temp: self.temps.2,
+            disk_temp: self.disk_temp.1,
             history: self.history.clone(),
             apps,
             paused: false,
@@ -551,6 +623,7 @@ mod win {
     /// GPU busy % (3D engines, as Task Manager's main graph) and disk busy %.
     pub struct Pdh {
         q: isize,
+        cpu: isize,
         gpu: isize,
         disk: isize,
         down: isize,
@@ -559,6 +632,7 @@ mod win {
     }
     #[derive(Default)]
     pub struct Readings {
+        pub cpu: Option<f64>,
         pub gpu: Option<f64>,
         pub disk: Option<f64>,
         pub down: Option<f64>,
@@ -578,14 +652,15 @@ mod win {
                     let mut c = Default::default();
                     if PdhAddEnglishCounterW(q, PCWSTR(w.as_ptr()), 0, &mut c) == 0 { c } else { Default::default() }
                 };
-                let gpu = add("\\GPU Engine(*engtype_3D)\\Utilization Percentage");
-                let disk = add("\\PhysicalDisk(_Total)\\% Idle Time");
+                let cpu = add(r"\Processor Information(_Total)\% Processor Utility");
+                let gpu = add(r"\GPU Engine(*)\Utilization Percentage");
+                let disk = add(r"\PhysicalDisk(*)\% Idle Time");
                 let down = add(r"\Network Interface(*)\Bytes Received/sec");
                 let up = add(r"\Network Interface(*)\Bytes Sent/sec");
                 let vram = add(r"\GPU Adapter Memory(*)\Dedicated Usage");
                 let _ = PdhCollectQueryData(q);
                 let h = |c| std::mem::transmute::<_, isize>(c);
-                Some(Self { q: std::mem::transmute(q), gpu: h(gpu), disk: h(disk), down: h(down), up: h(up), vram: h(vram) })
+                Some(Self { q: std::mem::transmute(q), cpu: h(cpu), gpu: h(gpu), disk: h(disk), down: h(down), up: h(up), vram: h(vram) })
             }
         }
         pub fn read(&mut self) -> Readings {
@@ -594,7 +669,7 @@ mod win {
                 if PdhCollectQueryData(std::mem::transmute::<isize, PDH_HQUERY>(self.q)) != 0 {
                     return Readings::default();
                 }
-                let sum = |c: isize| -> Option<f64> {
+                let items = |c: isize| -> Option<Vec<(String, f64)>> {
                     if c == 0 {
                         return None;
                     }
@@ -609,17 +684,26 @@ mod win {
                         return None;
                     }
                     let items = std::slice::from_raw_parts(buf.as_ptr() as *const PDH_FMT_COUNTERVALUE_ITEM_W, n as usize);
-                    Some(items.iter().filter(|i| i.FmtValue.CStatus == 0).map(|i| i.FmtValue.Anonymous.doubleValue).sum())
+                    Some(items.iter().filter(|i| i.FmtValue.CStatus == 0).map(|i| (i.szName.to_string().unwrap_or_default(), i.FmtValue.Anonymous.doubleValue)).collect())
                 };
-                let gpu = sum(self.gpu).map(|v| v.clamp(0.0, 100.0));
-                let disk = sum(self.disk).map(|idle| (100.0 - idle).clamp(0.0, 100.0));
+                let sum = |c: isize| items(c).map(|v| v.iter().map(|x| x.1).sum::<f64>());
+                let gpu = items(self.gpu).and_then(|v| super::gpu_busy(&v));
+                let disk = items(self.disk).and_then(|v| super::disk_busy(&v));
                 let kb = |v: f64| (v / 1024.0 * 10.0).round() / 10.0;
                 Readings {
+                    cpu: sum(self.cpu),
                     gpu,
                     disk,
                     down: sum(self.down).map(kb),
                     up: sum(self.up).map(kb),
-                    vram: sum(self.vram).map(|b| (b / (1u64 << 30) as f64 * 100.0).round() / 100.0),
+                    vram: items(self.vram)
+                        .map(|v| {
+                            // Only the card whose total is shown; all cards when its name is not found.
+                            let card = vram_card();
+                            let mine: Vec<f64> = v.iter().filter(|x| card.as_ref().is_some_and(|c| x.0.to_lowercase().contains(c))).map(|x| x.1).collect();
+                            if mine.is_empty() { v.iter().map(|x| x.1).sum::<f64>() } else { mine.iter().sum() }
+                        })
+                        .map(|b| (b / (1u64 << 30) as f64 * 100.0).round() / 100.0),
                 }
             }
         }
@@ -702,6 +786,85 @@ mod win {
         }
     }
 
+    /// The biggest hardware graphics card: its own memory in GB and its LUID as Windows' counters name it
+    /// ("luid_0x00000000_0x0000d1f2"), so used and total memory come from the same card on PCs with two.
+    /// Kept once found; looked for again while not found.
+    fn main_card() -> Option<(f64, String)> {
+        use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE};
+        static CARD: std::sync::Mutex<Option<(f64, String)>> = std::sync::Mutex::new(None);
+        if let Some(c) = CARD.lock().unwrap().clone() {
+            return Some(c);
+        }
+        let found = unsafe {
+            let f: IDXGIFactory1 = CreateDXGIFactory1().ok()?;
+            let mut best: Option<(u64, String)> = None;
+            let mut i = 0;
+            while let Ok(a) = f.EnumAdapters1(i) {
+                i += 1;
+                if let Ok(d) = a.GetDesc1() {
+                    let mem = d.DedicatedVideoMemory as u64;
+                    if d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 == 0 && best.as_ref().is_none_or(|b| mem > b.0) {
+                        let luid = format!("luid_0x{:08x}_0x{:08x}", d.AdapterLuid.HighPart as u32, d.AdapterLuid.LowPart);
+                        best = Some((mem, luid));
+                    }
+                }
+            }
+            best.filter(|b| b.0 > 0).map(|(m, l)| ((m as f64 / (1u64 << 30) as f64 * 10.0).round() / 10.0, l))
+        };
+        *CARD.lock().unwrap() = found.clone();
+        found
+    }
+
+    pub fn vram_total_gb() -> Option<f64> {
+        main_card().map(|c| c.0)
+    }
+
+    pub fn vram_card() -> Option<String> {
+        main_card().map(|c| c.1)
+    }
+
+    /// The warmest drive's temperature, as Task Manager reads it: IOCTL_STORAGE_QUERY_PROPERTY with
+    /// StorageDeviceTemperatureProperty. The drive is opened with no access rights, so no admin is needed.
+    pub fn disk_temp() -> Option<f64> {
+        use windows::Win32::Storage::FileSystem::{CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
+        use windows::Win32::System::IO::DeviceIoControl;
+        const IOCTL_STORAGE_QUERY_PROPERTY: u32 = 0x002D_1400;
+        const DEVICE_TEMPERATURE: u32 = 52;
+        // Which drives open is found once: opening an empty card-reader slot every 10 s can be slow.
+        static DRIVES: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
+        let drives = DRIVES.get_or_init(|| {
+            (0..8u32)
+                .filter(|n| {
+                    let path: Vec<u16> = format!(r"\\.\PhysicalDrive{n}").encode_utf16().chain([0]).collect();
+                    unsafe { CreateFileW(PCWSTR(path.as_ptr()), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None).map(|h| drop(Handle(h))).is_ok() }
+                })
+                .collect()
+        });
+        let mut best: Option<f64> = None;
+        for &n in drives {
+            let path: Vec<u16> = format!(r"\\.\PhysicalDrive{n}").encode_utf16().chain([0]).collect();
+            unsafe {
+                let Ok(h) = CreateFileW(PCWSTR(path.as_ptr()), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None) else {
+                    continue;
+                };
+                let h = Handle(h);
+                let mut query = [0u8; 12];
+                query[..4].copy_from_slice(&DEVICE_TEMPERATURE.to_le_bytes());
+                let mut out = [0u8; 512];
+                let mut got = 0u32;
+                let ok = DeviceIoControl(h.0, IOCTL_STORAGE_QUERY_PROPERTY, Some(query.as_ptr() as _), 12, Some(out.as_mut_ptr() as _), out.len() as u32, Some(&mut got), None).is_ok();
+                // STORAGE_TEMPERATURE_DATA_DESCRIPTOR: info count at 12, first STORAGE_TEMPERATURE_INFO at 24 (temperature at +2).
+                if ok && got >= 48 && u16::from_le_bytes([out[12], out[13]]) > 0 {
+                    let t = i16::from_le_bytes([out[26], out[27]]) as f64;
+                    if t > 0.0 && t < 120.0 && best.is_none_or(|b| t > b) {
+                        best = Some(t);
+                    }
+                }
+            }
+        }
+        best
+    }
+
     /// HWiNFO's shared memory (when it runs with "Shared Memory Support" on): the processor's temperature.
     pub fn hwinfo_cpu_temp() -> Option<f64> {
         use windows::Win32::System::Memory::{MapViewOfFile, OpenFileMappingW, UnmapViewOfFile, FILE_MAP_READ, MEMORY_MAPPED_VIEW_ADDRESS};
@@ -745,6 +908,38 @@ mod win {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quickest_ask_wins_until_it_stops() {
+        let t0 = Instant::now();
+        let s = super::next_gap((None, 1000), 3000, t0);
+        assert_eq!(s.1, 3000);
+        let s = super::next_gap(s, 1000, t0 + Duration::from_millis(100));
+        assert_eq!(s.1, 1000);
+        // A slower look does not slow it down while the quick one keeps asking...
+        let s = super::next_gap(s, 3000, t0 + Duration::from_millis(600));
+        assert_eq!(s.1, 1000);
+        // ...but once the quick one is gone, the slower one takes over.
+        let s = super::next_gap(s, 3000, t0 + Duration::from_secs(5));
+        assert_eq!(s.1, 3000);
+        assert_eq!(super::next_gap(s, 10, t0 + Duration::from_secs(6)).1, 1000);
+        assert_eq!(super::next_gap((None, 1000), 60_000, t0).1, 5000);
+    }
+
+    #[test]
+    fn gpu_like_task_manager() {
+        let it = |n: &str, v: f64| (n.to_string(), v);
+        // Two programs on the 3D engine add up; the video engine is less busy; the figure is the busiest engine.
+        let v = [it("pid_1_luid_0x0_0x1_phys_0_eng_0_engtype_3D", 30.0), it("pid_2_luid_0x0_0x1_phys_0_eng_0_engtype_3D", 25.0), it("pid_2_luid_0x0_0x1_phys_0_eng_3_engtype_VideoDecode", 40.0)];
+        assert_eq!(gpu_busy(&v), Some(55.0));
+        assert_eq!(gpu_busy(&[]), None);
+    }
+
+    #[test]
+    fn busiest_disk() {
+        let v = [("0 C:".to_string(), 90.0), ("1 D:".to_string(), 40.0), ("_Total".to_string(), 65.0)];
+        assert_eq!(disk_busy(&v), Some(60.0));
+    }
 
     #[test]
     fn windows_own_programs_and_ours_are_left_out() {

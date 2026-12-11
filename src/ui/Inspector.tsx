@@ -1,5 +1,5 @@
 import { t } from "../core/i18n";
-import { UNSORTED } from "../core/layout";
+import { DUPES, UNSORTED } from "../core/layout";
 import { BOX_SPACE_MAX, BOX_SPACE_MIN, presetOf, STYLE_PRESETS } from "../core/style";
 import type { LayoutOptions } from "../core/types";
 import { widgetKey } from "../platform/desktopLayer";
@@ -11,6 +11,8 @@ import type { Studio } from "./useStudio";
 import { WallpaperPanel } from "./WallpaperPanel";
 import { widgetLabel, WidgetSettings } from "./WidgetsPanel";
 import { groupIconOf } from "../core/groupIcons";
+import { fileUrl } from "../platform/walls";
+import { sceneThumb } from "./WallpaperView";
 
 type Arrange = { id: string; label: string; hint: string; patch: Partial<LayoutOptions> };
 const ARRANGE: Arrange[] = [
@@ -45,9 +47,9 @@ export function Inspector({ s, pick, setPick }: { s: Studio; pick: Pick; setPick
   const home = () => setPick(DESKTOP);
   const groups = [...(s.workspace?.groups ?? [])].sort((a, b) => a.order - b.order);
   if (pick.kind === "group") {
-    const g = pick.id === UNSORTED.id ? UNSORTED : groups.find((x) => x.id === pick.id);
+    const g = pick.id === UNSORTED.id ? UNSORTED : pick.id === DUPES.id ? DUPES : groups.find((x) => x.id === pick.id);
     if (!g) return <Inspector s={s} pick={DESKTOP} setPick={setPick} />;
-    const fixed = g.id === UNSORTED.id, icon = fixed ? null : groupIconOf(g);
+    const fixed = g.id === UNSORTED.id || g.id === DUPES.id, icon = fixed ? null : groupIconOf(g);
     return (
       <aside className="insp" aria-label={g.name}>
         <Head back={home} color={g.color} glyph={<GroupGlyph icon={icon} size={18} />} sub={t("{n} icons · group", { n: membersOf(s, g).length })}>
@@ -87,6 +89,12 @@ export function Inspector({ s, pick, setPick }: { s: Studio; pick: Pick; setPick
   return <DesktopSettings s={s} groups={groups} setPick={setPick} />;
 }
 
+/** The card's little picture: the picked wallpaper (a built-in scene's still, or the picture), else a soft gradient. */
+function wallShot(w: Studio["wallpaper"]): React.CSSProperties {
+  const url = !w ? "" : w.type === "scene" ? sceneThumb(w.id) : w.video ? "" : fileUrl(w.path);
+  return url ? { backgroundImage: `url("${url}")` } : {};
+}
+
 function Head({ back, color, glyph, sub, children }: { back?: () => void; color?: string; glyph?: React.ReactNode; sub?: string; children: React.ReactNode }) {
   return (
     <div className="insp-head">
@@ -101,13 +109,22 @@ function DesktopSettings({ s, groups, setPick }: { s: Studio; groups: NonNullabl
   const o = s.opts;
   const arrange = arrangeId(o), look = presetOf(s.style)?.id;
   const unsorted = s.workspace ? membersOf(s, UNSORTED).length : 0;
+  const copies = s.workspace ? membersOf(s, DUPES).length : 0;
   return (
     <aside className="insp" aria-label={t("Desktop")}>
       <Head glyph={<Icon name="image" size={18} />} color="var(--accent)" sub={t("{g} groups · {w} widgets", { g: groups.length, w: s.widgets.length })}><h2>{t("Desktop")}</h2></Head>
       <div className="insp-body">
-        <div className="insp-sec insp-top">
-          <button className="insp-row" onClick={() => setPick({ kind: "wallpaper" })}><Icon name="image" size={17} /><span>{t("Wallpaper")}</span><em>{s.wallpaper ? (s.wallpaper.type === "scene" && s.wallpaper.moving ? t("Moving") : t("On")) : t("Off")} ›</em></button>
-          {s.isLive && <button className="insp-row" onClick={() => setPick({ kind: "notch" })}><Icon name="notch" size={17} /><span>{t("Notch and island")}</span><em>{s.islandMode === "off" ? t("Off") : s.islandMode === "notch" ? t("Notch") : t("Island")} ›</em></button>}
+        <div className="insp-cards">
+          <button className="insp-card" onClick={() => setPick({ kind: "wallpaper" })}>
+            <span className="ic-shot" style={wallShot(s.wallpaper)}>{!s.wallpaper && <Icon name="image" size={20} />}</span>
+            <b>{t("Wallpaper")}</b>
+            <em className={s.wallpaper ? "on" : ""}>{s.wallpaper ? (s.wallpaper.type === "scene" && s.wallpaper.moving ? t("Moving") : t("On")) : t("Off")}</em>
+          </button>
+          {s.isLive && <button className="insp-card" onClick={() => setPick({ kind: "notch" })}>
+            <span className={`ic-shot ic-notch ${s.islandMode}`} style={{ ...wallShot(s.wallpaper), ["--n" as string]: s.islandLook.color }}><i /></span>
+            <b>{t("Notch and island")}</b>
+            <em className={s.islandMode !== "off" ? "on" : ""}>{s.islandMode === "off" ? t("Off") : s.islandMode === "notch" ? t("Notch") : t("Island")}</em>
+          </button>}
         </div>
         <div className="insp-sec">
           <h3>{t("Layout")}</h3>
@@ -118,7 +135,16 @@ function DesktopSettings({ s, groups, setPick }: { s: Studio; groups: NonNullabl
           </div>
           <Slider label={t("Icons per row")} value={o.panelWidth} min={2} max={8} step={1} fmt={(v) => String(v)} onChange={s.setIconsPerRow} />
           <Slider label={t("Space between boxes")} value={s.style.boxSpace} min={BOX_SPACE_MIN} max={BOX_SPACE_MAX} step={2} fmt={(v) => `${v} px`} onChange={(v) => s.setStyle({ boxSpace: v })} />
-          <button className="btn small insp-tidy" title={t("Put every group back in its place, in neat rows. Forgets groups you moved or resized")} disabled={s.busy || s.editing} onClick={s.tidyUp}><Icon name="tidy" size={15} />{t("Tidy up")}</button>
+          {(() => {
+            // Only groups moved or resized by hand can be put back; with none, say there is nothing to do.
+            const moved = groups.filter((g) => g.pin || g.width).length;
+            return (
+              <div className="insp-tidy">
+                <button className="btn small" disabled={!moved || s.busy || s.editing} onClick={s.tidyUp}><Icon name="tidy" size={15} />{t("Put groups back in rows")}</button>
+                <span className="hint">{moved ? t("{n} groups you moved or resized go back into neat rows.", { n: moved }) : t("Every group is in its row.")}</span>
+              </div>
+            );
+          })()}
         </div>
         <div className="insp-sec">
           <h3>{t("Look")}</h3>
@@ -134,6 +160,7 @@ function DesktopSettings({ s, groups, setPick }: { s: Studio; groups: NonNullabl
           <ul className="insp-list">
             {groups.map((g) => <ListRow key={g.id} color={g.color} glyph={groupIconOf(g) ? <GroupGlyph icon={groupIconOf(g)} size={14} /> : undefined} name={g.name} count={membersOf(s, g).length} onClick={() => setPick({ kind: "group", id: g.id })}
               onDrop={(id) => s.assignItem(id, g.id, null)} />)}
+            {copies > 0 && <ListRow color={DUPES.color} name={t(DUPES.name)} count={copies} onClick={() => setPick({ kind: "group", id: DUPES.id })} />}
             {unsorted > 0 && <ListRow color={UNSORTED.color} name={t(UNSORTED.name)} count={unsorted} onClick={() => setPick({ kind: "group", id: UNSORTED.id })} />}
           </ul>
         </div>
