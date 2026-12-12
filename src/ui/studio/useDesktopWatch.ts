@@ -30,7 +30,7 @@ export function useDesktopWatch({ isLive, sourceId, busy, editing, consent, paus
     if (!isLive) return;
     const key = (d: DesktopState) =>
       d.items.map((i) => `${i.id}@${i.position.x},${i.position.y}`).sort().join("|") +
-      `#${d.view.spacing.x},${d.view.spacing.y},${d.view.autoArrange},${d.view.snapToGrid}#` + d.monitors.map((m) => `${m.bounds.x},${m.bounds.y},${m.bounds.w},${m.bounds.h}`).join(";");
+      `#${d.view.spacing.x},${d.view.spacing.y},${d.view.autoArrange},${d.view.snapToGrid}#` + d.monitors.map((m) => `${m.bounds.x},${m.bounds.y},${m.bounds.w},${m.bounds.h}@${m.dpi}`).join(";"); // dpi: another display scale at the same resolution
     let stopped = false, running = false;
     let owed = false; // a repair that had to wait for the per-minute limit: done later, never forgotten
     const repairs: number[] = [];

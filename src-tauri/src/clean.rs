@@ -61,8 +61,7 @@ fn show(app: &AppHandle, h: Hidden) {
     // Unminimised too: "Show desktop" (Win+D) can minimise them and nothing else would bring them back.
     for (label, w) in app.webview_windows() {
         if is_desktop_window(&label) {
-            let _ = w.unminimize();
-            let _ = w.show();
+            crate::pins::show_quietly(&w); // also brings it back from minimised, without making it the active window
             #[cfg(windows)]
             if let Ok(h) = w.hwnd() {
                 unsafe { win::show(&[h.0 as isize]) };

@@ -76,6 +76,15 @@ pub fn scan() -> Result<ScanPayload, String> {
     Err("not-available: the Explorer desktop exists only on Windows".into())
 }
 
+/// Windows in a right-to-left language (Arabic, Hebrew, ...) mirrors the desktop: Explorer's icon x counts from the
+/// right edge, to the icon's right side. The rest of the app (panels, widgets, layout) works in screen x from the
+/// left, so icon x is turned around on every read and write. Measured on Arabic Windows 11 at 150 %: position 153
+/// with a 30 px icon on a 3840 px desktop is the icon at 3657 (its 112 px cell at 3616-3728, as the list view
+/// reports). The same formula turns it back, so reads and writes agree.
+pub fn mirror_x(x: i32, width: i32, icon: i32) -> i32 {
+    width - x - icon
+}
+
 #[cfg(windows)]
 mod imp {
     use super::*;
@@ -100,6 +109,26 @@ mod imp {
     use windows::Win32::UI::WindowsAndMessaging::{
         GetSystemMetrics, GetWindowRect, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
     };
+
+    /// The desktop is laid out right to left (see mirror_x): its list view's width and icon width, physical px.
+    /// None on left-to-right Windows, which then works exactly as before. Needs a per-monitor-aware thread.
+    unsafe fn mirrored(view_hwnd: HWND, fv: &IFolderView2) -> Option<(i32, i32)> {
+        use windows::core::{w, PCWSTR};
+        use windows::Win32::UI::HiDpi::GetDpiForWindow;
+        use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, GetClientRect, GetWindowLongPtrW, GWL_EXSTYLE, WS_EX_LAYOUTRTL};
+        // The browser window holds SHELLDLL_DefView, which holds the list view (or the view window is DefView itself).
+        let def = FindWindowExW(Some(view_hwnd), None, w!("SHELLDLL_DefView"), PCWSTR::null()).unwrap_or(view_hwnd);
+        let lv = FindWindowExW(Some(def), None, w!("SysListView32"), PCWSTR::null()).ok()?;
+        if GetWindowLongPtrW(lv, GWL_EXSTYLE) as u32 & WS_EX_LAYOUTRTL.0 == 0 {
+            return None;
+        }
+        let mut r = RECT::default();
+        GetClientRect(lv, &mut r).ok()?;
+        let (mut vm, mut icon) = (FOLDERVIEWMODE::default(), 0i32);
+        fv.GetViewModeAndIconSize(&mut vm, &mut icon).ok()?;
+        let dpi = GetDpiForWindow(lv) as i32;
+        Some((r.right - r.left, (icon * dpi + 48) / 96))
+    }
 
     fn rect(r: RECT) -> WireRect {
         WireRect { x: r.left, y: r.top, w: r.right - r.left, h: r.bottom - r.top }
@@ -191,6 +220,7 @@ mod imp {
             fv.GetSpacing(&mut spacing).map_err(|e| map_err("GetSpacing", e))?;
 
             let count = fv.ItemCount(SVGIO_ALLVIEW).map_err(|e| map_err("ItemCount", e))?;
+            let flip = mirrored(view_hwnd, &fv);
             let mut items = Vec::with_capacity(count as usize);
             for i in 0..count {
                 let pidl: *mut ITEMIDLIST = fv.Item(i).map_err(|e| map_err("IFolderView::Item", e))?;
@@ -202,7 +232,8 @@ mod imp {
                 let path = si.GetDisplayName(SIGDN_DESKTOPABSOLUTEPARSING).map(|p| take_pwstr(p)).unwrap_or_default();
                 let mask = SFGAO_LINK | SFGAO_FOLDER | SFGAO_FILESYSTEM | SFGAO_HIDDEN | SFGAO_STREAM;
                 let attrs = si.GetAttributes(mask).map(|a| a.0).unwrap_or(0);
-                items.push(WireItem { name, parsing_path: path, attributes: attrs, position: WirePoint { x: pos.x, y: pos.y } });
+                let x = flip.map_or(pos.x, |(width, icon)| mirror_x(pos.x, width, icon));
+                items.push(WireItem { name, parsing_path: path, attributes: attrs, position: WirePoint { x, y: pos.y } });
             }
 
             Ok(ScanPayload {
@@ -238,11 +269,14 @@ mod imp {
         }
         let _apt = Apartment::enter()?;
         unsafe {
-            let (fv, _) = desktop_view()?;
+            // Physical pixels for the mirror width, like the scan (this thread only).
+            let _ = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            let (fv, view_hwnd) = desktop_view()?;
             let flags = fv.GetCurrentFolderFlags().map_err(|e| map_err("GetCurrentFolderFlags", e))?;
             if flags & (FWF_AUTOARRANGE.0 as u32) != 0 {
                 return Err("auto-arrange-on: Explorer ignores positions while Auto arrange is on".into());
             }
+            let flip = mirrored(view_hwnd, &fv);
             // Resolve ids against a fresh enumeration so we never act on stale indices.
             let count = fv.ItemCount(SVGIO_ALLVIEW).map_err(|e| map_err("ItemCount", e))?;
             let mut paths = Vec::with_capacity(count as usize);
@@ -263,7 +297,8 @@ mod imp {
                 match fv.Item(*i as i32) {
                     Ok(pidl) => {
                         pidls.push(pidl);
-                        points.push(POINT { x: to.x, y: to.y });
+                        let x = flip.map_or(to.x, |(width, icon)| mirror_x(to.x, width, icon));
+                        points.push(POINT { x, y: to.y });
                     }
                     Err(e) => {
                         free(&pidls);
@@ -418,6 +453,19 @@ mod id_tests {
     }
 
     #[test]
+    fn mirror_matches_arabic_windows() {
+        // Measured on Arabic Windows 11, 3840 px desktop at 150 % (icon 20 -> 30 px, cell 112 px, 41 px either side):
+        // Explorer's 153 is the icon at 3657 (cell 3616-3728); its 3625 is the icon at 185 (cell 144-256).
+        assert_eq!(mirror_x(153, 3840, 30), 3657);
+        assert_eq!(mirror_x(153, 3840, 30) - 41, 3616);
+        assert_eq!(mirror_x(3625, 3840, 30) - 41, 144);
+        // A write turns it back to what Explorer expects.
+        for x in [0, 153, 1049, 3625] {
+            assert_eq!(mirror_x(mirror_x(x, 3840, 30), 3840, 30), x);
+        }
+    }
+
+    #[test]
     fn match_moves_is_all_or_nothing() {
         let ids = ids_for(&["C:\\a.lnk".into(), "C:\\b.lnk".into()]);
         let mv = |id: &str, x| MoveIn { id: id.into(), to: WirePoint { x, y: 2 } };
@@ -441,6 +489,9 @@ mod tests {
             "items={} monitors={} spacing={}x{} autoArrange={} snap={} iconSize={} window={:?}",
             s.items.len(), s.monitors.len(), v.spacing.x, v.spacing.y, v.auto_arrange, v.snap_to_grid, v.icon_size, v.window_rect
         );
+        for i in &s.items {
+            println!("ITEM\t{}\t{}\t{}", i.name, i.position.x, i.position.y);
+        }
         assert!(!s.monitors.is_empty());
         assert!(!s.items.is_empty());
         assert!(s.items.iter().all(|i| !i.parsing_path.is_empty()));

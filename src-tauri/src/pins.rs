@@ -107,7 +107,7 @@ fn watch(app: AppHandle) {
                 continue;
             }
             if w.is_minimized().unwrap_or(false) {
-                let _ = w.unminimize();
+                show_quietly(&w);
             }
             let pos = tauri::PhysicalPosition::new(s.x, s.y);
             let size = tauri::PhysicalSize::new(s.w.max(1) as u32, s.h.max(1) as u32);
@@ -117,14 +117,29 @@ fn watch(app: AppHandle) {
             if w.inner_size().ok() != Some(size) {
                 let _ = w.set_size(size);
             }
-            if !w.is_visible().unwrap_or(false) {
-                let _ = w.show();
-            }
+            // Owned and never-active before it is first shown, so showing it can't make it the desktop's last active window.
             keep_on_desktop(&w);
+            if !w.is_visible().unwrap_or(false) {
+                show_quietly(&w);
+            }
             crate::island::sit_on_desktop(&w);
         }
         std::thread::sleep(std::time::Duration::from_millis(300));
     }
+}
+
+/// Shows (or brings back from minimised) a desktop window without making it the active window. The toolkit's show()
+/// and unminimize() activate it, and Windows then remembers it as the desktop's last active window: Win+D activates the
+/// desktop, Windows passed that on to the notch, and with another window active the next Win+D minimised again instead
+/// of bringing the apps back.
+pub(crate) fn show_quietly(w: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    if let Ok(h) = w.hwnd() {
+        use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE};
+        let _ = unsafe { ShowWindow(windows::Win32::Foundation::HWND(h.0), SW_SHOWNOACTIVATE) };
+        return;
+    }
+    let _ = w.show();
 }
 
 /// Owned by the desktop window, as desktop widgets are: "Show desktop" (Win+D) then leaves it alone instead of
@@ -133,9 +148,16 @@ pub(crate) fn keep_on_desktop(w: &tauri::WebviewWindow) {
     #[cfg(windows)]
     unsafe {
         use windows::Win32::Foundation::HWND;
-        use windows::Win32::UI::WindowsAndMessaging::{GetWindow, SetWindowLongPtrW, GWLP_HWNDPARENT, GW_OWNER};
+        use windows::Win32::UI::WindowsAndMessaging::{GetWindow, GetWindowLongPtrW, SetWindowLongPtrW, GWLP_HWNDPARENT, GWL_EXSTYLE, GW_OWNER, WS_EX_NOACTIVATE};
         let Ok(h) = w.hwnd() else { return };
         let me = HWND(h.0);
+        // Never the active window, also not when Windows picks one itself: after Win+D it made the notch active, and an
+        // active window other than the desktop ends "Show desktop", so the next Win+D minimised again instead of bringing
+        // the apps back. Clicks still reach it. Checked every round: the window toolkit may set the extended style again.
+        let ex = GetWindowLongPtrW(me, GWL_EXSTYLE) as u32;
+        if ex & WS_EX_NOACTIVATE.0 == 0 {
+            SetWindowLongPtrW(me, GWL_EXSTYLE, (ex | WS_EX_NOACTIVATE.0) as isize);
+        }
         let Some(desktop) = crate::desktop_layer::icon_window() else { return };
         if GetWindow(me, GW_OWNER).ok() != Some(desktop) {
             SetWindowLongPtrW(me, GWLP_HWNDPARENT, desktop.0 as isize);

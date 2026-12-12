@@ -39,13 +39,59 @@ pub async fn copy_text(text: String) -> Result<(), String> {
 }
 
 fn put_clipboard(text: String) -> Result<(), String> {
+    const CF_UNICODETEXT: u32 = 13;
+    let w: Vec<u8> = text.encode_utf16().chain([0]).flat_map(|c| c.to_le_bytes()).collect();
+    put_formats(vec![(CF_UNICODETEXT, w)])
+}
+
+/// Files on the clipboard the way Explorer's Copy puts them (paste in a folder, a chat, an email copies them).
+#[tauri::command]
+pub async fn copy_files(paths: Vec<String>) -> Result<(), String> {
+    let paths: Vec<String> = paths.into_iter().map(|p| p.trim().to_string()).filter(|p| !p.is_empty() && std::path::Path::new(p).exists()).collect();
+    if paths.is_empty() {
+        return Err("It is not there any more".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || put_formats(file_formats(&paths))).await.map_err(|e| e.to_string())?
+}
+
+/// CF_HDROP (a DROPFILES header, then each path in UTF-16 with a 0, then one more 0) and "Preferred DropEffect" = copy.
+fn file_formats(paths: &[String]) -> Vec<(u32, Vec<u8>)> {
+    const CF_HDROP: u32 = 15;
+    let mut drop: Vec<u8> = Vec::new();
+    for v in [20u32, 0, 0, 0, 1] {
+        drop.extend_from_slice(&v.to_le_bytes()); // pFiles = 20, pt = (0, 0), fNC = 0, fWide = 1
+    }
+    for p in paths {
+        drop.extend(p.encode_utf16().chain([0]).flat_map(|c| c.to_le_bytes()));
+    }
+    drop.extend_from_slice(&[0, 0]);
+    let mut out = vec![(CF_HDROP, drop)];
+    if let Some(effect) = registered("Preferred DropEffect") {
+        out.push((effect, 1u32.to_le_bytes().to_vec())); // DROPEFFECT_COPY
+    }
+    out
+}
+
+fn registered(name: &str) -> Option<u32> {
+    #[cfg(windows)]
+    unsafe {
+        let n = windows::core::HSTRING::from(name);
+        let id = windows::Win32::System::DataExchange::RegisterClipboardFormatW(&n);
+        return (id != 0).then_some(id);
+    }
+    #[allow(unreachable_code)]
+    {
+        let _ = name;
+        None
+    }
+}
+
+fn put_formats(items: Vec<(u32, Vec<u8>)>) -> Result<(), String> {
     #[cfg(windows)]
     unsafe {
         use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL};
         use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
         use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
-        const CF_UNICODETEXT: u32 = 13;
-        let w: Vec<u16> = text.encode_utf16().chain([0]).collect();
         let mut opened = false;
         for _ in 0..10 {
             if OpenClipboard(None).is_ok() {
@@ -59,26 +105,29 @@ fn put_clipboard(text: String) -> Result<(), String> {
         }
         let done = (|| -> Result<(), String> {
             EmptyClipboard().map_err(|e| e.to_string())?;
-            let h: HGLOBAL = GlobalAlloc(GMEM_MOVEABLE, w.len() * 2).map_err(|e| e.to_string())?;
-            let p = GlobalLock(h) as *mut u16;
-            if p.is_null() {
-                let _ = GlobalFree(Some(h));
-                return Err("Out of memory".into());
+            for (format, bytes) in &items {
+                let h: HGLOBAL = GlobalAlloc(GMEM_MOVEABLE, bytes.len()).map_err(|e| e.to_string())?;
+                let p = GlobalLock(h) as *mut u8;
+                if p.is_null() {
+                    let _ = GlobalFree(Some(h));
+                    return Err("Out of memory".into());
+                }
+                std::ptr::copy_nonoverlapping(bytes.as_ptr(), p, bytes.len());
+                let _ = GlobalUnlock(h);
+                if let Err(e) = SetClipboardData(*format, Some(HANDLE(h.0))) {
+                    let _ = GlobalFree(Some(h));
+                    return Err(e.to_string());
+                }
+                // the clipboard owns this one now
             }
-            std::ptr::copy_nonoverlapping(w.as_ptr(), p, w.len());
-            let _ = GlobalUnlock(h);
-            if let Err(e) = SetClipboardData(CF_UNICODETEXT, Some(HANDLE(h.0))) {
-                let _ = GlobalFree(Some(h));
-                return Err(e.to_string());
-            }
-            Ok(()) // the clipboard owns the memory now
+            Ok(())
         })();
         let _ = CloseClipboard();
         return done;
     }
     #[allow(unreachable_code)]
     {
-        let _ = text;
+        let _ = items;
         Err("Not supported here".into())
     }
 }
@@ -447,6 +496,17 @@ mod win {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn files_go_on_the_clipboard_like_explorer_copy() {
+        let f = file_formats(&["C:\\a.txt".into(), "D:\\b".into()]);
+        let (format, bytes) = &f[0];
+        assert_eq!(*format, 15);
+        assert_eq!(&bytes[..4], &20u32.to_le_bytes());
+        assert_eq!(&bytes[16..20], &1u32.to_le_bytes(), "wide paths");
+        let text: Vec<u16> = bytes[20..].chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        assert_eq!(String::from_utf16_lossy(&text), "C:\\a.txt\0D:\\b\0\0");
+    }
 
     #[test]
     fn brands_from_names() {

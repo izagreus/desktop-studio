@@ -27,6 +27,9 @@ pub struct LayerState {
     /// destroys our window with its parent but Tauri may keep the old label registered.
     pub label: Mutex<String>,
     pub counter: std::sync::atomic::AtomicU32,
+    /// Display scale of the screen when the layer was made. The layer is a child window, so Windows never tells it
+    /// the scale changed: the watcher makes it again when it differs.
+    pub scale: Mutex<f64>,
 }
 
 fn is_layer_label(l: &str) -> bool {
@@ -279,12 +282,7 @@ fn build(app: &AppHandle, label: &str, view: &str, b: Bounds, transparent: bool,
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
     }
-    let scale = app
-        .monitor_from_point(b.x as f64 + 1.0, b.y as f64 + 1.0)
-        .ok()
-        .flatten()
-        .map(|m| m.scale_factor())
-        .unwrap_or(1.0);
+    let scale = scale_at(app, b);
     WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("index.html?view={view}").into()))
         .title(if view == "edit" { "Desktop Studio · Edit desktop" } else { "Desktop Studio layer" })
         .decorations(false)
@@ -300,6 +298,11 @@ fn build(app: &AppHandle, label: &str, view: &str, b: Bounds, transparent: bool,
         .inner_size(b.w as f64 / scale, b.h as f64 / scale)
         .build()
         .map_err(|e| e.to_string())
+}
+
+/// Display scale (1 = 100 %) of the screen at the top left of `b`, read fresh from Windows each time.
+fn scale_at(app: &AppHandle, b: Bounds) -> f64 {
+    app.monitor_from_point(b.x as f64 + 1.0, b.y as f64 + 1.0).ok().flatten().map(|m| m.scale_factor()).unwrap_or(1.0)
 }
 
 /// Create the layer window and embed it behind the icons. Returns the Progman handle it was embedded under.
@@ -349,6 +352,7 @@ pub async fn layer_show(app: AppHandle, state: tauri::State<'_, LayerState>, bou
     }
     *state.desired.lock().map_err(|e| e.to_string())? = Some((bounds, transparent));
     *state.progman.lock().map_err(|e| e.to_string())? = progman;
+    *state.scale.lock().map_err(|e| e.to_string())? = scale_at(&app, bounds);
     Ok(())
 }
 
@@ -380,7 +384,10 @@ pub fn start_watcher(app: AppHandle) {
                     .and_then(|w| w.hwnd().ok())
                     .map(|h| host::layer_healthy(h.0 as isize))
                     .unwrap_or(false);
-                if window_ok && now == stored {
+                // Another display scale with the same resolution: the page would stay drawn at the old scale.
+                let built = *state.scale.lock().unwrap();
+                let rescaled = built > 0.0 && (scale_at(&app, bounds) - built).abs() > 0.01;
+                if window_ok && now == stored && !rescaled {
                     failures = 0;
                     if let Some(h) = app.get_webview_window(&label).and_then(|w| w.hwnd().ok()) {
                         host::keep_on_top(h.0 as isize);
@@ -395,6 +402,7 @@ pub fn start_watcher(app: AppHandle) {
                 match tauri::async_runtime::block_on(show_inner(&app, bounds, transparent)) {
                     Ok(progman) => {
                         *state.progman.lock().unwrap() = progman;
+                        *state.scale.lock().unwrap() = scale_at(&app, bounds);
                         failures = 0;
                         side_forget(&app); // the app makes the other screens' layers again on this event
                         let _ = app.emit_to("main", "layer-restored", ());
@@ -606,7 +614,7 @@ fn side_edit_label(key: &str) -> String {
 #[derive(Default)]
 pub struct SideState {
     /// key -> (window label, bounds, transparent)
-    pub shown: Mutex<std::collections::HashMap<String, (String, Bounds, bool)>>,
+    pub shown: Mutex<std::collections::HashMap<String, (String, Bounds, bool, f64)>>,
     pub scenes: Mutex<std::collections::HashMap<String, Value>>,
     pub counter: std::sync::atomic::AtomicU32,
     /// One side_show at a time: two at once (the app starting) would each make a layer for the same screen.
@@ -620,8 +628,9 @@ pub async fn side_show(app: AppHandle, key: String, bounds: Bounds, transparent:
     let side = app.state::<SideState>();
     let _one = side.building.lock().unwrap_or_else(|p| p.into_inner());
     let old = side.shown.lock().map_err(|e| e.to_string())?.get(&key).cloned();
-    if let Some((label, b, tr)) = &old {
-        if *b == bounds && *tr == transparent && app.get_webview_window(label).is_some() {
+    if let Some((label, b, tr, k)) = &old {
+        // Same place, same look and same display scale: nothing to do.
+        if *b == bounds && *tr == transparent && (*k - scale_at(&app, bounds)).abs() <= 0.01 && app.get_webview_window(label).is_some() {
             return Ok(());
         }
         if let Some(w) = app.get_webview_window(label) {
@@ -648,7 +657,7 @@ pub async fn side_show(app: AppHandle, key: String, bounds: Bounds, transparent:
         if crate::clean::active(&app) {
             crate::clean::hide_window(&win);
         }
-        side.shown.lock().map_err(|e| e.to_string())?.insert(key, (label, bounds, transparent));
+        side.shown.lock().map_err(|e| e.to_string())?.insert(key, (label, bounds, transparent, scale_at(&app, bounds)));
         Ok(())
     }
     #[cfg(not(windows))]
@@ -663,7 +672,7 @@ pub async fn side_show(app: AppHandle, key: String, bounds: Bounds, transparent:
 pub fn side_keep(app: AppHandle, keep: Vec<String>) {
     let side = app.state::<SideState>();
     let Ok(mut shown) = side.shown.lock() else { return };
-    shown.retain(|key, (label, _, _)| {
+    shown.retain(|key, (label, _, _, _)| {
         let stay = keep.contains(key);
         if !stay {
             if let Some(w) = app.get_webview_window(label) {
@@ -681,7 +690,7 @@ pub fn side_keep(app: AppHandle, keep: Vec<String>) {
 pub fn side_forget(app: &AppHandle) {
     let side = app.state::<SideState>();
     if let Ok(mut shown) = side.shown.lock() {
-        for (label, _, _) in shown.values() {
+        for (label, _, _, _) in shown.values() {
             if let Some(w) = app.get_webview_window(label) {
                 let _ = w.destroy();
             }

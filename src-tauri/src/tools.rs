@@ -257,7 +257,11 @@ fn hidden(e: &std::fs::DirEntry) -> bool {
 #[tauri::command]
 pub async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
     let owner = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
-    tauri::async_runtime::spawn_blocking(move || pick_folder_now(owner)).await.map_err(|e| e.to_string())?
+    // On a thread of its own: the shared worker threads may already be set up for COM in the other mode (sound code),
+    // and Windows then refused the dialog ("Cannot change thread mode", 0x80010106), so "Choose folder…" did nothing.
+    tauri::async_runtime::spawn_blocking(move || std::thread::spawn(move || pick_folder_now(owner)).join().map_err(|_| "the folder window failed".to_string())?)
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[cfg(windows)]
@@ -285,6 +289,45 @@ fn pick_folder_now(owner: isize) -> Result<Option<String>, String> {
 }
 #[cfg(not(windows))]
 fn pick_folder_now(_: isize) -> Result<Option<String>, String> {
+    Err("Windows only".into())
+}
+
+/// Drags a file out of a folder widget, like dragging it from Explorer: drop it on a folder, an app or a chat.
+/// Called while the mouse button is still down; Windows then runs the drag (and draws its picture) until it is let go.
+/// Runs on the main thread, which is set up for drag and drop; Windows keeps the app's windows working meanwhile.
+#[tauri::command]
+pub async fn drag_file(app: AppHandle, window: tauri::Window, path: String) -> Result<(), String> {
+    let p = path.trim().to_string();
+    if !Path::new(&p).exists() {
+        return Err("It is not there any more".into());
+    }
+    let hwnd = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(drag_now(hwnd, &p));
+    })
+    .map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || rx.recv().map_err(|e| e.to_string())?).await.map_err(|e| e.to_string())?
+}
+
+#[cfg(windows)]
+fn drag_now(hwnd: isize, path: &str) -> Result<(), String> {
+    use windows::core::HSTRING;
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::Com::IDataObject;
+    use windows::Win32::System::Ole::{DROPEFFECT_COPY, DROPEFFECT_LINK};
+    use windows::Win32::UI::Shell::{BHID_DataObject, IShellItem, SHCreateItemFromParsingName, SHDoDragDrop};
+    unsafe {
+        let item: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(path), None).map_err(|e| e.to_string())?;
+        let data: IDataObject = item.BindToHandler(None, &BHID_DataObject).map_err(|e| e.to_string())?;
+        // Copy (or a shortcut with Alt), never move: the file stays where it is.
+
+        SHDoDragDrop(Some(HWND(hwnd as *mut _)), &data, None, DROPEFFECT_COPY | DROPEFFECT_LINK).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+}
+#[cfg(not(windows))]
+fn drag_now(_: isize, _: &str) -> Result<(), String> {
     Err("Windows only".into())
 }
 

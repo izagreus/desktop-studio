@@ -200,11 +200,32 @@ pub fn toggle_skip(app: &AppHandle) {
 
 /// Always on top (above apps) or back down to sit on the desktop. Through the window toolkit, which keeps its own
 /// always-on-top flag and puts it back when it changes the window: setting the style directly lasts only until then.
+/// The toolkit's flag is not enough: the window is owned by the desktop window, and when the desktop is clicked Windows
+/// moves it down with its owner and drops the real always-on-top style while the flag still says "on". The notch then
+/// sat behind apps until the setting was turned off and on. So the real style is read and put back when it is lost.
 fn set_topmost(w: &tauri::WebviewWindow, on: bool) {
+    WANT_TOP.store(on, std::sync::atomic::Ordering::Relaxed);
     if w.is_always_on_top().ok() != Some(on) {
         let _ = w.set_always_on_top(on);
+        return;
+    }
+    #[cfg(windows)]
+    if let Ok(h) = w.hwnd() {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_EX_TOPMOST,
+        };
+        let h = HWND(h.0);
+        let real = unsafe { GetWindowLongPtrW(h, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0;
+        if real != on {
+            // The toolkit's flag already matches `on`, so it keeps this and does not undo it.
+            let _ = unsafe { SetWindowPos(h, Some(if on { HWND_TOPMOST } else { HWND_NOTOPMOST }), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+        }
     }
 }
+
+/// "Above apps" is on right now: the window refuses being moved out of the always-on-top band (see bare::hook).
+static WANT_TOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Only the top centre `size` (logical px) of the window exists for the mouse and the eye.
 /// Cuts the window to the size the page last asked for. The size is read and the region set under one lock:
@@ -279,7 +300,7 @@ mod bare {
     use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
     use windows::Win32::UI::WindowsAndMessaging::{
         GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_STYLE, STYLESTRUCT, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SWP_NOZORDER, WM_NCACTIVATE, WM_NCPAINT, WM_STYLECHANGING, WS_CAPTION, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
+        SWP_NOZORDER, SET_WINDOW_POS_FLAGS, HWND_TOPMOST, WINDOWPOS, WM_WINDOWPOSCHANGING, WM_NCACTIVATE, WM_NCPAINT, WM_STYLECHANGING, WS_CAPTION, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
     };
     /// Undocumented: themed caption and frame painting.
     const WM_NCUAHDRAWCAPTION: u32 = 0xAE;
@@ -294,6 +315,14 @@ mod bare {
             WM_NCPAINT | WM_NCUAHDRAWCAPTION | WM_NCUAHDRAWFRAME => return LRESULT(0),
             // -1: change the state without painting (documented).
             WM_NCACTIVATE => return DefSubclassProc(h, msg, w, LPARAM(-1)),
+            // Above apps: a move out of the always-on-top band (Windows taking it down with its owner, the desktop,
+            // when the desktop is clicked) stays in the band instead. The watcher still checks every 250 ms.
+            WM_WINDOWPOSCHANGING if l.0 != 0 && super::WANT_TOP.load(std::sync::atomic::Ordering::Relaxed) => {
+                let p = &mut *(l.0 as *mut WINDOWPOS);
+                if p.flags & SWP_NOZORDER == SET_WINDOW_POS_FLAGS(0) && p.hwndInsertAfter != HWND_TOPMOST {
+                    p.hwndInsertAfter = HWND_TOPMOST;
+                }
+            }
             WM_STYLECHANGING if w.0 as i32 == GWL_STYLE.0 && l.0 != 0 => {
                 let s = &mut *(l.0 as *mut STYLESTRUCT);
                 s.styleNew = style(s.styleNew);
@@ -317,17 +346,63 @@ pub(crate) fn sit_on_desktop(w: &tauri::WebviewWindow) {
     #[cfg(windows)]
     unsafe {
         use windows::Win32::Foundation::HWND;
-        use windows::Win32::UI::WindowsAndMessaging::{GetWindow, GetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, GW_HWNDPREV, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_EX_TOPMOST};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GetWindow, GetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, GW_HWNDNEXT, GW_HWNDPREV, GW_OWNER, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_EX_TOPMOST,
+        };
+        /// A window of an app on screen, as the task switcher counts them: shown, not minimised, not hidden by Windows
+        /// (cloaked), not a tool window, owned by nobody, and with a size.
+        unsafe fn is_app_window(h: HWND) -> bool {
+            use windows::Win32::Foundation::RECT;
+            use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+            use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, IsIconic, IsWindowVisible, WS_EX_TOOLWINDOW};
+            if !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() || GetWindow(h, GW_OWNER).is_ok_and(|o| !o.is_invalid()) {
+                return false;
+            }
+            if GetWindowLongPtrW(h, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 != 0 {
+                return false;
+            }
+            let mut cloaked = 0u32;
+            let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut u32 as *mut _, 4);
+            let mut r = RECT::default();
+            cloaked == 0 && GetWindowRect(h, &mut r).is_ok() && r.right > r.left && r.bottom > r.top
+        }
         let Ok(h) = w.hwnd() else { return };
         let me = HWND(h.0);
         let Some(desktop) = crate::desktop_layer::icon_window() else { return };
-        let prev = GetWindow(desktop, GW_HWNDPREV).unwrap_or_default();
-        if prev == me {
+        // Already in the run of desktop-owned windows (widgets, notch) right above the desktop: in place. Looking only
+        // at the one window above the desktop made two widgets swap places every round for good, and that endless
+        // reordering made Windows forget which apps a second Win+D should bring back.
+        let mut prev = GetWindow(desktop, GW_HWNDPREV).unwrap_or_default();
+        while !prev.is_invalid() && GetWindow(prev, GW_OWNER).ok() == Some(desktop) {
+            if prev == me {
+                return;
+            }
+            prev = GetWindow(prev, GW_HWNDPREV).unwrap_or_default();
+        }
+        // Only when an app window someone can see is under it. While "Show desktop" (Win+D) is on, every app is
+        // minimised, so nothing moves then: reordering windows at that moment made Windows forget which apps the next
+        // Win+D should bring back.
+        let mut below = GetWindow(me, GW_HWNDNEXT).unwrap_or_default();
+        let mut covers_app = false;
+        while !below.is_invalid() && below != desktop {
+            if is_app_window(below) {
+                covers_app = true;
+                break;
+            }
+            below = GetWindow(below, GW_HWNDNEXT).unwrap_or_default();
+        }
+        if !covers_app {
             return;
         }
-        // Behind the window that is just above the desktop; if that one is always-on-top, the top of the normal ones.
-        let topmost = prev.is_invalid() || GetWindowLongPtrW(prev, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0;
-        let _ = SetWindowPos(me, Some(if topmost { HWND_TOP } else { prev }), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        // Behind the window that is just above the desktop. When nothing normal is above it (the desktop was raised by
+        // "Show desktop", or only always-on-top windows are), leave the window where it is: being owned by the desktop
+        // already keeps it above the desktop. Moving it to the top of the normal windows here (as before) left the
+        // widgets in front of every app once the apps came back, and moving windows while the desktop is shown makes
+        // Windows forget which apps a second Win+D should bring back.
+        if prev.is_invalid() || GetWindowLongPtrW(prev, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 {
+            return;
+        }
+        let _ = SetWindowPos(me, Some(prev), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
     #[cfg(not(windows))]
     let _ = w;
@@ -475,9 +550,9 @@ fn watch(app: AppHandle) {
             // Never minimised on purpose (no minimise button). If something still did it, bring it back and hide/show
             // it once: WebView2 pauses a minimised page, and a plain restore could leave the notch frozen.
             if w.is_minimized().unwrap_or(false) {
-                let _ = w.unminimize();
+                crate::pins::show_quietly(&w);
                 let _ = w.hide();
-                let _ = w.show();
+                crate::pins::show_quietly(&w);
             }
             // Above apps: over everything except exclusive full screen and the apps the user hid it from (Ctrl+Alt+I).
             let over = above && !exclusive_on_main() && {
@@ -492,7 +567,7 @@ fn watch(app: AppHandle) {
             };
             let rest = !over && fullscreen_on_main();
             if !w.is_visible().unwrap_or(false) {
-                let _ = w.show();
+                crate::pins::show_quietly(&w);
             }
             if rest != resting {
                 resting = rest;

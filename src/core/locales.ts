@@ -495,6 +495,8 @@ export const TEXTS: Record<string, [ar: string, zh: string, fr: string, es: stri
   "Unmute {app}": ["إلغاء كتم {app}","取消 {app} 的静音","Rétablir le son de {app}","Activar el sonido de {app}"],
   "PC parts": ["قطع الجهاز","电脑配件","Composants du PC","Componentes del PC"],
   "This PC": ["هذا الجهاز","这台电脑","Ce PC","Este PC"],
+  "Open folder": ["فتح المجلد","打开文件夹","Ouvrir le dossier","Abrir carpeta"],
+  "Copy": ["نسخ","复制","Copier","Copiar"],
   "Copied ✓": ["تم النسخ ✓","已复制 ✓","Copié ✓","Copiado ✓"],
   "Motherboard": ["اللوحة الأم","主板","Carte mère","Placa base"],
   "Drive": ["القرص","硬盘","Disque","Unidad"],

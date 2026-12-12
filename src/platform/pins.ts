@@ -4,7 +4,7 @@ import type { Widget, WidgetKind } from "../core/widgets";
 const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 const call = async <T>(cmd: string, args?: Record<string, unknown>) => (await import("@tauri-apps/api/core")).invoke<T>(cmd, args);
 
-export const PINNED: ReadonlySet<WidgetKind> = new Set<WidgetKind>(["mixer", "specs"]);
+export const PINNED: ReadonlySet<WidgetKind> = new Set<WidgetKind>(["mixer", "specs", "folder"]);
 /** The window label for a widget, as pins.rs makes it. */
 export const labelOf = (id: string) => "pin-" + id.replace(/[^A-Za-z0-9_-]/g, "_");
 export interface Spot { id: string; x: number; y: number; w: number; h: number; widget: Widget }
