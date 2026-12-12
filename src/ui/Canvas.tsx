@@ -5,6 +5,8 @@ import { UNSORTED } from "../core/layout";
 import type { DesktopItem, Rect } from "../core/types";
 import { t } from "../core/i18n";
 import { clampCell, noGlass, weatherKey } from "../core/widgets";
+import { wallFor } from "../core/wallpapers";
+import { screenKey } from "../platform/desktopLayer";
 import type { Studio } from "./useStudio";
 import { WallpaperView } from "./WallpaperView";
 import { WidgetFace } from "./WidgetFace";
@@ -101,7 +103,7 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
           <div key={m.id} className={`monitor ${active ? "active" : ""}`}
             style={{ left: vx(b.x), top: vy(b.y), width: b.w * scale, height: b.h * scale, clipPath: gl || gr || gt || gb ? `inset(${gt ? 0 : -G}px ${gr ? 0 : -G}px ${gb ? 0 : -G}px ${gl ? 0 : -G}px)` : undefined }}
             onClick={(e) => { e.stopPropagation(); if (m.id !== s.opts.monitorId) s.setArrange({ monitorId: m.id }); }}>
-            {active && s.wallpaper && <WallpaperView still wall={s.wallpaper} screen={{ w: Math.max(1, Math.round(m.bounds.w * scale * devicePixelRatio)), h: Math.max(1, Math.round(m.bounds.h * scale * devicePixelRatio)) }} />}
+            {(() => { const wp = wallFor(screenKey(m.id), active, s.wallpaper, s.wallScreens); return wp && <WallpaperView still wall={wp} screen={{ w: Math.max(1, Math.round(m.bounds.w * scale * devicePixelRatio)), h: Math.max(1, Math.round(m.bounds.h * scale * devicePixelRatio)) }} />; })()}
             <div className="taskbar" style={{ top: (m.work.y + m.work.h - m.bounds.y) * scale, height: Math.max(0, (m.bounds.y + m.bounds.h - (m.work.y + m.work.h)) * scale) }} />
             {s.islandMode !== "off" && m.id === s.islandScreen && <span className={`pv-notch ${s.islandMode}`} title={t("Notch and island")} />}
             <span className="monitor-tag">{m.primary ? `${t("Primary")} · ` : ""}{m.bounds.w}×{m.bounds.h} · {Math.round((m.dpi / 96) * 100)}%</span>

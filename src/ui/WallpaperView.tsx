@@ -1,6 +1,6 @@
 // Draws the chosen wallpaper, on the desktop layer and (still) in the app's preview.
 import { useEffect, useRef, useState } from "react";
-import { AUTO_LEVELS, autoRange, autoStep, SCENES, sceneSize, type AutoState, type PcHints, type Wallpaper } from "../core/wallpapers";
+import { AUTO_LEVELS, autoRange, autoStep, SCENES, sceneSize, sharedRange, type AutoState, type PcHints, type Wallpaper } from "../core/wallpapers";
 import { fileUrl, walls } from "../platform/walls";
 
 const FRAME_MS = 1000 / 30;
@@ -141,23 +141,27 @@ export function sceneThumb(id: string): string {
   return thumbs.get(id)!;
 }
 
-/** Movement rests while nobody can see the desktop. */
-function useCovered(active: boolean) {
+type Screen = { x?: number; y?: number; w: number; h: number };
+/** Movement rests while nobody can see this screen's desktop. */
+function useCovered(active: boolean, at: Screen) {
+  const where = at.x === undefined || at.y === undefined ? undefined : { x: at.x, y: at.y, w: at.w, h: at.h };
+  const key = where ? `${where.x},${where.y},${where.w},${where.h}` : "";
   const [covered, setCovered] = useState(false);
   useEffect(() => {
     if (!active) { setCovered(false); return; }
-    const ask = () => void walls.covered().then(setCovered).catch(() => {});
+    const ask = () => void walls.covered(where).then(setCovered).catch(() => {});
     ask();
     const t = setInterval(ask, 2000);
     return () => clearInterval(t);
-  }, [active]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, key]);
   return covered;
 }
 
 /** Auto quality for a moving scene: starts from what the PC is (or what it found last time), then follows how it keeps up. */
-function useAuto(screenH: number) {
+function useAuto(screenH: number, playing = 1) {
   const battery = useOnBattery();
-  const range = autoRange(pcHints(screenH, battery));
+  const range = sharedRange(autoRange(pcHints(screenH, battery)), playing);
   const [st, setSt] = useState<AutoState>(() => {
     try {
       // Only what was found with this same graphics card counts: a level learned while the app drew without the card
@@ -175,14 +179,17 @@ function useAuto(screenH: number) {
   return { ...st, level, max: range.max, set };
 }
 
-export function WallpaperView({ wall, screen, still }: { wall: Wallpaper; screen: { w: number; h: number }; still?: boolean }) {
+/** `playing`: how many screens play a moving wallpaper now (they share the graphics card). `side`: not the main screen;
+ *  on a small PC its wallpaper stands still, so a second screen never doubles the work there. */
+export function WallpaperView({ wall, screen, still, playing, side }: { wall: Wallpaper; screen: Screen; still?: boolean; playing?: number; side?: boolean }) {
+  if (side && document.documentElement.classList.contains("lite")) still = true;
   const moves = !still && (wall.type === "scene" ? wall.moving : wall.video);
-  const covered = useCovered(moves);
+  const covered = useCovered(moves, screen);
   const play = moves && !covered;
   const video = useRef<HTMLVideoElement>(null);
   const [failed, setFailed] = useState(false);
   const path = wall.type === "file" ? wall.path : "";
-  const auto = useAuto(Math.min(screen.w, screen.h));
+  const auto = useAuto(Math.min(screen.w, screen.h), playing);
   const setAutoLevel = auto.set;
   useEffect(() => setFailed(false), [path]);
   useEffect(() => { const v = video.current; if (v) { if (play) void v.play().catch(() => {}); else v.pause(); } }, [play, path]);

@@ -228,26 +228,42 @@ pub unsafe fn icon_window() -> Option<windows::Win32::Foundation::HWND> {
     host::icon_window()
 }
 
-/// Nobody can see the desktop on the layer's screen: an app is full screen, or the active window is maximised there.
-/// Moving wallpapers rest then.
+/// Nobody can see the desktop on this screen (`at`; the main layer's screen when not given): an app is full screen,
+/// or a window is maximised on it, in front or behind others. Moving wallpapers rest then, each screen on its own.
 #[tauri::command]
-pub fn desktop_covered(state: tauri::State<LayerState>) -> bool {
+pub fn desktop_covered(state: tauri::State<LayerState>, at: Option<Bounds>) -> bool {
     if crate::island::fullscreen() {
         return true;
     }
+    let Some(b) = at.or_else(|| state.desired.lock().ok().and_then(|d| d.map(|(b, _)| b))) else { return false };
     #[cfg(windows)]
     unsafe {
-        use windows::Win32::Foundation::POINT;
-        use windows::Win32::Graphics::Gdi::{MonitorFromPoint, MonitorFromWindow, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL};
-        use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, IsZoomed};
-        let Some((b, _)) = state.desired.lock().ok().and_then(|d| *d) else { return false };
-        let fg = GetForegroundWindow();
-        return !fg.is_invalid() && IsZoomed(fg).as_bool()
-            && MonitorFromWindow(fg, MONITOR_DEFAULTTONULL) == MonitorFromPoint(POINT { x: b.x + b.w / 2, y: b.y + b.h / 2 }, MONITOR_DEFAULTTONEAREST);
+        use windows::core::BOOL;
+        use windows::Win32::Foundation::{HWND, LPARAM, POINT};
+        use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+        use windows::Win32::Graphics::Gdi::{MonitorFromPoint, MonitorFromWindow, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL};
+        use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, IsIconic, IsWindowVisible, IsZoomed};
+        struct Look { screen: HMONITOR, found: bool }
+        unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
+            let look = &mut *(l.0 as *mut Look);
+            if IsWindowVisible(h).as_bool() && !IsIconic(h).as_bool() && IsZoomed(h).as_bool() {
+                // Hidden-by-Windows windows (suspended Store apps, other virtual desktops) count as not there.
+                let mut cloaked = 0u32;
+                let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut u32 as *mut _, 4);
+                if cloaked == 0 && MonitorFromWindow(h, MONITOR_DEFAULTTONULL) == look.screen {
+                    look.found = true;
+                    return BOOL(0);
+                }
+            }
+            BOOL(1)
+        }
+        let mut look = Look { screen: MonitorFromPoint(POINT { x: b.x + b.w / 2, y: b.y + b.h / 2 }, MONITOR_DEFAULTTONEAREST), found: false };
+        let _ = EnumWindows(Some(each), LPARAM(&mut look as *mut Look as isize));
+        look.found
     }
     #[cfg(not(windows))]
     {
-        let _ = state;
+        let _ = b;
         false
     }
 }

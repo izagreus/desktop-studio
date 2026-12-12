@@ -372,6 +372,32 @@ pub async fn island_set(app: AppHandle, state: tauri::State<'_, IslandState>, in
     Ok(())
 }
 
+/// The notch is open (taller than closed) and the mouse is outside it. The page closes it on "mouse left", but a
+/// window that never takes focus can miss that event (a fast move, or Win+D giving the desktop the focus) and then it
+/// stayed open and stuck; the watcher asks it to close instead.
+fn cursor_left(app: &AppHandle, w: &tauri::WebviewWindow) -> bool {
+    #[cfg(windows)]
+    {
+        let Ok(k) = w.scale_factor() else { return false };
+        let cut = app.state::<IslandState>().0.lock().map(|s| s.cut).unwrap_or_default();
+        if (cut.1 as f64) <= (SMALL.1 + 30.0) * k {
+            return false;
+        }
+        let (Ok(pos), Ok(full)) = (w.outer_position(), w.inner_size()) else { return false };
+        let mut p = windows::Win32::Foundation::POINT::default();
+        if unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut p) }.is_err() {
+            return false;
+        }
+        let x0 = pos.x + (full.width as i32 - cut.0) / 2;
+        !(p.x >= x0 && p.x < x0 + cut.0 && p.y >= pos.y && p.y < pos.y + cut.1)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, w);
+        false
+    }
+}
+
 /// Owns the window: creates it, keeps it in its place, closes it when turned off, then ends. It is never hidden: a full-screen
 /// app covers it anyway, and a wrong "full screen" answer must not make it disappear. The page only rests then.
 fn watch(app: AppHandle) {
@@ -443,9 +469,15 @@ fn watch(app: AppHandle) {
                 std::thread::sleep(std::time::Duration::from_millis(250));
                 continue;
             }
-            // Never minimised on purpose (no minimise button); "Show desktop" can do it, so bring it back.
+            // Owned by the desktop window, like the widget pins: "Show desktop" (Win+D) then leaves it alone instead of
+            // minimising it with the apps. Set again after an Explorer restart (the desktop window is new then).
+            crate::pins::keep_on_desktop(&w);
+            // Never minimised on purpose (no minimise button). If something still did it, bring it back and hide/show
+            // it once: WebView2 pauses a minimised page, and a plain restore could leave the notch frozen.
             if w.is_minimized().unwrap_or(false) {
                 let _ = w.unminimize();
+                let _ = w.hide();
+                let _ = w.show();
             }
             // Above apps: over everything except exclusive full screen and the apps the user hid it from (Ctrl+Alt+I).
             let over = above && !exclusive_on_main() && {
@@ -475,6 +507,9 @@ fn watch(app: AppHandle) {
             if front != fronted {
                 fronted = front;
                 let _ = app.emit_to("island", "island-over", front);
+            }
+            if !rest && cursor_left(&app, &w) {
+                let _ = app.emit_to("island", "island-leave", ());
             }
             if !rest {
                 let moved = place(&app, &w);

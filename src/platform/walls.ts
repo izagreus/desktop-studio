@@ -19,7 +19,8 @@ export const walls = {
   weVideos: () => (isTauri() ? call<WeVideo[]>("we_videos") : Promise.resolve<WeVideo[]>([])),
   openSite: (id: string) => call<void>("walls_open_site", { id }),
   /** A game or a maximised window hides the desktop on the layer's screen. */
-  covered: () => (isTauri() ? call<boolean>("desktop_covered") : Promise.resolve(false)),
+  /** Nobody can see this screen's desktop now (a full-screen app, or a maximised window on it). */
+  covered: (at?: { x: number; y: number; w: number; h: number }) => (isTauri() ? call<boolean>("desktop_covered", { at: at ?? null }) : Promise.resolve(false)),
 };
 
 /** Same as Tauri's convertFileSrc on Windows; the app allows only files on the list. */

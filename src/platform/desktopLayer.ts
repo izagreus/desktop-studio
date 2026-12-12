@@ -40,6 +40,10 @@ export interface LayerScene {
   wallpaper: { path: string | null; mode: number; color: string };
   /** Picked in the app, drawn over the original. */
   custom?: Wallpaper | null;
+  /** How many screens play a moving wallpaper of ours now (they share the graphics card). */
+  playing?: number;
+  /** Another screen than the main one: on a small PC its wallpaper stands still. */
+  side?: boolean;
 }
 
 export type LayerDrag = { groupId: string; x: number; y: number; w: number; h: number } | { groupId: string; reset: true };

@@ -195,3 +195,32 @@ export const SCENE_COLORS: Record<string, string[]> = {
   city: ["#e07a70", "#a060c0", "#f0b060", "#7080d8"],
   embers: ["#f07028", "#f0a848", "#d84828", "#f0c868"],
 };
+
+/** With more than one screen: the same wallpaper everywhere, or each screen its own. `other` holds the other screens'
+ *  own choice by screen key (null or missing = that screen keeps Windows' wallpaper). The main screen's is `Wallpaper`. */
+export interface WallScreens { same: boolean; other: Record<string, Wallpaper | null> }
+export const WALL_SCREENS: WallScreens = { same: false, other: {} };
+
+export function normalizeWallScreens(x: unknown): WallScreens {
+  const v = x as any;
+  const other: Record<string, Wallpaper | null> = {};
+  if (v?.other && typeof v.other === "object") for (const [k, w] of Object.entries(v.other)) { const n = normalizeWallpaper(w); if (n) other[k] = n; }
+  return { same: v?.same === true, other };
+}
+
+/** The wallpaper one screen plays: the main screen's own; another screen the same one, or its own choice. */
+export function wallFor(key: string, main: boolean, wall: Wallpaper | null, screens: WallScreens): Wallpaper | null {
+  if (main || screens.same) return wall;
+  return screens.other[key] ?? null;
+}
+
+/** Plays, rather than standing still: a moving scene or a video. */
+export const wallMoves = (w: Wallpaper | null | undefined) => !!w && (w.type === "scene" ? w.moving : w.video);
+
+/** Several moving wallpapers at once (one per screen) share the graphics card: each one's top quality comes down a
+ *  step, and Auto still lowers it further when the PC can't keep up. */
+export function sharedRange(r: { start: number; max: number }, playing: number): { start: number; max: number } {
+  if (playing <= 1) return r;
+  const max = Math.max(0, r.max - 1);
+  return { start: Math.min(r.start, max), max };
+}

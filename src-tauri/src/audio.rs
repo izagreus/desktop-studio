@@ -23,7 +23,7 @@ pub fn island_levels(app: AppHandle, on: bool) {
 
 fn run(app: AppHandle, turn: u32) {
     let alive = || TURN.load(SeqCst) == turn && app.get_webview_window("island").is_some();
-    let covered = || crate::desktop_layer::desktop_covered(app.state());
+    let covered = || crate::desktop_layer::desktop_covered(app.state(), None);
     while alive() {
         if !covered() {
             // Ends on its own when the island is covered or the sound device changes; then it is tried again.

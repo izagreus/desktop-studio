@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { tools } from "../platform/tools";
 import { t } from "../core/i18n";
 import { Confirm } from "./Confirm";
-import { USAGE_PARTS, usageShows, type UsagePart, clampNote, CLOCK_FACES, itemsToText, NOTE_ITEMS_MAX, NOTE_TEXT_MAX, NOTE_TITLE_MAX, noGlass, textToItems, type NoteItem, type Widget, type WidgetKind, type WidgetSize } from "../core/widgets";
+import { USAGE_EVERY, USAGE_PARTS, usageShows, type UsagePart, clampNote, CLOCK_FACES, itemsToText, NOTE_ITEMS_MAX, NOTE_TEXT_MAX, NOTE_TITLE_MAX, noGlass, textToItems, type NoteItem, type Widget, type WidgetKind, type WidgetSize } from "../core/widgets";
 import { searchPlaces } from "../platform/weather";
 import { allText, specs } from "../platform/specs";
 import { mixer, type MixApp } from "../platform/mixer";
@@ -215,8 +215,8 @@ export function WidgetSettings({ s, w, onStyle, onRemoved }: { s: Studio; w: Wid
         <div className="insp-sec"><h3>{t("Show")}</h3>
           {USAGE_PARTS.map((p) => <Check key={p} label={USAGE_LABELS[p]} on={usageShows(w, p)} set={(v) => set({ show: { ...w.show, [p]: v } })} />)}
           {!w.size.startsWith("l") && <small>{t("A bigger size fits more of them.")}</small>}
-          <label className="insp-range">{t("Update every")} <b dir="ltr">{t("{n} s", { n: w.every ?? 1 })}</b>
-            <input type="range" min={1} max={5} step={0.5} value={w.every ?? 1} onChange={(e) => set({ every: +e.target.value === 1 ? undefined : +e.target.value })} /></label>
+          <label className="insp-range">{t("Update every")} <b dir="ltr">{t("{n} s", { n: w.every ?? USAGE_EVERY })}</b>
+            <input type="range" min={1} max={10} step={0.5} value={w.every ?? USAGE_EVERY} onChange={(e) => set({ every: +e.target.value === USAGE_EVERY ? undefined : +e.target.value })} /></label>
           <small>{t("Quicker readings use a little more of the processor.")}</small>
           {usageShows(w, "temps") && <p className="hint">{t("Windows does not give the processor's temperature. It shows here while HWiNFO runs with Shared Memory Support on.")}</p>}
         </div>

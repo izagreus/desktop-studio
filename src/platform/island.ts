@@ -54,6 +54,8 @@ export const island = {
   onHidden: (cb: (hidden: boolean) => void) => on<boolean>("island-hidden", cb),
   /** An app window is in front, under the notch (only while it is above open apps). */
   onOver: (cb: (over: boolean) => void) => on<boolean>("island-over", cb),
+  /** The mouse is outside the open notch (the watcher saw it; the page can miss "mouse left"). */
+  onLeave: (cb: () => void) => on<null>("island-leave", () => cb()),
   /** Ctrl+Alt+I changed the apps the notch stays out of. */
   onSkip: (cb: (skip: string[]) => void) => on<string[]>("island-skip", cb),
   status: (battery: boolean, privacy: boolean) => (isTauri() ? call<IslandStatus>("island_status", { battery, privacy })

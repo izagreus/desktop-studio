@@ -233,7 +233,7 @@ export function LayerView() {
       backgroundRepeat: mode === 1 ? "repeat" : "no-repeat",
       backgroundPosition: "center",
     }}>
-      {scene.custom && <WallpaperView wall={scene.custom} screen={scene.monitor} />}
+      {scene.custom && <WallpaperView wall={scene.custom} screen={scene.monitor} playing={scene.playing} side={scene.side} />}
       <Panels scene={scene} k={k} live={live} />
     </div>
   );
@@ -508,7 +508,7 @@ export function EditView() {
         const cols = Math.max(1, wCells);
         return (
           <div key={p.groupId} style={{ ["--c" as string]: c }}>
-            {patch && <div className="edit-cover" style={patch}>{scene.custom && !scene.transparent && <WallpaperView wall={scene.custom} screen={scene.monitor} />}</div>}
+            {patch && <div className="edit-cover" style={patch}>{scene.custom && !scene.transparent && <WallpaperView wall={scene.custom} screen={scene.monitor} playing={scene.playing} side={scene.side} />}</div>}
             {free && t && <div className={`edit-slot ${bad ? "bad" : ""}`} style={{ left, top, width: bw, height: bh, borderRadius: cornerRadius(p.style ?? scene.style, bw, bh), transform: `translate(${offX}px, ${offY}px)` }} />}
             <div className={`edit-panel ${mine ? "active" : ""} ${free ? "free" : ""} ${bad ? "bad" : ""} ${focus === p.groupId && !drag ? "focus" : ""}`} onPointerDown={start(p.groupId, "move")}
               style={{ left, top, width: bw, height: bh, borderRadius: cornerRadius(p.style ?? scene.style, bw, bh), transform: `translate(${px}px, ${py}px)` }}>

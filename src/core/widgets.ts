@@ -48,7 +48,7 @@ export interface Widget {
   items?: NoteItem[];
   /** PC usage widget: what it shows (missing = the default for its size, see usageShows). */
   show?: Partial<Record<UsagePart, boolean>>;
-  /** PC usage widget: seconds between readings (missing = 1, as Task Manager). */
+  /** PC usage widget: seconds between readings (missing = USAGE_EVERY). */
   every?: number;
   /** Sound mixer widget: only these apps, while they run (their program file in lower case, "discord.exe"). Unset = every app with sound. */
   onlyApps?: string[];
@@ -56,6 +56,9 @@ export interface Widget {
 
 export type UsagePart = "cpu" | "gpu" | "ram" | "vram" | "disk" | "net" | "temps" | "graph" | "apps";
 export const USAGE_PARTS: UsagePart[] = ["cpu", "gpu", "ram", "vram", "disk", "net", "temps", "graph", "apps"];
+/** Seconds between PC usage readings when the widget has no own choice: light on weak PCs. */
+export const USAGE_EVERY = 5;
+
 /** What a PC usage widget shows: its own choice, else the processor, graphics card, memory and temperatures, and
  *  on the large size also the graph and the busiest apps. */
 export function usageShows(w: Pick<Widget, "show" | "size">, part: UsagePart): boolean {

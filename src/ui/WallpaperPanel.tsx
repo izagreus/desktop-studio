@@ -1,13 +1,13 @@
 // Wallpaper drawer: the Windows one, built-in scenes, and the user's own pictures and videos.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { normalizeWallpaper, SCENES, WALL_EVERY, WALL_SITES, type WallFile, type WallLibrary, type Wallpaper } from "../core/wallpapers";
+import { normalizeWallpaper, SCENES, WALL_EVERY, WALL_SITES, wallMoves, type WallFile, type WallLibrary, type Wallpaper } from "../core/wallpapers";
 import { t } from "../core/i18n";
 import { fileUrl, walls } from "../platform/walls";
 import { Toggle } from "./Toggle";
 import type { WeVideo } from "../platform/walls";
 import type { Studio } from "./useStudio";
 import { sceneThumb } from "./WallpaperView";
-import { desktopLayer } from "../platform/desktopLayer";
+import { desktopLayer, screenKey } from "../platform/desktopLayer";
 
 /** Loaded only while in view: a folder of 4K files would fill the memory otherwise. */
 function FileThumb({ file, on, screen, pick, forget }: { file: WallFile; on: boolean; screen: number; pick: () => void; forget?: () => void }) {
@@ -53,8 +53,41 @@ function WeThumb({ v, on, pick }: { v: WeVideo; on: boolean; pick: () => void })
   );
 }
 
+/** With more than one screen: the same wallpaper on all, or each screen its own (then pick the screen to change). */
+function ScreensPick({ s, target, setTarget }: { s: Studio; target: string; setTarget: (id: string) => void }) {
+  const ws = s.wallScreens;
+  const others = s.screens.filter((m) => m.id !== s.mainScreen);
+  const playing = ws.same ? (wallMoves(s.wallpaper) ? s.screens.length : 0)
+    : (wallMoves(s.wallpaper) ? 1 : 0) + others.filter((m) => wallMoves(ws.other[screenKey(m.id)])).length;
+  return (
+    <div className="wp-opts">
+      <h3>{t("Screens")}</h3>
+      <div className="seg small" role="group" aria-label={t("Screens")}>
+        <button className={ws.same ? "on" : ""} aria-pressed={ws.same} onClick={() => s.setWallScreens((x) => ({ ...x, same: true }))}>{t("Same on every screen")}</button>
+        <button className={!ws.same ? "on" : ""} aria-pressed={!ws.same} onClick={() => s.setWallScreens((x) => ({ ...x, same: false }))}>{t("Each screen its own")}</button>
+      </div>
+      {!ws.same && <>
+        <div className="seg small wide" role="group" aria-label={t("Screen")}>
+          {s.screens.map((m, i) => (
+            <button key={m.id} className={target === m.id ? "on" : ""} aria-pressed={target === m.id} onClick={() => setTarget(m.id)} title={`${m.bounds.w}×${m.bounds.h}`} style={{ whiteSpace: "nowrap" }}>
+              {`${i + 1}${m.id === s.mainScreen ? ` · ${t("Main")}` : ""}`}
+            </button>
+          ))}
+        </div>
+        <small>{t("Pick a screen, then its wallpaper.")}</small>
+      </>}
+      {playing > 1 && <small>{t("Moving wallpapers on more than one screen share the graphics card: each plays a little lighter, and each rests while a window fills its screen.")}</small>}
+    </div>
+  );
+}
+
 export function WallpaperPanel({ s }: { s: Studio }) {
-  const w = s.wallpaper;
+  const many = s.screens.length > 1;
+  const [target, setTarget] = useState(s.mainScreen);
+  // The main screen's wallpaper (also every screen's when they share one), or another screen's own.
+  const onMain = !many || s.wallScreens.same || target === s.mainScreen || !s.screens.some((m) => m.id === target);
+  const key = screenKey(target);
+  const w = onMain ? s.wallpaper : s.wallScreens.other[key] ?? null;
   const [weVideos, setWeVideos] = useState<WeVideo[]>([]);
   useEffect(() => { void walls.weVideos().then(setWeVideos).catch(() => {}); }, []);
   const fromWe = w?.type === "file" && weVideos.some((v) => v.path === w.path);
@@ -68,7 +101,7 @@ export function WallpaperPanel({ s }: { s: Studio }) {
     return () => window.removeEventListener("focus", load);
   }, [run]);
   const screen = s.monitor ? Math.max(s.monitor.bounds.w, s.monitor.bounds.h) : 0;
-  const set = (x: Wallpaper | null) => s.setWallpaper(x);
+  const set = (x: Wallpaper | null) => (onMain ? s.setWallpaper(x) : s.setWallScreens((ws) => ({ ...ws, other: { ...ws.other, [key]: x } })));
   const scene = w?.type === "scene" ? w : null;
   // The app starts without the graphics card when the wallpaper is still (saves memory); a moving one needs it.
   const [gpu, setGpu] = useState(true);
@@ -77,16 +110,18 @@ export function WallpaperPanel({ s }: { s: Studio }) {
   useEffect(() => { if (w) localStorage.setItem(LAST, JSON.stringify(w)); }, [w]);
   const power = (
     <Toggle on={!!w} onChange={(on) => set(on ? lastWallpaper() : null)} label={t("Use a Desktop Studio wallpaper")}
-      hint={w ? t("Off = your own wallpaper shows again") : s.weActive ? t("Off: Wallpaper Engine stays as it is") : t("Off: your own Windows wallpaper stays as it is")} />
+      hint={!onMain ? t("Off: this screen keeps its Windows wallpaper") : w ? t("Off = your own wallpaper shows again") : s.weActive ? t("Off: Wallpaper Engine stays as it is") : t("Off: your own Windows wallpaper stays as it is")} />
   );
+  const screens = many ? <ScreensPick s={s} target={onMain ? s.mainScreen : target} setTarget={setTarget} /> : null;
   if (!w) return (
-    <div className="drawer-body wp">{power}<small>{t("Optional. Groups, widgets and the island work the same without it.")}</small>
+    <div className="drawer-body wp">{screens}{power}<small>{t("Optional. Groups, widgets and the island work the same without it.")}</small>
       {weVideos.length > 0 && <small>{t("Your Wallpaper Engine videos can play here too, with glass that moves with them. Turn this on to pick one.")}</small>}
     </div>
   );
   return (
     <div className="drawer-body wp">
       {s.isLive && !s.widgetsOn && <p className="note">{t("Wallpapers need “Live layer behind icons”.")} <button className="link" onClick={() => void s.setWidgetsOn(true)}>{t("Turn on")}</button></p>}
+      {screens}
       {power}
       {moving && !gpu && <p className="note">{t("Moving wallpapers play smoothly after Desktop Studio starts again.")} <button className="link" onClick={() => void desktopLayer.restartApp()}>{t("Restart now")}</button></p>}
 
@@ -110,7 +145,7 @@ export function WallpaperPanel({ s }: { s: Studio }) {
         </div>
       )}
 
-      {w && (w.type === "scene" || lib.files.some((f) => f.path === w.path)) && (
+      {onMain && w && (w.type === "scene" || lib.files.some((f) => f.path === w.path)) && (
         <div className="wp-opts">
           <h3>{t("Change by itself")}</h3>
           <div className="seg small" role="group" aria-label={t("Change by itself")}>

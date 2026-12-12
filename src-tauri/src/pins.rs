@@ -129,7 +129,7 @@ fn watch(app: AppHandle) {
 
 /// Owned by the desktop window, as desktop widgets are: "Show desktop" (Win+D) then leaves it alone instead of
 /// minimising it with the apps. Set again if Explorer restarts (the desktop window is new then).
-fn keep_on_desktop(w: &tauri::WebviewWindow) {
+pub(crate) fn keep_on_desktop(w: &tauri::WebviewWindow) {
     #[cfg(windows)]
     unsafe {
         use windows::Win32::Foundation::HWND;

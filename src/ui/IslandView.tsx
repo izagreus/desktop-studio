@@ -115,7 +115,7 @@ export function IslandView() {
 
   useEffect(() => {
     document.documentElement.classList.add("desktop-view");
-    const offs = [island.onInfo(setInfo), island.onHidden(setHidden), island.onOver(setOver)];
+    const offs = [island.onInfo(setInfo), island.onHidden(setHidden), island.onOver(setOver), island.onLeave(() => setOpen(false))];
     void island.info().then(setInfo);
     return () => offs.forEach((o) => void o.then((f) => f()));
   }, []);

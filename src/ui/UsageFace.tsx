@@ -3,7 +3,7 @@
 // or video fills a screen).
 import { useEffect, useState } from "react";
 import { t } from "../core/i18n";
-import { usageShows, type UsagePart, type Widget } from "../core/widgets";
+import { USAGE_EVERY, usageShows, type UsagePart, type Widget } from "../core/widgets";
 import { memText, speedText, usage, type Usage } from "../platform/usage";
 
 const GPU = "#a78bfa", RAM = "#34d399", VRAM = "#f472b6", DISK = "#fbbf24", NET = "#38bdf8";
@@ -61,7 +61,7 @@ function Graph({ u, color, gpu }: { u: Usage; color: string; gpu: boolean }) {
 }
 
 export function UsageFace({ w, paused }: { w: Widget; paused?: () => boolean }) {
-  const u = useUsage(paused, w.every ?? 1);
+  const u = useUsage(paused, w.every ?? USAGE_EVERY);
   const dir = w.lang === "ar" ? "rtl" : "ltr";
   if (!u) return <div className="w-empty" dir={dir}>{t("Reading the PC…", undefined, w.lang)}</div>;
   const on = (p: UsagePart) => usageShows(w, p);
