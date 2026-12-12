@@ -1,24 +1,24 @@
 {
-  "version": "0.1.31",
+  "version": "0.1.32",
   "date": "2026-12-12",
-  "notes": "https://github.com/izagreus/desktop-studio/releases/tag/v0.1.31",
+  "notes": "https://github.com/izagreus/desktop-studio/releases/tag/v0.1.32",
   "exe": {
-    "url": "https://github.com/izagreus/desktop-studio/releases/download/v0.1.31/Desktop.Studio_0.1.31_x64-setup.exe",
-    "name": "Desktop.Studio_0.1.31_x64-setup.exe",
-    "size": 3940112
+    "url": "https://github.com/izagreus/desktop-studio/releases/download/v0.1.32/Desktop.Studio_0.1.32_x64-setup.exe",
+    "name": "Desktop.Studio_0.1.32_x64-setup.exe",
+    "size": 3991216
   },
-  "downloads": 122,
+  "downloads": 129,
   "highlights": {
-    "version": "0.1.31",
+    "version": "0.1.32",
     "ar": [
-      "الخلفية على أكثر من شاشة: نفسها على الكل أو لكل شاشة خلفيتها",
-      "كل شاشة توقف خلفيتها المتحركة وحدها لما نافذة تغطيها، وتخفف الجودة حتى ما تتعب كارت الشاشة",
-      "النوتش ما يعلق مفتوح بعد Win+D، وقراءة استهلاك الجهاز كل 5 ثواني افتراضياً"
+      "يعمل على ويندوز بالعربية: تعود الأيقونات إلى لوحاتها",
+      "يبقى النوتش فوق التطبيقات عند تفعيل ذلك، ويعيد Win+D نوافذك",
+      "أداة المجلد تعمل على سطح المكتب: افتح المجلد، أو افتح ملفاً وانسخه واسحبه"
     ],
     "en": [
-      "Wallpapers on more than one screen: the same on all, or each screen its own",
-      "Each screen pauses its moving wallpaper when a window covers it, and quality steps down to spare the graphics card",
-      "The notch no longer stays stuck open after Win+D, and PC usage refreshes every 5 seconds by default"
+      "Works on Arabic Windows: icons go back into their panels",
+      "The notch stays above apps when that is on, and Win+D brings your windows back",
+      "The folder widget works on the desktop: open the folder, or open, copy and drag out a file"
     ]
   }
 }
