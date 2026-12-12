@@ -1,24 +1,24 @@
 {
-  "version": "0.1.32",
+  "version": "0.1.33",
   "date": "2026-12-12",
-  "notes": "https://github.com/izagreus/desktop-studio/releases/tag/v0.1.32",
+  "notes": "https://github.com/izagreus/desktop-studio/releases/tag/v0.1.33",
   "exe": {
-    "url": "https://github.com/izagreus/desktop-studio/releases/download/v0.1.32/Desktop.Studio_0.1.32_x64-setup.exe",
-    "name": "Desktop.Studio_0.1.32_x64-setup.exe",
-    "size": 3991216
+    "url": "https://github.com/izagreus/desktop-studio/releases/download/v0.1.33/Desktop.Studio_0.1.33_x64-setup.exe",
+    "name": "Desktop.Studio_0.1.33_x64-setup.exe",
+    "size": 3996224
   },
-  "downloads": 129,
+  "downloads": 132,
   "highlights": {
-    "version": "0.1.32",
+    "version": "0.1.33",
     "ar": [
-      "يعمل على ويندوز بالعربية: تعود الأيقونات إلى لوحاتها",
-      "يبقى النوتش فوق التطبيقات عند تفعيل ذلك، ويعيد Win+D نوافذك",
-      "أداة المجلد تعمل على سطح المكتب: افتح المجلد، أو افتح ملفاً وانسخه واسحبه"
+      "تبقى الأدوات على سطح المكتب خلف نوافذ التطبيقات",
+      "يعمل ذلك أيضًا بعد تغيير مقياس العرض",
+      "يُظهر Win+D الأدوات مع سطح المكتب كما كان"
     ],
     "en": [
-      "Works on Arabic Windows: icons go back into their panels",
-      "The notch stays above apps when that is on, and Win+D brings your windows back",
-      "The folder widget works on the desktop: open the folder, or open, copy and drag out a file"
+      "Desktop widgets stay behind your app windows",
+      "Also after changing the display scale",
+      "Win+D still shows the widgets with the desktop"
     ]
   }
 }
