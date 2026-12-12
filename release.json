@@ -9,16 +9,16 @@
   },
   "downloads": 118,
   "highlights": {
-    "version": "0.1.30",
+    "version": "0.1.31",
     "ar": [
-      "ويدجت جديد لمكسر الصوت: صوت وكتم لكل تطبيق من الدسكتوب مباشرة",
-      "ويدجت المكسر وقطع الجهاز يشتغلون بالماوس مكانهم ويبقون بعد Win+D",
-      "انقل أي ويدجت بين الشاشتين بالسحب، والكتم من النوتش يشمل كل الأجهزة"
+      "الخلفية على أكثر من شاشة: نفسها على الكل أو لكل شاشة خلفيتها",
+      "كل شاشة توقف خلفيتها المتحركة وحدها لما نافذة تغطيها، وتخفف الجودة حتى ما تتعب كارت الشاشة",
+      "النوتش ما يعلق مفتوح بعد Win+D، وقراءة استهلاك الجهاز كل 5 ثواني افتراضياً"
     ],
     "en": [
-      "New sound mixer widget: volume and mute for each app, right on the desktop",
-      "Mixer and PC parts widgets work with the mouse in place and stay after Win+D",
-      "Drag any widget from one screen to the other, and the notch mute covers every device"
+      "Wallpapers on more than one screen: the same on all, or each screen its own",
+      "Each screen pauses its moving wallpaper when a window covers it, and quality steps down to spare the graphics card",
+      "The notch no longer stays stuck open after Win+D, and PC usage refreshes every 5 seconds by default"
     ]
   }
 }
