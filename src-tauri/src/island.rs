@@ -347,7 +347,8 @@ pub(crate) fn sit_on_desktop(w: &tauri::WebviewWindow) {
     unsafe {
         use windows::Win32::Foundation::HWND;
         use windows::Win32::UI::WindowsAndMessaging::{
-            GetWindow, GetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, GW_HWNDNEXT, GW_HWNDPREV, GW_OWNER, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_EX_TOPMOST,
+            GetWindow, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT, GWL_EXSTYLE, GW_HWNDNEXT, GW_HWNDPREV, GW_OWNER,
+            SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_EX_TOPMOST,
         };
         /// A window of an app on screen, as the task switcher counts them: shown, not minimised, not hidden by Windows
         /// (cloaked), not a tool window, owned by nobody, and with a size.
@@ -402,7 +403,12 @@ pub(crate) fn sit_on_desktop(w: &tauri::WebviewWindow) {
         if prev.is_invalid() || GetWindowLongPtrW(prev, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 {
             return;
         }
+        // Windows moves a window the desktop owns only together with the desktop, which stays at the bottom: asked
+        // alone, the move did nothing and the widgets stayed in front of the apps (seen after a scale change). Without
+        // an owner for that moment it moves; the owner comes back at once, and with it the rise with the desktop on Win+D.
+        SetWindowLongPtrW(me, GWLP_HWNDPARENT, 0);
         let _ = SetWindowPos(me, Some(prev), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        SetWindowLongPtrW(me, GWLP_HWNDPARENT, desktop.0 as isize);
     }
     #[cfg(not(windows))]
     let _ = w;
