@@ -3,6 +3,7 @@
 // automatically through the apply engine (fresh read, stale check, restore point, verify, rollback).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { log } from "../platform/log";
+import { layerError, type LayerError } from "../features/layer/layerError";
 import { getLang, isLang, setLang, storedLangPref, t, type LangPref } from "../core/i18n";
 import { carryRenames, mergeNewItems, relabelDefaultGroups, suggestWorkspace } from "../core/categorize";
 import { History } from "../core/engine";
@@ -371,7 +372,7 @@ export function useStudio() {
   }, [style, workspace]);
 
   // ---------------- widgets (live panels behind the icons) ----------------
-  const [widgetError, setWidgetError] = useState<string | null>(null);
+  const [widgetError, setWidgetError] = useState<LayerError | null>(null);
 
   const drawIntoWallpaper = async (st: DesktopState, g: NonNullable<typeof grid>, l: NonNullable<typeof layout>) => {
     if (widgetsOn || weActive || !features.groups || !wallpaperApi.available()) return;
@@ -673,7 +674,7 @@ export function useStudio() {
       setWidgetsOnState(true);
     } catch (e) {
       setWidgetsOnState(false);
-      setWidgetError(`Live panels are not supported on this Windows build, so they are drawn into the wallpaper instead. (${String(e)})`);
+      setWidgetError(layerError("unsupported", e));
     }
   };
   const layerBooted = useRef(false);
@@ -798,7 +799,7 @@ export function useStudio() {
       }),
       desktopLayer.onFailed((reason) => {
         setWidgetsOnState(false);
-        setWidgetError(`The live panels could not come back after Explorer restarted (${reason}). Switch them on again in Settings.`);
+        setWidgetError(layerError("lost", reason));
       }),
     ];
     return () => { offs.forEach((p) => void p.then((off) => off())); };

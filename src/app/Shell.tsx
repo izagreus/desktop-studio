@@ -7,6 +7,7 @@ import type { Studio } from "../ui/useStudio";
 import type { Updates } from "../ui/useUpdate";
 import { IconButton, Button, Loading, TipLayer } from "../shared/ui";
 import { Menu, Toasts, useConfirm, useMenu, type ToastMsg } from "../shared/ui/overlays";
+import { layerErrorKey, layerErrorText } from "../features/layer/layerError";
 import { useAppLook } from "../shared/hooks/useAppLook";
 import { StudioCtx, type Nav, type Ui } from "./context";
 import { navReduce, PAGES, scrollFor, START, type PageId } from "./nav";
@@ -39,6 +40,7 @@ export function Shell({ s, up }: { s: Studio; up: Updates }) {
   const look = useAppLook();
   const menu = useMenu();
   const confirm = useConfirm();
+  const [layerSeen, setLayerSeen] = useState(""); // the live-layer failure the user closed: the same one never shows again
   const [notes, setNotes] = useState<{ id: string; text: string }[]>([]);
 
   const go = useCallback((page: PageId, target?: string) => dispatch({ type: "go", page, scrollTop: main.current?.scrollTop ?? 0, target }), []);
@@ -83,8 +85,10 @@ export function Shell({ s, up }: { s: Studio; up: Updates }) {
 
   const toggleNav = () => setMini((m) => { localStorage.setItem(NAV_KEY, m ? "full" : "min"); return !m; });
   const toasts: ToastMsg[] = [
-    ...(s.isLive && s.autostart === false && !look.startupHidden ? [{ id: "startup", text: t("To keep your desktop organized after you restart the computer, Desktop Studio has to start with Windows. Without it, the groups and panels disappear until you open the app again."),
-      action: { label: t("Turn on"), run: () => void s.setAutostart(true) }, onDismiss: look.hideStartup }] : []),
+    ...(s.isLive && s.autostart === false && !look.startupHidden ? [{ id: "startup", text: t("To keep your desktop organized after you restart the computer, Desktop Studio has to start with Windows. Without it, the groups and panels disappear until you open the app again.") + " " + t("You can change this later in Settings › General."),
+      action: { label: t("Turn on"), run: () => void s.setAutostart(true) }, onDismiss: look.hideStartup, dismissLabel: t("Don't ask again") }] : []),
+    ...(s.widgetError && layerErrorKey(s.widgetError) !== layerSeen ? [{ id: "layer", kind: "error" as const, text: layerErrorText(s.widgetError),
+      action: { label: t("Try again"), run: () => void s.setWidgetsOn(true) }, onDismiss: () => setLayerSeen(layerErrorKey(s.widgetError)) }] : []),
     ...(up.phase === "ready" || up.phase === "installing" ? [{ id: "update", text: up.note ? t("The update could not be installed ({note}). Try again, or download it from the website.", { note: up.note }) : t("Version {v} is ready. Your groups and settings are kept.", { v: up.version ?? "" }),
       action: { label: up.phase === "installing" ? t("Installing…") : t("Update now"), run: up.install, disabled: up.phase === "installing" } }] : []),
     ...(s.blocker ? [{ id: "blocker", text: s.blocker, kind: "error" as const }] : []),

@@ -99,7 +99,7 @@ export function useConfirm() {
   return { ask: setAsk, node: ask && <ConfirmDialog {...ask} onCancel={() => setAsk(null)} /> };
 }
 
-export interface ToastMsg { id: string; text: ReactNode; kind?: "info" | "error"; action?: { label: string; run: () => void; disabled?: boolean }; onDismiss?: () => void }
+export interface ToastMsg { id: string; text: ReactNode; kind?: "info" | "error"; action?: { label: string; run: () => void; disabled?: boolean }; onDismiss?: () => void; dismissLabel?: string }
 /** Toasts at the bottom centre. Each one is dismissable; errors stay until dismissed. */
 export function Toasts({ items }: { items: ToastMsg[] }) {
   if (!items.length) return null;
@@ -110,7 +110,7 @@ export function Toasts({ items }: { items: ToastMsg[] }) {
           <Icon name={m.kind === "error" ? "alert" : "info"} size={18} />
           <span className="msg">{m.text}</span>
           {m.action && <Button size="sm" kind="primary" disabled={m.action.disabled} onClick={m.action.run}>{m.action.label}</Button>}
-          {m.onDismiss && <Button size="sm" kind="subtle" onClick={m.onDismiss}>{t("Dismiss")}</Button>}
+          {m.onDismiss && <Button size="sm" kind="subtle" onClick={m.onDismiss}>{m.dismissLabel ?? t("Dismiss")}</Button>}
         </div>
       ))}
     </div>

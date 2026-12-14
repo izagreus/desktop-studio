@@ -11,17 +11,19 @@ vi.hoisted(() => {
 });
 vi.mock("../../platform/api", () => ({ appVersion: async () => "0.0.0" }));
 vi.mock("../../platform/tools", () => ({ tools: { available: () => false } }));
+vi.mock("../../platform/log", () => ({ log: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
 import { StudioCtx } from "../../app/context";
 import { PageStateProvider } from "../../app/pageState";
 import SettingsPage from "./SettingsPage";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const ERR = "The live panels could not come back after Explorer restarted (test). Switch them on again in Settings.";
+import type { LayerError } from "../layer/layerError";
+const ERR: LayerError = { kind: "lost", detail: "test" };
 
-async function render(widgetError: string | null) {
+async function render(widgetError: LayerError | null, setWidgetsOn = vi.fn()) {
   // Only what the Settings page reads; anything else is off or absent (browser-like, not live).
-  const s = new Proxy({ widgetError, langPref: "auto", autostart: null, isLive: false, theme: "blue" } as Record<string, unknown>,
+  const s = new Proxy({ widgetError, setWidgetsOn, langPref: "auto", autostart: null, isLive: false, theme: "blue" } as Record<string, unknown>,
     { get: (o, k) => (k in o ? o[k as string] : undefined) });
   const value = { s, up: { available: false }, nav: { page: "settings", go: vi.fn(), back: vi.fn(), canBack: false, target: null, consumeTarget: vi.fn() },
     ui: { confirm: vi.fn(), note: vi.fn(), menuAt: vi.fn(), menuUnder: vi.fn() } } as never;
@@ -41,11 +43,21 @@ describe("live layer error in Settings", () => {
   it("shows why the live layer is off in Performance and Desktop Integration", async () => {
     const r = await render(ERR);
     await r.open("Performance");
-    expect(r.el.querySelector(".ds-callout.danger")?.textContent).toContain("could not come back after Explorer restarted");
+    expect(r.el.querySelector(".ds-callout.danger")?.textContent).toContain("stopped after Explorer restarted (test)");
     await r.open("Desktop Integration");
-    expect(r.el.querySelector(".ds-callout.danger")?.textContent).toContain("could not come back");
+    expect(r.el.querySelector(".ds-callout.danger")?.textContent).toContain("Try again");
     await r.open("General");
     expect(r.el.querySelector(".ds-callout.danger")).toBeNull();
+    r.done();
+  });
+  it("Try again starts the layer again", async () => {
+    const setWidgetsOn = vi.fn();
+    const r = await render({ kind: "unsupported", detail: "0x80004005" }, setWidgetsOn);
+    await r.open("Performance");
+    expect(r.el.querySelector("[data-test=layer-error]")?.textContent).toContain("could not start on this Windows build (0x80004005)");
+    const retry = [...r.el.querySelectorAll<HTMLButtonElement>(".ds-callout.danger button")].find((b) => b.textContent === "Try again")!;
+    await act(async () => retry.click());
+    expect(setWidgetsOn).toHaveBeenCalledWith(true);
     r.done();
   });
   it("shows nothing when the layer works", async () => {
