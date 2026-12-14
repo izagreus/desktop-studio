@@ -109,3 +109,4 @@
 .shell .is-play { width: 0; height: 0; border-block: 8px solid transparent; border-inline-start: 13px solid currentColor; }
 .shell .is-skip { width: 0; height: 0; border-block: 6px solid transparent; border-inline-end: 9px solid currentColor; box-shadow: -3px 0 0 0 currentColor; opacity: .85; }
 .shell .is-skip.next { border-inline-end: 0; border-inline-start: 9px solid currentColor; box-shadow: 3px 0 0 0 currentColor; }
+.shell .is-media .is-bar { flex: none; width: 100%; }
