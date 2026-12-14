@@ -6,7 +6,7 @@
 #   powershell -ExecutionPolicy Bypass -File tools\perf\measure.ps1 -Exe "<path>\desktop-studio.exe" -Label before
 #
 # Rules it keeps: it only starts and stops Desktop Studio; it never touches desktop files or settings.
-# Results: a JSON file per run in -Out (default .local\perf). Compare runs with tools\perf\compare.ps1.
+# Results: a JSON file per run in -Out (default .local\perf). Compare runs with: node tools/perf/compare.mjs <before.json> <after.json>
 #
 # What the numbers mean:
 #   privateWS   private working set (RAM only this process uses; no shared pages): the RAM figure to compare.
