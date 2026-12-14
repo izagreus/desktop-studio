@@ -52,6 +52,7 @@ pub async fn island_status(battery: bool, privacy: bool) -> Status {
 }
 
 /// Mutes or unmutes every microphone. Returns the state they are in afterwards.
+#[allow(clippy::needless_return, reason = "the cfg(windows) branch returns early and the non-Windows stub follows it")]
 #[tauri::command]
 pub async fn mic_mute(mute: bool) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -74,6 +75,7 @@ pub struct Volume {
 }
 
 /// None when there is no sound device.
+#[allow(clippy::needless_return, reason = "the cfg(windows) branch returns early and the non-Windows stub follows it")]
 #[tauri::command]
 pub async fn volume_get() -> Option<Volume> {
     tauri::async_runtime::spawn_blocking(|| {
@@ -90,6 +92,7 @@ pub async fn volume_get() -> Option<Volume> {
 }
 
 /// Sets the volume and/or the mute switch (only when the user moves the slider or presses the button).
+#[allow(clippy::needless_return, reason = "the cfg(windows) branch returns early and the non-Windows stub follows it")]
 #[tauri::command]
 pub async fn volume_set(level: Option<f32>, mute: Option<bool>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -429,8 +432,8 @@ pub fn island_keys_watch(app: tauri::AppHandle, on: bool, volume: Option<bool>) 
                 let _ = app.emit_to("island", "island-keys", Keys { lang, caps, win });
             }
             #[cfg(windows)]
-            if VOL_ON.load(Ordering::SeqCst) && tick % 4 == 0 {
-                if tick % 100 == 0 {
+            if VOL_ON.load(Ordering::SeqCst) && tick.is_multiple_of(4) {
+                if tick.is_multiple_of(100) {
                     speaker = None;
                 }
                 if speaker.is_none() {

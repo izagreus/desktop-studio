@@ -17,7 +17,7 @@ const SLOWEST_MS: u64 = 5000;
 /// The reading gap in ms to keep, after a look that asked for `want` ms (`now` is when; held = the gap kept so far).
 pub fn next_gap(held: (Option<Instant>, u64), want: u64, now: Instant) -> (Option<Instant>, u64) {
     let want = want.clamp(FASTEST_MS, SLOWEST_MS);
-    let lapsed = held.0.map_or(true, |at| now.duration_since(at) > Duration::from_millis(held.1 * 2 + 2000));
+    let lapsed = held.0.is_none_or(|at| now.duration_since(at) > Duration::from_millis(held.1 * 2 + 2000));
     if want <= held.1 || lapsed {
         (Some(now), want)
     } else {
@@ -122,7 +122,7 @@ fn sampler() {
         // usage_now (on the main thread) then waits on it, freezing the app.
         let gap = WANT.lock().unwrap().1;
         std::thread::sleep(Duration::from_millis(gap));
-        let idle = ASKED.lock().unwrap().map_or(true, |t| t.elapsed() > IDLE);
+        let idle = ASKED.lock().unwrap().is_none_or(|t| t.elapsed() > IDLE);
         if idle {
             *LAST.lock().unwrap() = None;
             RUNNING.store(false, Ordering::SeqCst);
@@ -233,7 +233,7 @@ struct Sampler {
 
 /// Whether a kept reading is older than `every` (or was never taken).
 fn stale(at: Option<Instant>, now: Instant, every: Duration) -> bool {
-    at.map_or(true, |a| now - a >= every)
+    at.is_none_or(|a| now - a >= every)
 }
 
 impl Sampler {
@@ -659,9 +659,9 @@ pub mod win {
     }
     impl Pdh {
         pub fn open() -> Option<Self> {
-            use windows::Win32::System::Performance::{PdhAddEnglishCounterW, PdhCollectQueryData, PdhOpenQueryW};
+            use windows::Win32::System::Performance::{PdhAddEnglishCounterW, PdhCollectQueryData, PdhOpenQueryW, PDH_HCOUNTER, PDH_HQUERY};
             unsafe {
-                let mut q = Default::default();
+                let mut q = PDH_HQUERY::default();
                 if PdhOpenQueryW(PCWSTR::null(), 0, &mut q) != 0 {
                     return None;
                 }
@@ -681,8 +681,8 @@ pub mod win {
                 let up = add(r"\Network Interface(*)\Bytes Sent/sec");
                 let vram = add(r"\GPU Adapter Memory(*)\Dedicated Usage");
                 let _ = PdhCollectQueryData(q);
-                let h = |c| std::mem::transmute::<_, isize>(c);
-                Some(Self { q: std::mem::transmute(q), cpu: h(cpu), gpu: h(gpu), disk: h(disk), down: h(down), up: h(up), vram: h(vram) })
+                let h = |c: PDH_HCOUNTER| std::mem::transmute::<PDH_HCOUNTER, isize>(c);
+                Some(Self { q: std::mem::transmute::<PDH_HQUERY, isize>(q), cpu: h(cpu), gpu: h(gpu), disk: h(disk), down: h(down), up: h(up), vram: h(vram) })
             }
         }
         pub fn read(&mut self) -> Readings {

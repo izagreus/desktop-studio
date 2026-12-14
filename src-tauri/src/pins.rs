@@ -109,8 +109,7 @@ fn click_watch(app: AppHandle) {
         use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect};
         let down = || unsafe { [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].iter().any(|k| GetAsyncKeyState(k.0 as i32) as u16 & 0x8000 != 0) };
         let mut was = down();
-        loop {
-            let Some(label) = open_now() else { break };
+        while let Some(label) = open_now() {
             let now = down();
             if now && !was {
                 let inside = (|| {

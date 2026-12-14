@@ -55,6 +55,7 @@ pub fn weak() -> bool {
     threads <= 4 || memory_gb().is_some_and(|g| g < 6.0)
 }
 
+#[allow(clippy::needless_return, reason = "the cfg(windows) branch returns early and the non-Windows stub follows it")]
 fn memory_gb() -> Option<f64> {
     #[cfg(windows)]
     unsafe {

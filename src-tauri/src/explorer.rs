@@ -239,7 +239,7 @@ mod imp {
                 },
                 view: WireView {
                     window_rect: rect(wr),
-                    view_mode: view_mode as u32,
+                    view_mode,
                     icon_size: icon,
                     spacing: WirePoint { x: spacing.x, y: spacing.y },
                     auto_arrange: flags & (FWF_AUTOARRANGE.0 as u32) != 0,

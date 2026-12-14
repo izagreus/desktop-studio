@@ -56,6 +56,7 @@ pub fn fullscreen_on_main() -> bool {
     full_screen(true)
 }
 
+#[allow(clippy::needless_return, reason = "the cfg(windows) branch returns early and the non-Windows stub follows it")]
 fn full_screen(main_only: bool) -> bool {
     #[cfg(windows)]
     unsafe {
@@ -118,6 +119,7 @@ pub fn fullscreen_app() -> bool {
 }
 
 /// A game in exclusive full screen on any screen.
+#[allow(clippy::needless_return, reason = "the cfg(windows) branch returns early and the non-Windows stub follows it")]
 pub fn exclusive_fullscreen() -> bool {
     #[cfg(windows)]
     unsafe {
@@ -129,6 +131,7 @@ pub fn exclusive_fullscreen() -> bool {
 }
 
 /// Exclusive full screen (most such games) on the main screen: nothing can be drawn over it, so the notch always rests.
+#[allow(clippy::needless_return, reason = "the cfg(windows) branch returns early and the non-Windows stub follows it")]
 fn exclusive_on_main() -> bool {
     #[cfg(windows)]
     unsafe {
@@ -141,6 +144,7 @@ fn exclusive_on_main() -> bool {
 
 /// The window in use and its program's file name in lower case ("chrome.exe"). None for the desktop, our own windows
 /// and windows whose program can't be read.
+#[allow(clippy::needless_return, reason = "the cfg(windows) branch returns early and the non-Windows stub follows it")]
 fn foreground_app() -> Option<(isize, String)> {
     #[cfg(windows)]
     unsafe {

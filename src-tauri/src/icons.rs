@@ -67,8 +67,8 @@ fn read(_: &[String], _: u32) -> std::collections::HashMap<String, Pixels> {
 /// BGRA with premultiplied alpha (what the shell gives) to RGBA with straight alpha (what a canvas takes).
 /// A picture with no alpha at all (old icons) is made opaque.
 fn straight_rgba(px: &mut [u8]) {
-    let has_alpha = px.chunks_exact(4).any(|c| c[3] != 0);
-    for c in px.chunks_exact_mut(4) {
+    let has_alpha = px.as_chunks::<4>().0.iter().any(|c| c[3] != 0);
+    for c in px.as_chunks_mut::<4>().0 {
         let (b, g, r, a) = (c[0], c[1], c[2], if has_alpha { c[3] } else { 255 });
         let un = |v: u8| if a == 0 || !has_alpha { v } else { ((v as u32 * 255 + a as u32 / 2) / a as u32).min(255) as u8 };
         c[0] = un(r);

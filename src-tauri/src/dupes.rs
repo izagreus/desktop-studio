@@ -16,7 +16,9 @@ use std::time::SystemTime;
 const WHOLE: u64 = 64 << 20;
 const PART: u64 = 1 << 20;
 
-static CACHE: Mutex<Option<HashMap<String, (u64, SystemTime, Option<String>)>>> = Mutex::new(None);
+/// Path -> (size, modified time, content key) of files already read.
+type KeyCache = HashMap<String, (u64, SystemTime, Option<String>)>;
+static CACHE: Mutex<Option<KeyCache>> = Mutex::new(None);
 
 fn hash_bytes(h: &mut std::collections::hash_map::DefaultHasher, f: &mut std::fs::File, len: u64) -> std::io::Result<()> {
     let mut buf = vec![0u8; 256 * 1024];
@@ -180,12 +182,7 @@ fn recycle(paths: &[String]) -> Result<usize, String> {
         let run = || -> Result<usize, String> {
             let op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL).map_err(|e| e.to_string())?;
             // Recycle Bin only: a file too big for it asks first (FOF_WANTNUKEWARNING) instead of being deleted for good.
-            let flags = FOF_ALLOWUNDO.0 as u32
-                | FOF_NOCONFIRMATION.0 as u32
-                | FOF_SILENT.0 as u32
-                | FOF_NOERRORUI.0 as u32
-                | FOF_WANTNUKEWARNING.0 as u32
-                | FOFX_RECYCLEONDELETE.0;
+            let flags = FOF_ALLOWUNDO.0 | FOF_NOCONFIRMATION.0 | FOF_SILENT.0 | FOF_NOERRORUI.0 | FOF_WANTNUKEWARNING.0 | FOFX_RECYCLEONDELETE.0;
             op.SetOperationFlags(windows::Win32::UI::Shell::FILEOPERATION_FLAGS(flags)).map_err(|e| e.to_string())?;
             let mut n = 0;
             for p in paths {

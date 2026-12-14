@@ -24,7 +24,7 @@ pub fn wanted(name: &str) -> bool {
 pub fn tidy(mut list: Vec<App>) -> Vec<App> {
     let mut seen = std::collections::HashSet::new();
     list.retain(|a| wanted(&a.name) && seen.insert(a.name.to_lowercase()));
-    list.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    list.sort_by_key(|a| a.name.to_lowercase());
     list
 }
 

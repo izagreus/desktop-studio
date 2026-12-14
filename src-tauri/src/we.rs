@@ -161,7 +161,7 @@ pub fn videos_in(root: &Path) -> Vec<WeVideo> {
             Some(WeVideo { path: file.to_string_lossy().into(), title, preview: preview.map(|f| f.to_string_lossy().into()) })
         })
         .collect();
-    out.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
+    out.sort_by_key(|a| a.title.to_lowercase());
     out
 }
 

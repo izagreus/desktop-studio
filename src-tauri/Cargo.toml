@@ -5,7 +5,7 @@ description = "Organize the real Explorer desktop into a structured workspace"
 license = "MIT"
 repository = "https://github.com/izagreus/desktop-studio"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.92"
 
 [lib]
 name = "desktop_studio_lib"

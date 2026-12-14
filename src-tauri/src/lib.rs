@@ -169,6 +169,7 @@ mod startup_switch {
 }
 
 /// The language picked in the installer (written by windows/hooks.nsh), as "en", "ar", "zh", "fr" or "es".
+#[allow(clippy::needless_return, reason = "the cfg(windows) branch returns early and the non-Windows stub follows it")]
 #[tauri::command]
 fn installer_language() -> Option<String> {
     #[cfg(windows)]
@@ -297,7 +298,7 @@ fn tray_menu(app: &tauri::AppHandle, profiles: &[TrayProfile], labels: Option<&T
     use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
     let pick = |f: fn(&TrayLabels) -> &str, en: &'static str| labels.map(f).filter(|s| !s.is_empty()).unwrap_or(en).replace('&', "&&");
     let open = MenuItem::with_id(app, "open", pick(|l| &l.open, "Open Desktop Studio"), true, None::<&str>)?;
-    let edit = MenuItem::with_id(app, "edit", pick(|l| &l.edit, "Edit desktop").to_string(), true, None::<&str>)?;
+    let edit = MenuItem::with_id(app, "edit", pick(|l| &l.edit, "Edit desktop"), true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", pick(|l| &l.quit, "Quit (removes the widgets)"), true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &edit])?;
     if profiles.len() > 1 {

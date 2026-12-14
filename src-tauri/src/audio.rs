@@ -32,7 +32,7 @@ fn run(app: AppHandle, turn: u32) {
             let _ = listen(|fresh, rate| {
                 let _ = app.emit_to("island", "island-levels", meter.step(fresh, rate));
                 ticks += 1;
-                alive() && (ticks % 15 != 0 || !covered())
+                alive() && (!ticks.is_multiple_of(15) || !covered())
             });
             let _ = app.emit_to("island", "island-levels", [0f32; 4]);
         }
@@ -63,14 +63,14 @@ impl Meter {
                 [0.0; 4]
             }
         };
-        for i in 0..4 {
+        for ((peak, bar), now) in self.peak.iter_mut().zip(self.bar.iter_mut()).zip(now) {
             // Falls by half in about 5 seconds.
-            self.peak[i] = (self.peak[i] * 0.9955).max(now[i]).max(2e-4);
-            let want = (now[i] / self.peak[i]).powf(1.3);
+            *peak = (*peak * 0.9955).max(now).max(2e-4);
+            let want = (now / *peak).powf(1.3);
             // Up at once, down softly: that is what makes a beat visible.
-            self.bar[i] = if want > self.bar[i] { self.bar[i] + (want - self.bar[i]) * 0.8 } else { self.bar[i] + (want - self.bar[i]) * 0.3 };
-            if self.bar[i] < 0.01 {
-                self.bar[i] = 0.0;
+            *bar = if want > *bar { *bar + (want - *bar) * 0.8 } else { *bar + (want - *bar) * 0.3 };
+            if *bar < 0.01 {
+                *bar = 0.0;
             }
         }
         self.bar

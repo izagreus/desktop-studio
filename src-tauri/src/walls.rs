@@ -57,7 +57,7 @@ fn collect(saved: &Saved) -> Vec<WallFile> {
             .filter(|e| is_video(&e.path()).is_some())
             .map(|e| (e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH), e.path()))
             .collect();
-        found.sort_by(|a, b| b.0.cmp(&a.0));
+        found.sort_by_key(|f| std::cmp::Reverse(f.0)); // newest first
         for (_, p) in found.into_iter().take(MAX_FROM_FOLDER) {
             if !saved.files.iter().any(|f| Path::new(f) == p) {
                 out.extend(describe(&p, true));
