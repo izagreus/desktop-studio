@@ -696,4 +696,11 @@ export const TEXTS: Record<string, [ar: string, zh: string, fr: string, es: stri
   "Saving…": ["جارٍ الحفظ…", "正在保存…", "Enregistrement…", "Guardando…"],
   "All changes saved": ["حُفظت كل التغييرات", "所有更改已保存", "Toutes les modifications sont enregistrées", "Todos los cambios guardados"],
   "Not saved yet. Trying again…": ["لم يُحفظ بعد. تجري المحاولة مجددًا…", "尚未保存。正在重试…", "Pas encore enregistré. Nouvel essai…", "Aún no se ha guardado. Reintentando…"],
+  "Widget categories": ["فئات الويدجت", "小组件类别", "Catégories de widgets", "Categorías de widgets"],
+  "All": ["الكل", "全部", "Tout", "Todo"],
+  "Time": ["الوقت", "时间", "Heure", "Hora"],
+  "Info": ["معلومات", "信息", "Infos", "Información"],
+  "Files": ["الملفات", "文件", "Fichiers", "Archivos"],
+  "Productivity": ["الإنتاجية", "效率", "Productivité", "Productividad"],
+  "Media": ["الوسائط", "媒体", "Médias", "Multimedia"],
 };

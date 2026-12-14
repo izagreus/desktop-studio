@@ -16,6 +16,7 @@ import { panelCss } from "../../core/style";
 import { noGlass } from "../../core/widgets";
 import "../pages.css";
 import { openOwnLook } from "../appearance/openLook";
+import { CAT_OF, CATS, type Cat } from "./widgetCats";
 
 /** What each widget does, for the Gallery. */
 const ABOUT: Record<WidgetKind, string> = {
@@ -48,14 +49,16 @@ export default function WidgetsPage() {
   const { s, ui, nav } = useApp();
   const [tab, setTab] = usePageState<"gallery" | "active">("widgets", "tab", "gallery");
   const [q, setQ] = usePageState("widgets", "q", "");
+  const [cat, setCat] = usePageState<Cat>("widgets", "cat", "all");
   const [sel, setSel] = usePageState<string | null>("widgets", "sel", null);
   // "Add widget" from anywhere (quick action, search, menus) always lands on the Gallery.
   const write = usePageStateWriter();
   const toGallery = nav.target === "widgets-gallery";
   useEffect(() => { if (toGallery && tab !== "gallery") setTab("gallery"); }, [toGallery, tab, setTab]);
+  useEffect(() => { if (toGallery) setCat("all"); }, [toGallery, setCat]); // "Add widget" from anywhere shows every widget
   useJumpTarget(!toGallery || tab === "gallery");
   const words = fold(q).split(/\s+/).filter(Boolean);
-  const kinds = KINDS.filter((k) => !words.length || words.every((w) => fold(`${t(k.label)} ${k.label} ${t(ABOUT[k.id])} ${ABOUT[k.id]}`).includes(w)));
+  const kinds = KINDS.filter((k) => cat === "all" || CAT_OF[k.id] === cat).filter((k) => !words.length || words.every((w) => fold(`${t(k.label)} ${k.label} ${t(ABOUT[k.id])} ${ABOUT[k.id]}`).includes(w)));
   const current = s.widgets.find((w) => w.id === sel) ?? s.widgets[0] ?? null;
   useEffect(() => { if (tab === "active" && current && current.id !== sel) setSel(current.id); }, [tab, current, sel, setSel]);
 
@@ -73,6 +76,11 @@ export default function WidgetsPage() {
       {tab === "gallery" ? (
         <section className="ds-section" data-section="widgets-gallery" aria-label={t("Gallery")}>
           <div className="wg-tools"><SearchBox value={q} onChange={setQ} label={t("Search widgets")} /></div>
+          <div className="wg-cats" role="tablist" aria-label={t("Widget categories")}>
+            {CATS.filter(([id]) => id === "all" || KINDS.some((k) => CAT_OF[k.id] === id)).map(([id, label]) => (
+              <button key={id} type="button" role="tab" className="ds-chip" aria-selected={cat === id} onClick={() => setCat(id)}>{t(label)}</button>
+            ))}
+          </div>
           {kinds.length ? (
             <div className="wg-grid">
               {kinds.map((k) => {
@@ -93,7 +101,7 @@ export default function WidgetsPage() {
                 );
               })}
             </div>
-          ) : <EmptyState icon="search" title={t("No widget matches “{q}”.", { q: q.trim() })}><Button kind="subtle" onClick={() => setQ("")}>{t("Clear search")}</Button></EmptyState>}
+          ) : <EmptyState icon="search" title={t("No widget matches “{q}”.", { q: q.trim() })}><Button kind="subtle" onClick={() => { setQ(""); setCat("all"); }}>{t("Clear search")}</Button></EmptyState>}
         </section>
       ) : s.widgets.length && current ? (
         <div className="sh-split">

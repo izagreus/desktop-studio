@@ -81,3 +81,4 @@
 .shell .gp-check-all { display: inline-flex; align-items: center; gap: 8px; margin-inline-end: auto; color: var(--text-2); font-size: var(--fs-desc); cursor: pointer; }
 .shell .gp-check { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--accent-strong); cursor: pointer; }
 .shell .gp-row.is-picked { background: var(--accent-softer); }
+.shell .wg-cats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
