@@ -83,3 +83,16 @@
 .shell .gp-check { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--accent-strong); cursor: pointer; }
 .shell .gp-row.is-picked { background: var(--accent-softer); }
 .shell .wg-cats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+
+/* Notch & Island: example states (a local demo) */
+.shell .is-demos { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+.shell .is-txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.shell .is-mono { font-variant-numeric: tabular-nums; }
+.shell .is-art { width: 30px; height: 30px; border-radius: 8px; flex: none; background: linear-gradient(135deg, #f29f58, #ab2fa8); }
+.shell .is-bar { flex: 1; min-width: 60px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--is-fg) 25%, transparent); overflow: hidden; }
+.shell .is-bar > i { display: block; height: 100%; background: var(--is-fg); }
+.shell .is-eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; margin-inline-start: auto; }
+.shell .is-eq > i { width: 3px; background: currentColor; border-radius: 1px; }
+.shell .is-eq > i:nth-child(1) { height: 60%; } .shell .is-eq > i:nth-child(2) { height: 100%; } .shell .is-eq > i:nth-child(3) { height: 45%; } .shell .is-eq > i:nth-child(4) { height: 80%; }
+.shell .is-live { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.shell .is-live.orange { background: #ff9f0a; } .shell .is-live.green { background: #30d158; }
