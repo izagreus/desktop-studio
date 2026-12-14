@@ -18,7 +18,7 @@ import type { DesktopState, LayoutOptions, Plan, Point, Workspace } from "../cor
 import { clampCell, clampNote, sizesOf, spanOf, widgetFrames, WIDGET_SIZES, weatherKey, type FolderSort, type NoteItem, type Widget, type WidgetSize } from "../core/widgets";
 import { ISLAND_LOOK, type IslandLook, type IslandMode, type IslandTop } from "../platform/island";
 import { sortOf } from "../core/folderView";
-import { autostartApi, installerLanguage, platform, wallpaperApi, type WallInfo, settingsSaver, onSettingsSaveError, quitWhenSaved } from "../platform/api";
+import { autostartApi, installerLanguage, platform, wallpaperApi, type WallInfo, settingsSaver, onSettingsSaveError, quitWhenSaved, onQuitRequest } from "../platform/api";
 import { desktopLayer, screenKey, widgetKey, type LayerScene } from "../platform/desktopLayer";
 import { displayRef, screenOf, sideGrid } from "../core/displays";
 import { originalWallpaper, renderForMonitor, wallMonitorFor } from "./glassService";
@@ -195,7 +195,7 @@ export function useStudio() {
     if (!isLive) return;
     const flush = () => void settingsSaver.flush();
     window.addEventListener("beforeunload", flush);
-    const off = import("@tauri-apps/api/event").then((ev) => ev.listen("app-quit", () => void quitWhenSaved()));
+    const off = onQuitRequest(() => void quitWhenSaved());
     return () => { window.removeEventListener("beforeunload", flush); void off.then((u) => u()); };
   }, [isLive]);
   const savedPrefs = useRef<string | null>(null);

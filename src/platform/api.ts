@@ -180,6 +180,13 @@ let onSaveError: (e: unknown) => void = () => {};
 export const settingsSaver = new SaveQueue<Persisted>((p, seq) => platform.save(p, seq), (e) => onSaveError(e));
 export const onSettingsSaveError = (f: (e: unknown) => void) => { onSaveError = f; };
 
+/** Tray Quit asks the studio window first (Rust event app-quit). Outside the app (browser preview, tests): nothing to listen to. */
+export async function onQuitRequest(f: () => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen("app-quit", () => f());
+}
+
 /** Quit from the tray: write what is waiting, then let the app end (Rust quits anyway after 3 s). */
 export async function quitWhenSaved() {
   try { await settingsSaver.flush(); await log.flush(); } finally { if (isTauri()) await invoke("app_quit"); }

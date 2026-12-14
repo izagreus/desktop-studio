@@ -32,6 +32,7 @@ vi.mock("../platform/api", () => ({
   settingsSaver: { schedule: (p: any) => { h.saved.push(p); }, flush: async () => {} },
   onSettingsSaveError: () => {},
   quitWhenSaved: async () => {},
+  onQuitRequest: async () => () => {},
 }));
 vi.mock("../platform/desktopLayer", () => {
   const off = async () => () => {};
