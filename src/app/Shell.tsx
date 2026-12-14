@@ -1,6 +1,6 @@
 // The studio window: top bar, collapsible sidebar, one page at a time (lazy-loaded), toasts and dialogs.
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ComponentType } from "react";
-import { t } from "../core/i18n";
+import { t, LANGS, getLang } from "../core/i18n";
 import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { Icon, Logo } from "../ui/icons";
 import type { Studio } from "../ui/useStudio";
@@ -121,6 +121,12 @@ export function Shell({ s, up }: { s: Studio; up: Updates }) {
             <IconButton icon="redo" label={`${t("Redo")} (Ctrl+Y)`} disabled={!s.canRedo || s.busy} onClick={s.redo} />
             <span className="ds-grow" />
             <SaveIndicator />
+            <button type="button" className="ds-btn subtle sh-lang" title={t("Language")} aria-label={t("Language")} data-test="top-lang"
+              onClick={(e) => ui.menuUnder(e.currentTarget, [{ title: t("Language") },
+                { label: t("Windows language"), icon: s.langPref === "auto" ? "check" as const : undefined, onSelect: () => s.setLangPref("auto") },
+                ...LANGS.map((l) => ({ label: l.name, icon: s.langPref === l.id ? "check" as const : undefined, onSelect: () => s.setLangPref(l.id) }))], t("Language"))}>
+              <span>{getLang().toUpperCase()}</span><Icon name="down" size={14} />
+            </button>
             <StatusControl s={s} />
             {s.isLive && (s.editing
               ? <Button kind="primary" icon="check" onClick={() => void s.closeEdit()}>{t("Done editing")}</Button>
