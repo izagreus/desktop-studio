@@ -85,7 +85,7 @@ export function Shell({ s, up }: { s: Studio; up: Updates }) {
     ...(s.isLive && s.autostart === false && !look.startupHidden ? [{ id: "startup", text: t("To keep your desktop organized after you restart the computer, Desktop Studio has to start with Windows. Without it, the groups and panels disappear until you open the app again."),
       action: { label: t("Turn on"), run: () => void s.setAutostart(true) }, onDismiss: look.hideStartup }] : []),
     ...(up.phase === "ready" || up.phase === "installing" ? [{ id: "update", text: up.note ? t("The update could not be installed ({note}). Try again, or download it from the website.", { note: up.note }) : t("Version {v} is ready. Your groups and settings are kept.", { v: up.version ?? "" }),
-      action: { label: up.phase === "installing" ? t("Installing…") : t("Update now"), run: up.install } }] : []),
+      action: { label: up.phase === "installing" ? t("Installing…") : t("Update now"), run: up.install, disabled: up.phase === "installing" } }] : []),
     ...(s.blocker ? [{ id: "blocker", text: s.blocker, kind: "error" as const }] : []),
     ...(s.error ? [{ id: "error", text: s.error, kind: "error" as const, onDismiss: () => s.setError(null) }] : []),
     ...notes.map((n) => ({ id: n.id, text: n.text })),

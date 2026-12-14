@@ -13,6 +13,7 @@ import { AppIcon, PageHead, useJumpTarget } from "../../shared/ui/page";
 import { GroupSettings, membersOf } from "../../ui/GroupsPanel";
 import { GroupGlyph, Icon } from "../../ui/icons";
 import { keepSelection, matchGroups } from "./groupSearch";
+import { openOwnLook } from "../appearance/openLook";
 
 export default function GroupsPage() {
   const { s, nav, ui } = useApp();
@@ -129,7 +130,7 @@ export default function GroupsPage() {
                 </section>
               )}
               <div className="sh-legacy">
-                <GroupSettings s={s} g={g} hideMembers onStyle={() => { write("appearance", "tab", "groups"); write("appearance", "scope", g.id); nav.go("appearance", "look-groups"); }} onRemoved={() => setSel(null)} />
+                <GroupSettings s={s} g={g} hideMembers onStyle={() => openOwnLook(write, nav.go, g.id)} onRemoved={() => setSel(null)} />
               </div>
             </div>
           )}

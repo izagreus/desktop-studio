@@ -16,6 +16,7 @@ import { Icon } from "../../ui/icons";
 import { widgetLabel } from "../../ui/WidgetsPanel";
 import { clampZoom, toggleItem, type Sel } from "./selection";
 import "./desktop.css";
+import { openOwnLook } from "../appearance/openLook";
 
 export const ARRANGE: { id: string; label: string; patch: Partial<LayoutOptions> }[] = [
   { id: "left", label: "Left", patch: { panelArrange: "stack", anchor: "left" } },
@@ -84,7 +85,7 @@ export default function DesktopPage() {
       if (!g) { if (target.id === UNSORTED.id || target.id === DUPES.id) ui.menuAt(e, [{ label: t("Open group page"), icon: "arrow", onSelect: () => openGroup(target.id) }], t("Group")); return; }
       setSel({ kind: "group", id: g.id });
       ui.menuAt(e, [{ title: g.name }, { label: t("Edit group"), icon: "sliders", onSelect: () => openGroup(g.id) }, { label: t("Rename"), icon: "pencil", onSelect: () => setRenaming(g.id) },
-        { label: t("Its own look"), icon: "palette", onSelect: () => { write("appearance", "tab", "groups"); nav.go("appearance", "look-groups"); } },
+        { label: t("Its own look"), icon: "palette", onSelect: () => openOwnLook(write, nav.go, g.id) },
         "-", { label: t("Delete group (its icons stay on the desktop)"), icon: "trash", danger: true,
           onSelect: () => ui.confirm({ title: t("Delete group"), body: t("Delete “{name}”? Its icons stay on the desktop and go to Unsorted. Undo brings the group back.", { name: g.name }), yes: t("Delete"), danger: true, onYes: () => { s.removeGroup(g.id); setSel({ kind: "none" }); } }) }], t("Group"));
     } else if (target.kind === "widget") {

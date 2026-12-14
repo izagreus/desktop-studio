@@ -15,6 +15,7 @@ import { KINDS, widgetLabel, WidgetSettings } from "../../ui/WidgetsPanel";
 import { panelCss } from "../../core/style";
 import { noGlass } from "../../core/widgets";
 import "../pages.css";
+import { openOwnLook } from "../appearance/openLook";
 
 /** What each widget does, for the Gallery. */
 const ABOUT: Record<WidgetKind, string> = {
@@ -113,7 +114,7 @@ export default function WidgetsPage() {
               <WidgetFace w={current} weather={current.place && s.weather[weatherKey(current.place)]} />
             </div>
             <div className="sh-legacy">
-              <WidgetSettings s={s} w={current} onStyle={() => { write("appearance", "tab", "groups"); write("appearance", "scope", widgetKey(current.id)); nav.go("appearance", "look-groups"); }} onRemoved={() => setSel(null)} />
+              <WidgetSettings s={s} w={current} onStyle={() => openOwnLook(write, nav.go, widgetKey(current.id))} onRemoved={() => setSel(null)} />
             </div>
           </div>
         </div>

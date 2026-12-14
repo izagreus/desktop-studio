@@ -182,6 +182,8 @@ export default function SettingsPage() {
           )) : (
             <section className="st-body" aria-labelledby="st-title">
               <h2 id="st-title" className="ds-t-panel">{t(cur.label)}</h2>
+              {/* Why the live layer is off (unsupported Windows build, or it could not come back after Explorer restarted). */}
+              {s.widgetError && (cur.id === "perf" || cur.id === "integration") && <Callout kind="danger">{s.widgetError}</Callout>}
               {cur.id === "recovery" && <Callout kind="warn">{t("These actions change many things at once. Each one asks first, and the ones that move icons can be undone.")}</Callout>}
               <div className={cur.id === "recovery" ? "ds-danger-zone" : "st-rows"}>
                 {shown.map((r) => <SettingRow key={r.id} anchor={r.id} title={t(r.title)} desc={r.desc && t(r.desc)}>{r.control}</SettingRow>)}

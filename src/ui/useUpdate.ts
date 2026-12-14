@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { updateApi } from "../platform/api";
 
 export type UpdateState = { phase: "idle" | "checking" | "latest" | "ready" | "installing" | "failed"; version?: string; note?: string };
@@ -25,10 +25,14 @@ export function useUpdate() {
     const t = setInterval(() => void check(false), 6 * 3600 * 1000);
     return () => { clearTimeout(first); clearInterval(t); };
   }, [available, auto, check]);
+  /** One install at a time: a second press while the first runs does nothing (it would start a second installer). */
+  const installing = useRef(false);
   const install = async () => {
+    if (installing.current) return;
+    installing.current = true;
     const version = u.version;
     setU({ phase: "installing", version });
-    try { await updateApi.install(); } catch (e) { setU({ phase: "ready", version, note: String(e) }); }
+    try { await updateApi.install(); } catch (e) { setU({ phase: "ready", version, note: String(e) }); } finally { installing.current = false; }
   };
   return { ...u, available, auto, setAuto, check: () => void check(true), install: () => void install() };
 }
