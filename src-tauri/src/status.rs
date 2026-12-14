@@ -120,20 +120,18 @@ pub fn app_name(key: &str, packaged: bool) -> String {
 #[cfg(windows)]
 mod win {
     use super::{app_name, Battery};
-    use windows::core::HSTRING;
-    use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
     use windows::core::Interface;
+    use windows::core::HSTRING;
     use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
     use windows::Win32::Media::Audio::{
-        eCapture, eMultimedia, eRender, AudioSessionStateActive, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator,
-        MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
+        eCapture, eMultimedia, eRender, AudioSessionStateActive, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator, MMDeviceEnumerator,
+        DEVICE_STATE_ACTIVE,
     };
-    use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
     use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
-    use windows::Win32::System::Registry::{
-        RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, KEY_READ, RRF_RT_REG_QWORD,
-    };
+    use windows::Win32::System::Registry::{RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, KEY_READ, RRF_RT_REG_QWORD};
+    use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 
     pub unsafe fn battery() -> Option<Battery> {
         let mut p = SYSTEM_POWER_STATUS::default();
@@ -169,9 +167,7 @@ mod win {
     unsafe fn qword(k: HKEY, sub: &str, name: &str) -> Option<u64> {
         let mut v = 0u64;
         let mut size = 8u32;
-        RegGetValueW(k, &HSTRING::from(sub), &HSTRING::from(name), RRF_RT_REG_QWORD, None, Some(&mut v as *mut u64 as *mut _), Some(&mut size))
-            .ok()
-            .ok()?;
+        RegGetValueW(k, &HSTRING::from(sub), &HSTRING::from(name), RRF_RT_REG_QWORD, None, Some(&mut v as *mut u64 as *mut _), Some(&mut size)).ok().ok()?;
         Some(v)
     }
 
@@ -253,7 +249,15 @@ mod win {
         let mut out = Vec::new();
         for i in 0..devices.GetCount()? {
             let Ok(d) = devices.Item(i) else { continue };
-            let id = d.GetId().ok().and_then(|p| { let s = p.to_string().ok(); windows::Win32::System::Com::CoTaskMemFree(Some(p.0 as *const _)); s }).unwrap_or_default();
+            let id = d
+                .GetId()
+                .ok()
+                .and_then(|p| {
+                    let s = p.to_string().ok();
+                    windows::Win32::System::Com::CoTaskMemFree(Some(p.0 as *const _));
+                    s
+                })
+                .unwrap_or_default();
             if let Ok(v) = d.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None) {
                 out.push((id, v));
             }
@@ -330,7 +334,6 @@ mod win {
         }
         Ok(())
     }
-
 }
 
 #[cfg(test)]
@@ -433,7 +436,8 @@ pub fn island_keys_watch(app: tauri::AppHandle, on: bool, volume: Option<bool>) 
                 if speaker.is_none() {
                     speaker = unsafe { win::speaker().ok() };
                 }
-                let v = speaker.as_ref().and_then(|s| unsafe { Some(Volume { level: s.GetMasterVolumeLevelScalar().ok()?, muted: s.GetMute().ok()?.as_bool() }) });
+                let v =
+                    speaker.as_ref().and_then(|s| unsafe { Some(Volume { level: s.GetMasterVolumeLevelScalar().ok()?, muted: s.GetMute().ok()?.as_bool() }) });
                 match v {
                     Some(v) => {
                         if last_vol.is_none_or(|o| (o.level - v.level).abs() > 0.004 || o.muted != v.muted) {

@@ -40,17 +40,8 @@ pub fn init(data_dir: &Path) {
     }
     let _ = LOG_DIR.set(dir.clone());
     let level = std::env::var("DESKTOP_STUDIO_LOG").ok().and_then(|v| v.parse::<tracing::Level>().ok()).unwrap_or(tracing::Level::INFO);
-    let (writer, guard) = tracing_appender::non_blocking::NonBlockingBuilder::default()
-        .lossy(true)
-        .thread_name("log-writer")
-        .finish(Rolling::new(dir));
-    let ok = tracing_subscriber::fmt()
-        .with_writer(writer.with_max_level(level))
-        .with_ansi(false)
-        .with_target(true)
-        .with_thread_names(true)
-        .try_init()
-        .is_ok();
+    let (writer, guard) = tracing_appender::non_blocking::NonBlockingBuilder::default().lossy(true).thread_name("log-writer").finish(Rolling::new(dir));
+    let ok = tracing_subscriber::fmt().with_writer(writer.with_max_level(level)).with_ansi(false).with_target(true).with_thread_names(true).try_init().is_ok();
     if ok {
         if let Ok(mut g) = GUARD.lock() {
             *g = Some(guard);
@@ -76,7 +67,12 @@ pub fn install_panic_hook() {
         if !INSIDE.with(|c| c.replace(true)) {
             let thread = std::thread::current();
             let name = thread.name().unwrap_or("unnamed");
-            let what = info.payload().downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| info.payload().downcast_ref::<String>().cloned()).unwrap_or_else(|| "(no message)".into());
+            let what = info
+                .payload()
+                .downcast_ref::<&str>()
+                .map(|s| s.to_string())
+                .or_else(|| info.payload().downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "(no message)".into());
             let at = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
             let fatal = name == "main";
             let trace = std::backtrace::Backtrace::force_capture();
@@ -223,7 +219,11 @@ impl Rolling {
         r
     }
     fn path(&self, n: u32) -> PathBuf {
-        if n == 0 { self.dir.join(format!("{LOG_NAME}.log")) } else { self.dir.join(format!("{LOG_NAME}.{n}.log")) }
+        if n == 0 {
+            self.dir.join(format!("{LOG_NAME}.log"))
+        } else {
+            self.dir.join(format!("{LOG_NAME}.{n}.log"))
+        }
     }
     fn open(&mut self) {
         let p = self.path(0);

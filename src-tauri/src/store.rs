@@ -208,7 +208,8 @@ mod tests {
         let s = temp_store("prune");
         s.save_snapshot(json!({"id": "manual", "kind": "manual", "createdAt": "2026-01-01T00:00:00Z"})).unwrap();
         for i in 0..80 {
-            s.save_snapshot(json!({"id": format!("a{i:02}"), "kind": "before-apply", "createdAt": format!("2026-02-01T00:{:02}:{:02}Z", i / 60, i % 60)})).unwrap();
+            s.save_snapshot(json!({"id": format!("a{i:02}"), "kind": "before-apply", "createdAt": format!("2026-02-01T00:{:02}:{:02}Z", i / 60, i % 60)}))
+                .unwrap();
         }
         let ids: Vec<String> = s.list_snapshots().unwrap().iter().map(|v| v["id"].as_str().unwrap().to_string()).collect();
         assert_eq!(ids.len(), KEEP_AUTO_SNAPSHOTS + 2);

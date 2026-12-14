@@ -46,7 +46,8 @@ fn read() -> Result<Vec<App>, String> {
     use windows::core::PWSTR;
     use windows::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED};
     use windows::Win32::UI::Shell::{
-        BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, IShellItem, SHGetKnownFolderItem, KF_FLAG_DEFAULT, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING,
+        BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, IShellItem, SHGetKnownFolderItem, KF_FLAG_DEFAULT, SIGDN_NORMALDISPLAY,
+        SIGDN_PARENTRELATIVEPARSING,
     };
     unsafe fn take(p: PWSTR) -> String {
         let s = p.to_string().unwrap_or_default();

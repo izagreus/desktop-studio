@@ -92,19 +92,15 @@ mod imp {
     use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, RPC_E_DISCONNECTED};
     use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW};
     use windows::Win32::System::Com::{
-        CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IServiceProvider, CLSCTX_ALL,
-        COINIT_APARTMENTTHREADED,
+        CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IServiceProvider, CLSCTX_ALL, COINIT_APARTMENTTHREADED,
     };
     use windows::Win32::System::SystemServices::{SFGAO_FILESYSTEM, SFGAO_FOLDER, SFGAO_HIDDEN, SFGAO_LINK, SFGAO_STREAM};
     use windows::Win32::System::Variant::VARIANT;
-    use windows::Win32::UI::HiDpi::{
-        GetDpiForMonitor, SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, MDT_EFFECTIVE_DPI,
-    };
+    use windows::Win32::UI::HiDpi::{GetDpiForMonitor, SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, MDT_EFFECTIVE_DPI};
     use windows::Win32::UI::Shell::Common::ITEMIDLIST;
     use windows::Win32::UI::Shell::{
-        IFolderView2, IShellBrowser, IShellItem, IShellView, IShellWindows, ShellWindows, CSIDL_DESKTOP, FOLDERVIEWMODE,
-        FWF_AUTOARRANGE, FWF_SNAPTOGRID, SID_STopLevelBrowser, SIGDN_DESKTOPABSOLUTEPARSING, SIGDN_NORMALDISPLAY, SVGIO_ALLVIEW, SVSI_POSITIONITEM, SWC_DESKTOP,
-        SWFO_NEEDDISPATCH,
+        IFolderView2, IShellBrowser, IShellItem, IShellView, IShellWindows, SID_STopLevelBrowser, ShellWindows, CSIDL_DESKTOP, FOLDERVIEWMODE, FWF_AUTOARRANGE,
+        FWF_SNAPTOGRID, SIGDN_DESKTOPABSOLUTEPARSING, SIGDN_NORMALDISPLAY, SVGIO_ALLVIEW, SVSI_POSITIONITEM, SWC_DESKTOP, SWFO_NEEDDISPATCH,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         GetSystemMetrics, GetWindowRect, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
@@ -182,17 +178,13 @@ mod imp {
     }
 
     unsafe fn desktop_view() -> Result<(IFolderView2, HWND), String> {
-        let windows: IShellWindows =
-            CoCreateInstance(&ShellWindows, None, CLSCTX_ALL).map_err(|e| map_err("ShellWindows", e))?;
+        let windows: IShellWindows = CoCreateInstance(&ShellWindows, None, CLSCTX_ALL).map_err(|e| map_err("ShellWindows", e))?;
         let loc = VARIANT::from(CSIDL_DESKTOP as i32);
         let root = VARIANT::default();
         let mut hwnd = 0i32;
-        let disp = windows
-            .FindWindowSW(&loc, &root, SWC_DESKTOP, &mut hwnd, SWFO_NEEDDISPATCH)
-            .map_err(|e| map_err("FindWindowSW(desktop)", e))?;
+        let disp = windows.FindWindowSW(&loc, &root, SWC_DESKTOP, &mut hwnd, SWFO_NEEDDISPATCH).map_err(|e| map_err("FindWindowSW(desktop)", e))?;
         let sp: IServiceProvider = disp.cast().map_err(|e| map_err("IServiceProvider", e))?;
-        let browser: IShellBrowser =
-            sp.QueryService(&SID_STopLevelBrowser).map_err(|e| map_err("SID_STopLevelBrowser", e))?;
+        let browser: IShellBrowser = sp.QueryService(&SID_STopLevelBrowser).map_err(|e| map_err("SID_STopLevelBrowser", e))?;
         let view = browser.QueryActiveShellView().map_err(|e| map_err("QueryActiveShellView", e))?;
         let fv: IFolderView2 = view.cast().map_err(|e| map_err("IFolderView2", e))?;
         let view_hwnd = browser.GetWindow().map_err(|e| map_err("IShellBrowser::GetWindow", e))?;
@@ -337,11 +329,15 @@ mod imp {
             let (mut mask, mut value) = (0u32, 0u32);
             if let Some(on) = auto_arrange {
                 mask |= FWF_AUTOARRANGE.0 as u32;
-                if on { value |= FWF_AUTOARRANGE.0 as u32; }
+                if on {
+                    value |= FWF_AUTOARRANGE.0 as u32;
+                }
             }
             if let Some(on) = snap {
                 mask |= FWF_SNAPTOGRID.0 as u32;
-                if on { value |= FWF_SNAPTOGRID.0 as u32; }
+                if on {
+                    value |= FWF_SNAPTOGRID.0 as u32;
+                }
             }
             if mask == 0 {
                 return Ok(());
@@ -400,7 +396,11 @@ pub fn ids_for(paths: &[String]) -> Vec<String> {
             let key = identity_key(p);
             let n = seen.entry(key.clone()).or_insert(0);
             *n += 1;
-            if *n > 1 { format!("{key}#{n}") } else { key }
+            if *n > 1 {
+                format!("{key}#{n}")
+            } else {
+                key
+            }
         })
         .collect()
 }
@@ -433,7 +433,6 @@ pub use imp::set_positions;
 pub fn set_positions(_moves: Vec<MoveIn>, _persist: bool) -> Result<usize, String> {
     Err("not-available: the Explorer desktop exists only on Windows".into())
 }
-
 
 #[cfg(test)]
 mod id_tests {
@@ -487,7 +486,14 @@ mod tests {
         let v = &s.view;
         println!(
             "items={} monitors={} spacing={}x{} autoArrange={} snap={} iconSize={} window={:?}",
-            s.items.len(), s.monitors.len(), v.spacing.x, v.spacing.y, v.auto_arrange, v.snap_to_grid, v.icon_size, v.window_rect
+            s.items.len(),
+            s.monitors.len(),
+            v.spacing.x,
+            v.spacing.y,
+            v.auto_arrange,
+            v.snap_to_grid,
+            v.icon_size,
+            v.window_rect
         );
         for i in &s.items {
             println!("ITEM\t{}\t{}\t{}", i.name, i.position.x, i.position.y);

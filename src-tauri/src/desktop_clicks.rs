@@ -105,7 +105,11 @@ fn start(app: AppHandle) {
 }
 
 #[cfg(windows)]
-unsafe extern "system" fn mouse(code: i32, w: windows::Win32::Foundation::WPARAM, l: windows::Win32::Foundation::LPARAM) -> windows::Win32::Foundation::LRESULT {
+unsafe extern "system" fn mouse(
+    code: i32,
+    w: windows::Win32::Foundation::WPARAM,
+    l: windows::Win32::Foundation::LPARAM,
+) -> windows::Win32::Foundation::LRESULT {
     use windows::Win32::UI::WindowsAndMessaging::{CallNextHookEx, HC_ACTION, MSLLHOOKSTRUCT, WM_LBUTTONUP};
     if code == HC_ACTION as i32 && w.0 as u32 == WM_LBUTTONUP {
         let m = &*(l.0 as *const MSLLHOOKSTRUCT);

@@ -52,10 +52,18 @@ pub use imp::{info, read_image, restore, set_glass};
 mod unsupported {
     use super::*;
     const E: &str = "not-available: wallpaper control exists only on Windows";
-    pub fn info(_: &Path) -> Result<WallInfo, String> { Err(E.into()) }
-    pub fn read_image(_: &Path, _: &str) -> Result<Vec<u8>, String> { Err(E.into()) }
-    pub fn set_glass(_: &Path, _: &str, _: &[u8]) -> Result<String, String> { Err(E.into()) }
-    pub fn restore(_: &Path) -> Result<(), String> { Err(E.into()) }
+    pub fn info(_: &Path) -> Result<WallInfo, String> {
+        Err(E.into())
+    }
+    pub fn read_image(_: &Path, _: &str) -> Result<Vec<u8>, String> {
+        Err(E.into())
+    }
+    pub fn set_glass(_: &Path, _: &str, _: &[u8]) -> Result<String, String> {
+        Err(E.into())
+    }
+    pub fn restore(_: &Path) -> Result<(), String> {
+        Err(E.into())
+    }
 }
 #[cfg(not(windows))]
 pub use unsupported::*;
@@ -73,7 +81,9 @@ mod imp {
     fn on_sta<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
         crate::diag::spawn("wallpaper-sta", move || {
             unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok().map_err(|e| format!("CoInitializeEx: {e}"))?;
-            unsafe { let _ = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); }
+            unsafe {
+                let _ = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            }
             let r = f();
             unsafe { CoUninitialize() };
             r
@@ -101,11 +111,7 @@ mod imp {
             // Detached monitors are listed but have no rect.
             let Ok(r) = w.GetMonitorRECT(PCWSTR(hid.as_ptr())) else { continue };
             let wallpaper = w.GetWallpaper(PCWSTR(hid.as_ptr())).map(|p| take(p)).unwrap_or_default();
-            out.push(WallMonitor {
-                device_path: id,
-                rect: WireRect { x: r.left, y: r.top, w: r.right - r.left, h: r.bottom - r.top },
-                wallpaper,
-            });
+            out.push(WallMonitor { device_path: id, rect: WireRect { x: r.left, y: r.top, w: r.right - r.left, h: r.bottom - r.top }, wallpaper });
         }
         Ok(out)
     }
@@ -188,8 +194,12 @@ mod imp {
         fs::write(&file, png).map_err(|e| format!("write {}: {e}", file.display()))?;
         // Keep only our two newest images for this monitor (our own generated files only).
         let prefix = format!("glass-m{index}-");
-        let mut mine: Vec<_> = fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten()
-            .filter(|e| e.file_name().to_string_lossy().starts_with(&prefix)).map(|e| e.path()).collect();
+        let mut mine: Vec<_> = fs::read_dir(&dir)
+            .map_err(|e| e.to_string())?
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with(&prefix))
+            .map(|e| e.path())
+            .collect();
         mine.sort();
         for old in mine.iter().take(mine.len().saturating_sub(2)) {
             let _ = fs::remove_file(old);

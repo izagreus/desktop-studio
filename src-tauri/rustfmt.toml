@@ -1,0 +1,3 @@
+# Wide lines, close to how this code was written, so formatting moved as little as possible (cargo fmt --check runs in CI).
+max_width = 160
+use_small_heuristics = "Max"

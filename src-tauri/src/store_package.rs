@@ -117,12 +117,22 @@ mod imp {
 #[cfg(not(windows))]
 mod imp {
     use std::path::{Path, PathBuf};
-    pub fn active() -> bool { false }
-    pub fn started_at_sign_in() -> bool { false }
-    pub fn data_dir() -> Option<PathBuf> { None }
+    pub fn active() -> bool {
+        false
+    }
+    pub fn started_at_sign_in() -> bool {
+        false
+    }
+    pub fn data_dir() -> Option<PathBuf> {
+        None
+    }
     pub fn import_from(_: &Path, _: &Path) {}
-    pub fn startup_get() -> Result<bool, String> { Err("not-available".into()) }
-    pub fn startup_set(_: bool) -> Result<bool, String> { Err("not-available".into()) }
+    pub fn startup_get() -> Result<bool, String> {
+        Err("not-available".into())
+    }
+    pub fn startup_set(_: bool) -> Result<bool, String> {
+        Err("not-available".into())
+    }
 }
 
 pub use imp::*;

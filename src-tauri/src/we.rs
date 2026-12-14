@@ -29,10 +29,12 @@ pub fn picture_for(file: &Path) -> Option<Backdrop> {
         return Some(Backdrop { path: file.to_string_lossy().into(), video: true });
     }
     let dir = file.parent()?;
-    let preview = std::fs::read_to_string(dir.join("project.json")).ok()
+    let preview = std::fs::read_to_string(dir.join("project.json"))
+        .ok()
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
         .and_then(|p| p.get("preview").and_then(Value::as_str).map(|s| dir.join(s)));
-    preview.into_iter()
+    preview
+        .into_iter()
         .chain(["preview.jpg", "preview.png", "preview.gif", "preview.webp"].iter().map(|n| dir.join(n)))
         .find(|p| p.is_file())
         .map(|p| Backdrop { path: p.to_string_lossy().into(), video: false })
@@ -149,8 +151,13 @@ pub fn videos_in(root: &Path) -> Vec<WeVideo> {
                 return None;
             }
             let preview = p.get("preview").and_then(Value::as_str).map(|s| dir.join(s)).filter(|f| f.is_file());
-            let title = p.get("title").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
-                .map(str::to_string).unwrap_or_else(|| file.file_stem().map(|s| s.to_string_lossy().into()).unwrap_or_default());
+            let title = p
+                .get("title")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(|| file.file_stem().map(|s| s.to_string_lossy().into()).unwrap_or_default());
             Some(WeVideo { path: file.to_string_lossy().into(), title, preview: preview.map(|f| f.to_string_lossy().into()) })
         })
         .collect();
@@ -164,7 +171,11 @@ fn steam_dir() -> Option<PathBuf> {
     use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
     let mut buf = [0u16; 1024];
     let mut len = (buf.len() * 2) as u32;
-    unsafe { RegGetValueW(HKEY_CURRENT_USER, w!(r"Software\Valve\Steam"), w!("SteamPath"), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr().cast()), Some(&mut len)) }.ok().ok()?;
+    unsafe {
+        RegGetValueW(HKEY_CURRENT_USER, w!(r"Software\Valve\Steam"), w!("SteamPath"), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr().cast()), Some(&mut len))
+    }
+    .ok()
+    .ok()?;
     let n = buf.iter().position(|&c| c == 0).unwrap_or(0);
     Some(PathBuf::from(String::from_utf16_lossy(&buf[..n])))
 }

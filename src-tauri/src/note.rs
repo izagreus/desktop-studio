@@ -40,11 +40,7 @@ pub fn note_open(app: AppHandle, x: i32, y: i32, w: i32, h: i32) {
 fn open_now(app: &AppHandle, x: i32, y: i32, w: i32, h: i32) {
     let Some(win) = ensure(app) else { return };
     // A note can be small: the box is at least big enough to type in, and stays on that screen.
-    let k = app
-        .monitor_from_point(x as f64, y as f64)
-        .ok()
-        .flatten()
-        .map(|m| (m.scale_factor(), *m.position(), *m.size()));
+    let k = app.monitor_from_point(x as f64, y as f64).ok().flatten().map(|m| (m.scale_factor(), *m.position(), *m.size()));
     let (scale, mut px, mut py) = (k.map(|v| v.0).unwrap_or(1.0), x, y);
     let pw = w.max((380.0 * scale) as i32);
     let ph = h.max((280.0 * scale) as i32);
@@ -69,11 +65,7 @@ pub fn quick(app: &AppHandle) {
                 return;
             }
         }
-        let mon = app
-            .cursor_position()
-            .ok()
-            .and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten())
-            .or_else(|| app.primary_monitor().ok().flatten());
+        let mon = app.cursor_position().ok().and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten()).or_else(|| app.primary_monitor().ok().flatten());
         let (x, y, w, h) = match mon {
             Some(m) => {
                 let s = m.scale_factor();

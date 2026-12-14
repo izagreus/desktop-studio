@@ -144,7 +144,9 @@ fn place(w: &tauri::WebviewWindow, x: i32, y: i32, wd: i32, h: i32) {
     #[cfg(windows)]
     if let Ok(hw) = w.hwnd() {
         use windows::Win32::Foundation::HWND;
-        use windows::Win32::UI::WindowsAndMessaging::{GetWindow, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT, GW_OWNER, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GetWindow, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT, GW_OWNER, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER,
+        };
         unsafe {
             let me = HWND(hw.0);
             let owner = GetWindow(me, GW_OWNER).ok();
@@ -288,7 +290,9 @@ pub(crate) fn keep_on_desktop(w: &tauri::WebviewWindow) {
     #[cfg(windows)]
     unsafe {
         use windows::Win32::Foundation::HWND;
-        use windows::Win32::UI::WindowsAndMessaging::{GetWindow, GetWindowLongPtrW, SetWindowLongPtrW, GWLP_HWNDPARENT, GWL_EXSTYLE, GW_OWNER, WS_EX_NOACTIVATE};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GetWindow, GetWindowLongPtrW, SetWindowLongPtrW, GWLP_HWNDPARENT, GWL_EXSTYLE, GW_OWNER, WS_EX_NOACTIVATE,
+        };
         let Ok(h) = w.hwnd() else { return };
         let me = HWND(h.0);
         // Never the active window, also not when Windows picks one itself: after Win+D it made the notch active, and an
@@ -311,7 +315,15 @@ pub(crate) fn keep_on_desktop(w: &tauri::WebviewWindow) {
 mod tests {
     #[test]
     fn the_open_folder_takes_its_dropped_rect() {
-        let s = super::Spot { id: "a".into(), x: 10, y: 500, w: 300, h: 100, widget: serde_json::Value::Null, drop: Some(super::Drop { y: 200, h: 400, up: true }) };
+        let s = super::Spot {
+            id: "a".into(),
+            x: 10,
+            y: 500,
+            w: 300,
+            h: 100,
+            widget: serde_json::Value::Null,
+            drop: Some(super::Drop { y: 200, h: 400, up: true }),
+        };
         assert_eq!(super::rect_of(&s, None), (10, 500, 300, 100));
         assert_eq!(super::rect_of(&s, Some("pin-b")), (10, 500, 300, 100));
         assert_eq!(super::rect_of(&s, Some("pin-a")), (10, 200, 300, 400));

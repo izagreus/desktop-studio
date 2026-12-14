@@ -36,7 +36,11 @@ pub fn init(identifier: &str) {
     let old = std::env::var(KEY).unwrap_or_default();
     let kept = own_args_removed(&old);
     let args = if gpu { kept } else { format!("{kept} {TAURI_ARGS} --disable-gpu").trim().to_string() };
-    if args.is_empty() { std::env::remove_var(KEY) } else { std::env::set_var(KEY, args) }
+    if args.is_empty() {
+        std::env::remove_var(KEY)
+    } else {
+        std::env::set_var(KEY, args)
+    }
 }
 
 /// The arguments without the ones `init` adds.

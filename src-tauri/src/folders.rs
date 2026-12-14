@@ -60,9 +60,7 @@ const MOST: usize = 100_000;
 #[tauri::command]
 pub async fn folder_list(app: AppHandle, path: String, sort: Option<FolderSort>, known: Option<String>) -> Result<FolderList, String> {
     let dir = if path.trim().is_empty() { app.path().download_dir().map_err(|e| e.to_string())? } else { PathBuf::from(path.trim()) };
-    tauri::async_runtime::spawn_blocking(move || list_dir(&dir, sort.unwrap_or_default(), known.as_deref()))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || list_dir(&dir, sort.unwrap_or_default(), known.as_deref())).await.map_err(|e| e.to_string())?
 }
 
 struct Seen {
@@ -117,9 +115,8 @@ fn seen(e: &std::fs::DirEntry) -> Option<Seen> {
     };
     #[cfg(not(windows))]
     let dir = meta.as_ref().is_some_and(|m| m.is_dir());
-    let time = |t: std::io::Result<std::time::SystemTime>| {
-        t.ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos() as u64).unwrap_or(0)
-    };
+    let time =
+        |t: std::io::Result<std::time::SystemTime>| t.ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos() as u64).unwrap_or(0);
     let (size, modified, created) = match &meta {
         Some(m) => (if dir { 0 } else { m.len() }, time(m.modified()), time(m.created())),
         None => (0, 0, 0),

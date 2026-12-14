@@ -60,10 +60,9 @@ mod host {
     use windows::core::{w, BOOL};
     use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, FindWindowExW, FindWindowW, GetParent, GetWindowLongPtrW, GetWindowRect, IsWindow, SendMessageTimeoutW, SetParent,
-        SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, GWL_STYLE, SMTO_NORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE,
-        SWP_SHOWWINDOW, WS_CAPTION, WS_CHILD, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
-        WS_THICKFRAME, WS_VISIBLE, HWND_TOP,
+        EnumWindows, FindWindowExW, FindWindowW, GetParent, GetWindowLongPtrW, GetWindowRect, IsWindow, SendMessageTimeoutW, SetParent, SetWindowLongPtrW,
+        SetWindowPos, GWL_EXSTYLE, GWL_STYLE, HWND_TOP, SMTO_NORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_SHOWWINDOW, WS_CAPTION, WS_CHILD, WS_EX_APPWINDOW,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, WS_THICKFRAME, WS_VISIBLE,
     };
 
     unsafe extern "system" fn find_worker(top: HWND, out: LPARAM) -> BOOL {
@@ -172,8 +171,8 @@ mod host {
 
     /// Read-only: describe Progman's children (and their children) in z-order, with owning process names.
     pub unsafe fn describe_tree() -> Vec<String> {
-        use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetWindow, GetWindowThreadProcessId, IsWindowVisible, GW_CHILD, GW_HWNDNEXT};
         use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
+        use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetWindow, GetWindowThreadProcessId, IsWindowVisible, GW_CHILD, GW_HWNDNEXT};
         let name = |h: HWND| {
             let mut buf = [0u16; 128];
             let n = GetClassNameW(h, &mut buf);
@@ -187,7 +186,11 @@ mod host {
             let mut len = buf.len() as u32;
             let r = QueryFullProcessImageNameW(ph, PROCESS_NAME_WIN32, windows::core::PWSTR(buf.as_mut_ptr()), &mut len);
             let _ = windows::Win32::Foundation::CloseHandle(ph);
-            if r.is_ok() { String::from_utf16_lossy(&buf[..len as usize]).rsplit('\\').next().unwrap_or("").to_string() } else { format!("pid {pid}") }
+            if r.is_ok() {
+                String::from_utf16_lossy(&buf[..len as usize]).rsplit('\\').next().unwrap_or("").to_string()
+            } else {
+                format!("pid {pid}")
+            }
         };
         let mut out = Vec::new();
         let Ok(progman) = FindWindowW(w!("Progman"), None) else { return vec!["no Progman".into()] };
@@ -209,7 +212,9 @@ mod host {
         // Pre-24H2 layout: top-level WorkerW windows
         let mut found = HWND::default();
         let _ = EnumWindows(Some(find_worker), LPARAM(&mut found as *mut HWND as isize));
-        if !found.is_invalid() { out.push(format!("top-level WorkerW after DefView host: {:?}", found.0)); }
+        if !found.is_invalid() {
+            out.push(format!("top-level WorkerW after DefView host: {:?}", found.0));
+        }
         out
     }
 
@@ -246,7 +251,10 @@ pub fn desktop_covered(state: tauri::State<LayerState>, at: Option<Bounds>) -> b
         use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
         use windows::Win32::Graphics::Gdi::{MonitorFromPoint, MonitorFromWindow, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL};
         use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, IsIconic, IsWindowVisible, IsZoomed};
-        struct Look { screen: HMONITOR, found: bool }
+        struct Look {
+            screen: HMONITOR,
+            found: bool,
+        }
         unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
             let look = &mut *(l.0 as *mut Look);
             if IsWindowVisible(h).as_bool() && !IsIconic(h).as_bool() && IsZoomed(h).as_bool() {
@@ -379,11 +387,7 @@ pub fn start_watcher(app: AppHandle) {
                 let stored = *state.progman.lock().unwrap();
                 let now = host::current_progman();
                 let label = state.label.lock().unwrap().clone();
-                let window_ok = app
-                    .get_webview_window(&label)
-                    .and_then(|w| w.hwnd().ok())
-                    .map(|h| host::layer_healthy(h.0 as isize))
-                    .unwrap_or(false);
+                let window_ok = app.get_webview_window(&label).and_then(|w| w.hwnd().ok()).map(|h| host::layer_healthy(h.0 as isize)).unwrap_or(false);
                 // Another display scale with the same resolution: the page would stay drawn at the old scale.
                 let built = *state.scale.lock().unwrap();
                 let rescaled = built > 0.0 && (scale_at(&app, bounds) - built).abs() > 0.01;
@@ -429,9 +433,13 @@ pub fn start_watcher(app: AppHandle) {
 #[tauri::command]
 pub fn desktop_tree() -> Vec<String> {
     #[cfg(windows)]
-    unsafe { host::describe_tree() }
+    unsafe {
+        host::describe_tree()
+    }
     #[cfg(not(windows))]
-    { Vec::new() }
+    {
+        Vec::new()
+    }
 }
 
 #[tauri::command]

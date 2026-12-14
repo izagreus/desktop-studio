@@ -24,7 +24,9 @@ fn hash_bytes(h: &mut std::collections::hash_map::DefaultHasher, f: &mut std::fs
         while left > 0 {
             let cap = buf.len() as u64;
             let n = f.read(&mut buf[..left.min(cap) as usize])?;
-            if n == 0 { break; }
+            if n == 0 {
+                break;
+            }
             buf[..n].hash(h);
             left -= n as u64;
         }
@@ -71,7 +73,9 @@ fn lnk_key(path: &Path) -> Option<String> {
     }
 }
 #[cfg(not(windows))]
-fn lnk_key(_: &Path) -> Option<String> { None }
+fn lnk_key(_: &Path) -> Option<String> {
+    None
+}
 
 fn key_of(path: &Path, len: u64) -> Option<String> {
     match path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref() {
@@ -89,7 +93,9 @@ fn keys_now(paths: &[String]) -> HashMap<String, String> {
     let cache = cache.get_or_insert_with(HashMap::new);
     for p in paths {
         let Ok(meta) = std::fs::metadata(p) else { continue };
-        if !meta.is_file() { continue; }
+        if !meta.is_file() {
+            continue;
+        }
         let (len, when) = (meta.len(), meta.modified().unwrap_or(SystemTime::UNIX_EPOCH));
         let key = match cache.get(p) {
             Some((l, w, k)) if *l == len && *w == when => k.clone(),
@@ -99,10 +105,14 @@ fn keys_now(paths: &[String]) -> HashMap<String, String> {
                 k
             }
         };
-        if let Some(k) = key { out.insert(p.clone(), k); }
+        if let Some(k) = key {
+            out.insert(p.clone(), k);
+        }
     }
     #[cfg(windows)]
-    if com { unsafe { windows::Win32::System::Com::CoUninitialize() } }
+    if com {
+        unsafe { windows::Win32::System::Com::CoUninitialize() }
+    }
     out
 }
 
@@ -116,12 +126,15 @@ pub async fn dup_keys(paths: Vec<String>) -> HashMap<String, String> {
 fn desktops() -> Vec<PathBuf> {
     use windows::Win32::System::Com::CoTaskMemFree;
     use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_PublicDesktop, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
-    [FOLDERID_Desktop, FOLDERID_PublicDesktop].iter().filter_map(|id| unsafe {
-        let p = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).ok()?;
-        let s = p.to_string().ok();
-        CoTaskMemFree(Some(p.0 as *const _));
-        s.map(PathBuf::from)
-    }).collect()
+    [FOLDERID_Desktop, FOLDERID_PublicDesktop]
+        .iter()
+        .filter_map(|id| unsafe {
+            let p = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).ok()?;
+            let s = p.to_string().ok();
+            CoTaskMemFree(Some(p.0 as *const _));
+            s.map(PathBuf::from)
+        })
+        .collect()
 }
 
 /// Copies that may go: on a desktop folder (not in a sub-folder), a file, and with another file of the same key that
@@ -133,16 +146,25 @@ fn allowed(asked: &[String]) -> Vec<String> {
     let roots: Vec<PathBuf> = vec![];
     let same = |a: &Path, b: &Path| a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy());
     let on_desktop = |p: &Path| p.parent().is_some_and(|d| roots.iter().any(|r| same(d, r)));
-    let all: Vec<String> = roots.iter().flat_map(|r| std::fs::read_dir(r).into_iter().flatten().flatten())
-        .map(|e| e.path()).filter(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned()).collect();
+    let all: Vec<String> = roots
+        .iter()
+        .flat_map(|r| std::fs::read_dir(r).into_iter().flatten().flatten())
+        .map(|e| e.path())
+        .filter(|p| p.is_file())
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
     let keys = keys_now(&all);
     let lower = |s: &str| s.to_lowercase();
     let asked_set: std::collections::HashSet<String> = asked.iter().map(|s| lower(s)).collect();
-    asked.iter().filter(|p| {
-        let path = Path::new(p);
-        let Some(k) = keys.iter().find(|(q, _)| lower(q) == lower(p)).map(|(_, k)| k) else { return false };
-        on_desktop(path) && keys.iter().any(|(q, k2)| k2 == k && !asked_set.contains(&lower(q)))
-    }).cloned().collect()
+    asked
+        .iter()
+        .filter(|p| {
+            let path = Path::new(p);
+            let Some(k) = keys.iter().find(|(q, _)| lower(q) == lower(p)).map(|(_, k)| k) else { return false };
+            on_desktop(path) && keys.iter().any(|(q, k2)| k2 == k && !asked_set.contains(&lower(q)))
+        })
+        .cloned()
+        .collect()
 }
 
 #[cfg(windows)]
@@ -150,28 +172,38 @@ fn recycle(paths: &[String]) -> Result<usize, String> {
     use windows::core::HSTRING;
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_APARTMENTTHREADED};
     use windows::Win32::UI::Shell::{
-        FileOperation, IFileOperation, IShellItem, SHCreateItemFromParsingName, FOFX_RECYCLEONDELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION,
-        FOF_NOERRORUI, FOF_SILENT, FOF_WANTNUKEWARNING,
+        FileOperation, IFileOperation, IShellItem, SHCreateItemFromParsingName, FOFX_RECYCLEONDELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI,
+        FOF_SILENT, FOF_WANTNUKEWARNING,
     };
     unsafe {
         let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
         let run = || -> Result<usize, String> {
             let op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL).map_err(|e| e.to_string())?;
             // Recycle Bin only: a file too big for it asks first (FOF_WANTNUKEWARNING) instead of being deleted for good.
-            let flags = FOF_ALLOWUNDO.0 as u32 | FOF_NOCONFIRMATION.0 as u32 | FOF_SILENT.0 as u32 | FOF_NOERRORUI.0 as u32
-                | FOF_WANTNUKEWARNING.0 as u32 | FOFX_RECYCLEONDELETE.0;
+            let flags = FOF_ALLOWUNDO.0 as u32
+                | FOF_NOCONFIRMATION.0 as u32
+                | FOF_SILENT.0 as u32
+                | FOF_NOERRORUI.0 as u32
+                | FOF_WANTNUKEWARNING.0 as u32
+                | FOFX_RECYCLEONDELETE.0;
             op.SetOperationFlags(windows::Win32::UI::Shell::FILEOPERATION_FLAGS(flags)).map_err(|e| e.to_string())?;
             let mut n = 0;
             for p in paths {
                 if let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(p.as_str()), None) {
-                    if op.DeleteItem(&item, None).is_ok() { n += 1; }
+                    if op.DeleteItem(&item, None).is_ok() {
+                        n += 1;
+                    }
                 }
             }
-            if n > 0 { op.PerformOperations().map_err(|e| e.to_string())?; }
+            if n > 0 {
+                op.PerformOperations().map_err(|e| e.to_string())?;
+            }
             Ok(n)
         };
         let r = run();
-        if com { CoUninitialize(); }
+        if com {
+            CoUninitialize();
+        }
         r
     }
 }
@@ -181,12 +213,20 @@ fn recycle(paths: &[String]) -> Result<usize, String> {
 pub async fn recycle_copies(paths: Vec<String>) -> Result<usize, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let ok = allowed(&paths);
-        if ok.is_empty() { return Ok(0); }
+        if ok.is_empty() {
+            return Ok(0);
+        }
         #[cfg(windows)]
-        { recycle(&ok) }
+        {
+            recycle(&ok)
+        }
         #[cfg(not(windows))]
-        { Ok(0) }
-    }).await.map_err(|e| e.to_string())?
+        {
+            Ok(0)
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

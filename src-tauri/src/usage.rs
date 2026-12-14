@@ -18,7 +18,11 @@ const SLOWEST_MS: u64 = 5000;
 pub fn next_gap(held: (Option<Instant>, u64), want: u64, now: Instant) -> (Option<Instant>, u64) {
     let want = want.clamp(FASTEST_MS, SLOWEST_MS);
     let lapsed = held.0.map_or(true, |at| now.duration_since(at) > Duration::from_millis(held.1 * 2 + 2000));
-    if want <= held.1 || lapsed { (Some(now), want) } else { held }
+    if want <= held.1 || lapsed {
+        (Some(now), want)
+    } else {
+        held
+    }
 }
 const IDLE: Duration = Duration::from_secs(15);
 /// One minute of history at one point a second (as often as Task Manager).
@@ -131,7 +135,8 @@ fn sampler() {
 /// list: closing them by mistake would break things.
 pub fn hidden(path: &str, windows_dir: &str) -> bool {
     let p = path.to_lowercase();
-    p.is_empty() || (!windows_dir.is_empty() && p.starts_with(&format!("{}\\", windows_dir.to_lowercase().trim_end_matches('\\'))))
+    p.is_empty()
+        || (!windows_dir.is_empty() && p.starts_with(&format!("{}\\", windows_dir.to_lowercase().trim_end_matches('\\'))))
         || p.ends_with("\\desktop-studio.exe")
 }
 
@@ -171,7 +176,11 @@ pub fn busiest_first(list: &mut [RunningApp]) {
 /// Share of the processor from two readings of processor time (100 ns units), over all its cores.
 pub fn cpu_share(busy_100ns: u64, wall: Duration, cores: usize) -> f64 {
     let total = wall.as_secs_f64() * 1e7 * cores.max(1) as f64;
-    if total <= 0.0 { 0.0 } else { (busy_100ns as f64 / total * 100.0).clamp(0.0, 100.0) }
+    if total <= 0.0 {
+        0.0
+    } else {
+        (busy_100ns as f64 / total * 100.0).clamp(0.0, 100.0)
+    }
 }
 
 /// GPU busy % the way Task Manager shows it: each engine adds up the share of every program using it, and the busiest
@@ -349,8 +358,14 @@ pub mod win {
     use windows::core::{BOOL, PCWSTR, PWSTR};
     use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, HWND, LPARAM, WPARAM};
     use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
-    use windows::Win32::System::Threading::{GetProcessTimes, GetSystemTimes, OpenProcess, QueryFullProcessImageNameW, TerminateProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE};
-    use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, PostMessageW, SetForegroundWindow, ShowWindow, GWL_EXSTYLE, GW_OWNER, SW_RESTORE, WM_CLOSE, WS_EX_TOOLWINDOW};
+    use windows::Win32::System::Threading::{
+        GetProcessTimes, GetSystemTimes, OpenProcess, QueryFullProcessImageNameW, TerminateProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+        PROCESS_TERMINATE,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, PostMessageW, SetForegroundWindow,
+        ShowWindow, GWL_EXSTYLE, GW_OWNER, SW_RESTORE, WM_CLOSE, WS_EX_TOOLWINDOW,
+    };
 
     fn ft(f: FILETIME) -> u64 {
         ((f.dwHighDateTime as u64) << 32) | f.dwLowDateTime as u64
@@ -472,7 +487,11 @@ pub mod win {
             // Up to the first end mark: some files give a length past it (with leftovers after).
             let raw = std::slice::from_raw_parts(p as *const u16, len as usize);
             let s = String::from_utf16_lossy(&raw[..raw.iter().position(|&c| c == 0).unwrap_or(raw.len())]).trim().to_string();
-            if s.is_empty() { stem } else { s }
+            if s.is_empty() {
+                stem
+            } else {
+                s
+            }
         }
     }
 
@@ -512,11 +531,7 @@ pub mod win {
             } else {
                 0.0
             };
-            let a = by.entry(exe.clone()).or_insert_with(|| RunningApp {
-                exe: exe.clone(),
-                path: path.clone(),
-                ..Default::default()
-            });
+            let a = by.entry(exe.clone()).or_insert_with(|| RunningApp { exe: exe.clone(), path: path.clone(), ..Default::default() });
             a.cpu += cpu;
             a.ram += ram;
             if with_window.contains(&pid) {
@@ -528,7 +543,8 @@ pub mod win {
             }
         }
         *prev = next;
-        let list: Vec<RunningApp> = by.into_values()
+        let list: Vec<RunningApp> = by
+            .into_values()
             .filter(|a| shown.contains(&a.exe) || own.contains(&a.exe))
             .map(|mut a| {
                 a.background = a.windows == 0;
@@ -574,7 +590,9 @@ pub mod win {
         all()
             .into_iter()
             .filter(|(pid, e)| *pid != 0 && *e == exe)
-            .filter(|(pid, _)| unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, *pid) }.map(|h| !hidden(&image(Handle(h).0), &win_dir)).unwrap_or(false))
+            .filter(|(pid, _)| {
+                unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, *pid) }.map(|h| !hidden(&image(Handle(h).0), &win_dir)).unwrap_or(false)
+            })
             .map(|(pid, _)| pid)
             .collect()
     }
@@ -650,7 +668,11 @@ pub mod win {
                 let add = |path: &str| {
                     let w: Vec<u16> = path.encode_utf16().chain([0]).collect();
                     let mut c = Default::default();
-                    if PdhAddEnglishCounterW(q, PCWSTR(w.as_ptr()), 0, &mut c) == 0 { c } else { Default::default() }
+                    if PdhAddEnglishCounterW(q, PCWSTR(w.as_ptr()), 0, &mut c) == 0 {
+                        c
+                    } else {
+                        Default::default()
+                    }
                 };
                 let cpu = add(r"\Processor Information(_Total)\% Processor Utility");
                 let gpu = add(r"\GPU Engine(*)\Utilization Percentage");
@@ -664,7 +686,9 @@ pub mod win {
             }
         }
         pub fn read(&mut self) -> Readings {
-            use windows::Win32::System::Performance::{PdhCollectQueryData, PdhGetFormattedCounterArrayW, PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PDH_HCOUNTER, PDH_HQUERY};
+            use windows::Win32::System::Performance::{
+                PdhCollectQueryData, PdhGetFormattedCounterArrayW, PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PDH_HCOUNTER, PDH_HQUERY,
+            };
             unsafe {
                 if PdhCollectQueryData(std::mem::transmute::<isize, PDH_HQUERY>(self.q)) != 0 {
                     return Readings::default();
@@ -684,7 +708,13 @@ pub mod win {
                         return None;
                     }
                     let items = std::slice::from_raw_parts(buf.as_ptr() as *const PDH_FMT_COUNTERVALUE_ITEM_W, n as usize);
-                    Some(items.iter().filter(|i| i.FmtValue.CStatus == 0).map(|i| (i.szName.to_string().unwrap_or_default(), i.FmtValue.Anonymous.doubleValue)).collect())
+                    Some(
+                        items
+                            .iter()
+                            .filter(|i| i.FmtValue.CStatus == 0)
+                            .map(|i| (i.szName.to_string().unwrap_or_default(), i.FmtValue.Anonymous.doubleValue))
+                            .collect(),
+                    )
                 };
                 let sum = |c: isize| items(c).map(|v| v.iter().map(|x| x.1).sum::<f64>());
                 let gpu = items(self.gpu).and_then(|v| super::gpu_busy(&v));
@@ -701,7 +731,11 @@ pub mod win {
                             // Only the card whose total is shown; all cards when its name is not found.
                             let card = vram_card();
                             let mine: Vec<f64> = v.iter().filter(|x| card.as_ref().is_some_and(|c| x.0.to_lowercase().contains(c))).map(|x| x.1).collect();
-                            if mine.is_empty() { v.iter().map(|x| x.1).sum::<f64>() } else { mine.iter().sum() }
+                            if mine.is_empty() {
+                                v.iter().map(|x| x.1).sum::<f64>()
+                            } else {
+                                mine.iter().sum()
+                            }
                         })
                         .map(|b| (b / (1u64 << 30) as f64 * 100.0).round() / 100.0),
                 }
@@ -775,7 +809,12 @@ pub mod win {
             let mut best: Option<f64> = None;
             for a in list.iter_mut().take(e.count as usize) {
                 let mut perf = PerfData::default();
-                let mut q = QueryAdapterInfo { h_adapter: a.h_adapter, kind: ADAPTER_PERF_DATA, data: &mut perf as *mut _ as *mut _, size: std::mem::size_of::<PerfData>() as u32 };
+                let mut q = QueryAdapterInfo {
+                    h_adapter: a.h_adapter,
+                    kind: ADAPTER_PERF_DATA,
+                    data: &mut perf as *mut _ as *mut _,
+                    size: std::mem::size_of::<PerfData>() as u32,
+                };
                 if D3DKMTQueryAdapterInfo(&mut q) == 0 && perf.temperature > 0 && perf.temperature < 1500 {
                     let t = perf.temperature as f64 / 10.0;
                     best = Some(best.map_or(t, |b: f64| b.max(t)));
@@ -836,7 +875,11 @@ pub mod win {
             (0..8u32)
                 .filter(|n| {
                     let path: Vec<u16> = format!(r"\\.\PhysicalDrive{n}").encode_utf16().chain([0]).collect();
-                    unsafe { CreateFileW(PCWSTR(path.as_ptr()), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None).map(|h| drop(Handle(h))).is_ok() }
+                    unsafe {
+                        CreateFileW(PCWSTR(path.as_ptr()), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None)
+                            .map(|h| drop(Handle(h)))
+                            .is_ok()
+                    }
                 })
                 .collect()
         });
@@ -844,7 +887,8 @@ pub mod win {
         for &n in drives {
             let path: Vec<u16> = format!(r"\\.\PhysicalDrive{n}").encode_utf16().chain([0]).collect();
             unsafe {
-                let Ok(h) = CreateFileW(PCWSTR(path.as_ptr()), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None) else {
+                let Ok(h) = CreateFileW(PCWSTR(path.as_ptr()), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None)
+                else {
                     continue;
                 };
                 let h = Handle(h);
@@ -852,7 +896,17 @@ pub mod win {
                 query[..4].copy_from_slice(&DEVICE_TEMPERATURE.to_le_bytes());
                 let mut out = [0u8; 512];
                 let mut got = 0u32;
-                let ok = DeviceIoControl(h.0, IOCTL_STORAGE_QUERY_PROPERTY, Some(query.as_ptr() as _), 12, Some(out.as_mut_ptr() as _), out.len() as u32, Some(&mut got), None).is_ok();
+                let ok = DeviceIoControl(
+                    h.0,
+                    IOCTL_STORAGE_QUERY_PROPERTY,
+                    Some(query.as_ptr() as _),
+                    12,
+                    Some(out.as_mut_ptr() as _),
+                    out.len() as u32,
+                    Some(&mut got),
+                    None,
+                )
+                .is_ok();
                 // STORAGE_TEMPERATURE_DATA_DESCRIPTOR: info count at 12, first STORAGE_TEMPERATURE_INFO at 24 (temperature at +2).
                 if ok && got >= 48 && u16::from_le_bytes([out[12], out[13]]) > 0 {
                     let t = i16::from_le_bytes([out[26], out[27]]) as f64;
@@ -930,7 +984,11 @@ mod tests {
     fn gpu_like_task_manager() {
         let it = |n: &str, v: f64| (n.to_string(), v);
         // Two programs on the 3D engine add up; the video engine is less busy; the figure is the busiest engine.
-        let v = [it("pid_1_luid_0x0_0x1_phys_0_eng_0_engtype_3D", 30.0), it("pid_2_luid_0x0_0x1_phys_0_eng_0_engtype_3D", 25.0), it("pid_2_luid_0x0_0x1_phys_0_eng_3_engtype_VideoDecode", 40.0)];
+        let v = [
+            it("pid_1_luid_0x0_0x1_phys_0_eng_0_engtype_3D", 30.0),
+            it("pid_2_luid_0x0_0x1_phys_0_eng_0_engtype_3D", 25.0),
+            it("pid_2_luid_0x0_0x1_phys_0_eng_3_engtype_VideoDecode", 40.0),
+        ];
         assert_eq!(gpu_busy(&v), Some(55.0));
         assert_eq!(gpu_busy(&[]), None);
     }
@@ -953,8 +1011,20 @@ mod tests {
 
     #[test]
     fn one_row_per_app_and_small_helpers_left_out() {
-        let app = |exe: &str, name: &str, ram: f64, windows: usize| RunningApp { exe: exe.into(), name: name.into(), ram, windows, background: windows == 0, ..Default::default() };
-        let l = tidy(vec![app("ea.exe", "EA", 22.0, 0), app("eabackground.exe", "EA", 99.0, 0), app("crash.exe", "Crash Handler", 0.5, 0), app("tiny.exe", "Tiny window", 0.5, 1)]);
+        let app = |exe: &str, name: &str, ram: f64, windows: usize| RunningApp {
+            exe: exe.into(),
+            name: name.into(),
+            ram,
+            windows,
+            background: windows == 0,
+            ..Default::default()
+        };
+        let l = tidy(vec![
+            app("ea.exe", "EA", 22.0, 0),
+            app("eabackground.exe", "EA", 99.0, 0),
+            app("crash.exe", "Crash Handler", 0.5, 0),
+            app("tiny.exe", "Tiny window", 0.5, 1),
+        ]);
         assert_eq!(l.len(), 2);
         assert_eq!(l[0].exes, ["ea.exe", "eabackground.exe"]);
         assert_eq!(l[0].ram, 121.0);

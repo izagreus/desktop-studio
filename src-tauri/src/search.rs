@@ -45,11 +45,7 @@ fn toggle_now(app: &AppHandle) {
 
 /// Centred on the screen the mouse is on, a little above the middle.
 fn place(app: &AppHandle, w: &tauri::WebviewWindow) {
-    let m = app
-        .cursor_position()
-        .ok()
-        .and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten())
-        .or_else(|| app.primary_monitor().ok().flatten());
+    let m = app.cursor_position().ok().and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten()).or_else(|| app.primary_monitor().ok().flatten());
     if let Some(m) = m {
         let k = m.scale_factor();
         let pw = (SIZE.0 * k) as i32;

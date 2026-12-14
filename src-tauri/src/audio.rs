@@ -57,7 +57,11 @@ impl Meter {
             self.last.extend_from_slice(fresh);
             let extra = self.last.len().saturating_sub(N);
             self.last.drain(..extra);
-            if self.last.len() == N { bands(&self.last, rate) } else { [0.0; 4] }
+            if self.last.len() == N {
+                bands(&self.last, rate)
+            } else {
+                [0.0; 4]
+            }
         };
         for i in 0..4 {
             // Falls by half in about 5 seconds.

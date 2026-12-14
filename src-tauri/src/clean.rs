@@ -91,11 +91,9 @@ pub fn heal_taskbar() {
 #[cfg(windows)]
 mod win {
     use windows::core::w;
-    use windows::Win32::Foundation::{HWND, LPARAM};
-    use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, FindWindowExW, GetClassNameW, IsWindow, IsWindowVisible, ShowWindow, SW_HIDE, SW_SHOWNA,
-    };
     use windows::core::BOOL;
+    use windows::Win32::Foundation::{HWND, LPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, FindWindowExW, GetClassNameW, IsWindow, IsWindowVisible, ShowWindow, SW_HIDE, SW_SHOWNA};
 
     fn class(h: HWND) -> String {
         let mut buf = [0u16; 64];

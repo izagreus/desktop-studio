@@ -1,29 +1,29 @@
+mod apps;
+mod audio;
+mod clean;
+mod desktop_clicks;
+mod desktop_layer;
+mod diag;
+mod dupes;
 mod explorer;
+mod folders;
+mod icons;
+mod island;
+mod mixer;
+mod note;
+mod pins;
+mod render;
+mod search;
+mod specs;
+mod status;
+pub mod store;
+mod store_package;
+mod tools;
+mod updates;
+mod usage;
 mod wallpaper;
 mod walls;
-mod desktop_layer;
-mod audio;
-mod island;
-mod clean;
-mod status;
-mod render;
-mod tools;
-mod folders;
-mod specs;
-mod dupes;
-mod usage;
 mod we;
-mod note;
-mod mixer;
-mod pins;
-mod search;
-mod apps;
-mod icons;
-mod desktop_clicks;
-mod store_package;
-mod updates;
-mod diag;
-pub mod store;
 
 use serde_json::Value;
 use std::sync::Mutex;
@@ -130,7 +130,10 @@ async fn restore_wallpaper(app: tauri::AppHandle) -> Result<(), String> {
 
 async fn tokio_sleep(ms: u64) {
     let (tx, rx) = std::sync::mpsc::channel::<()>();
-    crate::diag::spawn("delay", move || { std::thread::sleep(std::time::Duration::from_millis(ms)); let _ = tx.send(()); });
+    crate::diag::spawn("delay", move || {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+        let _ = tx.send(());
+    });
     let _ = tauri::async_runtime::spawn_blocking(move || rx.recv()).await;
 }
 
@@ -174,7 +177,17 @@ fn installer_language() -> Option<String> {
         use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
         let mut id = 0u32;
         let mut len = 4u32;
-        let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, w!("Software\\Desktop Studio"), w!("Language"), RRF_RT_REG_DWORD, None, Some(&mut id as *mut u32 as *mut _), Some(&mut len)) };
+        let r = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                w!("Software\\Desktop Studio"),
+                w!("Language"),
+                RRF_RT_REG_DWORD,
+                None,
+                Some(&mut id as *mut u32 as *mut _),
+                Some(&mut len),
+            )
+        };
         if r.is_err() {
             return None;
         }

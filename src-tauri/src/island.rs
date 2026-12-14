@@ -83,9 +83,7 @@ unsafe fn foreground_on_main() -> Option<bool> {
         return None;
     }
     let mut m = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
-    GetMonitorInfoW(MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST), &mut m)
-        .as_bool()
-        .then_some(is_island_screen(&m))
+    GetMonitorInfoW(MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST), &mut m).as_bool().then_some(is_island_screen(&m))
 }
 
 /// The window in use covers its whole screen and is not the desktop itself (with `main_only`, that screen is the main one).
@@ -107,7 +105,10 @@ unsafe fn foreground_fills_screen(main_only: bool) -> bool {
     let mut m = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
     GetWindowRect(fg, &mut r).is_ok()
         && GetMonitorInfoW(MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST), &mut m).as_bool()
-        && r.left <= m.rcMonitor.left && r.top <= m.rcMonitor.top && r.right >= m.rcMonitor.right && r.bottom >= m.rcMonitor.bottom
+        && r.left <= m.rcMonitor.left
+        && r.top <= m.rcMonitor.top
+        && r.right >= m.rcMonitor.right
+        && r.bottom >= m.rcMonitor.bottom
         && (!main_only || is_island_screen(&m))
 }
 
@@ -299,8 +300,9 @@ mod bare {
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_STYLE, STYLESTRUCT, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SWP_NOZORDER, SET_WINDOW_POS_FLAGS, HWND_TOPMOST, WINDOWPOS, WM_WINDOWPOSCHANGING, WM_NCACTIVATE, WM_NCPAINT, WM_STYLECHANGING, WS_CAPTION, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
+        GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_STYLE, HWND_TOPMOST, SET_WINDOW_POS_FLAGS, STYLESTRUCT, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS, WM_NCACTIVATE, WM_NCPAINT, WM_STYLECHANGING, WM_WINDOWPOSCHANGING, WS_CAPTION, WS_MAXIMIZEBOX,
+        WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
     };
     /// Undocumented: themed caption and frame painting.
     const WM_NCUAHDRAWCAPTION: u32 = 0xAE;
@@ -347,8 +349,8 @@ pub(crate) fn sit_on_desktop(w: &tauri::WebviewWindow) {
     unsafe {
         use windows::Win32::Foundation::HWND;
         use windows::Win32::UI::WindowsAndMessaging::{
-            GetWindow, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT, GWL_EXSTYLE, GW_HWNDNEXT, GW_HWNDPREV, GW_OWNER,
-            SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_EX_TOPMOST,
+            GetWindow, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT, GWL_EXSTYLE, GW_HWNDNEXT, GW_HWNDPREV, GW_OWNER, SWP_NOACTIVATE,
+            SWP_NOMOVE, SWP_NOSIZE, WS_EX_TOPMOST,
         };
         /// A window of an app on screen, as the task switcher counts them: shown, not minimised, not hidden by Windows
         /// (cloaked), not a tool window, owned by nobody, and with a size.
@@ -648,11 +650,7 @@ mod media {
     pub fn now() -> windows::core::Result<Media> {
         let s = session()?;
         let p = s.TryGetMediaPropertiesAsync()?.get()?;
-        Ok(Media {
-            title: p.Title()?.to_string(),
-            artist: p.Artist()?.to_string(),
-            playing: s.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing,
-        })
+        Ok(Media { title: p.Title()?.to_string(), artist: p.Artist()?.to_string(), playing: s.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing })
     }
 
     /// The cover picture of the current song: (title, artist, bytes).

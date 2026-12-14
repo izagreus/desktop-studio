@@ -135,15 +135,62 @@ fn put_formats(items: Vec<(u32, Vec<u8>)>) -> Result<(), String> {
 /// A maker's usual short name, found in a name such as "Micro-Star International Co., Ltd." or "Samsung SSD 970".
 pub fn brand_of(text: &str) -> Option<String> {
     const B: &[(&str, &str)] = &[
-        ("micro-star", "MSI"), ("msi", "MSI"), ("asustek", "ASUS"), ("asus", "ASUS"), ("rog", "ASUS"), ("gigabyte", "Gigabyte"), ("aorus", "Gigabyte"),
-        ("asrock", "ASRock"), ("biostar", "Biostar"), ("advanced micro devices", "AMD"), ("amd", "AMD"), ("radeon", "AMD"), ("ryzen", "AMD"),
-        ("intel", "Intel"), ("nvidia", "NVIDIA"), ("geforce", "NVIDIA"), ("samsung", "Samsung"), ("kingston", "Kingston"), ("hyperx", "Kingston"),
-        ("corsair", "Corsair"), ("g.skill", "G.Skill"), ("g skill", "G.Skill"), ("crucial", "Crucial"), ("micron", "Micron"), ("sk hynix", "SK hynix"),
-        ("hynix", "SK hynix"), ("western digital", "WD"), ("wdc", "WD"), ("seagate", "Seagate"), ("toshiba", "Toshiba"), ("kioxia", "Kioxia"),
-        ("sandisk", "SanDisk"), ("adata", "ADATA"), ("xpg", "ADATA"), ("teamgroup", "TeamGroup"), ("team group", "TeamGroup"), ("patriot", "Patriot"),
-        ("lexar", "Lexar"), ("phison", "Phison"), ("lenovo", "Lenovo"), ("dell", "Dell"), ("alienware", "Dell"), ("hewlett", "HP"), ("hp", "HP"),
-        ("acer", "Acer"), ("razer", "Razer"), ("microsoft", "Microsoft"), ("huawei", "Huawei"), ("xiaomi", "Xiaomi"), ("apple", "Apple"),
-        ("evga", "EVGA"), ("zotac", "Zotac"), ("sapphire", "Sapphire"), ("xfx", "XFX"), ("powercolor", "PowerColor"), ("palit", "Palit"),
+        ("micro-star", "MSI"),
+        ("msi", "MSI"),
+        ("asustek", "ASUS"),
+        ("asus", "ASUS"),
+        ("rog", "ASUS"),
+        ("gigabyte", "Gigabyte"),
+        ("aorus", "Gigabyte"),
+        ("asrock", "ASRock"),
+        ("biostar", "Biostar"),
+        ("advanced micro devices", "AMD"),
+        ("amd", "AMD"),
+        ("radeon", "AMD"),
+        ("ryzen", "AMD"),
+        ("intel", "Intel"),
+        ("nvidia", "NVIDIA"),
+        ("geforce", "NVIDIA"),
+        ("samsung", "Samsung"),
+        ("kingston", "Kingston"),
+        ("hyperx", "Kingston"),
+        ("corsair", "Corsair"),
+        ("g.skill", "G.Skill"),
+        ("g skill", "G.Skill"),
+        ("crucial", "Crucial"),
+        ("micron", "Micron"),
+        ("sk hynix", "SK hynix"),
+        ("hynix", "SK hynix"),
+        ("western digital", "WD"),
+        ("wdc", "WD"),
+        ("seagate", "Seagate"),
+        ("toshiba", "Toshiba"),
+        ("kioxia", "Kioxia"),
+        ("sandisk", "SanDisk"),
+        ("adata", "ADATA"),
+        ("xpg", "ADATA"),
+        ("teamgroup", "TeamGroup"),
+        ("team group", "TeamGroup"),
+        ("patriot", "Patriot"),
+        ("lexar", "Lexar"),
+        ("phison", "Phison"),
+        ("lenovo", "Lenovo"),
+        ("dell", "Dell"),
+        ("alienware", "Dell"),
+        ("hewlett", "HP"),
+        ("hp", "HP"),
+        ("acer", "Acer"),
+        ("razer", "Razer"),
+        ("microsoft", "Microsoft"),
+        ("huawei", "Huawei"),
+        ("xiaomi", "Xiaomi"),
+        ("apple", "Apple"),
+        ("evga", "EVGA"),
+        ("zotac", "Zotac"),
+        ("sapphire", "Sapphire"),
+        ("xfx", "XFX"),
+        ("powercolor", "PowerColor"),
+        ("palit", "Palit"),
     ];
     let t = text.to_ascii_lowercase();
     let b = t.as_bytes();
@@ -161,22 +208,42 @@ pub fn brand_of(text: &str) -> Option<String> {
     // Model numbers that start with the maker's code.
     let u = text.trim().to_ascii_uppercase();
     let starts = |p: &str| u.starts_with(p) && u[p.len()..].chars().next().is_some_and(|c| c.is_ascii_digit() || c == '-');
-    if u.starts_with("WDS") || u.starts_with("WD_") || starts("WD") { return Some("WD".into()); }
-    if starts("ST") { return Some("Seagate".into()); }
-    if starts("CT") || starts("BL") { return Some("Crucial".into()); }
-    if u.starts_with("MZ") || u.starts_with("M378") || u.starts_with("M471") { return Some("Samsung".into()); }
-    if u.starts_with("HFM") || u.starts_with("HFS") || u.starts_with("HMA") || u.starts_with("HMC") { return Some("SK hynix".into()); }
-    if u.starts_with("F4-") || u.starts_with("F5-") || u.starts_with("F3-") { return Some("G.Skill".into()); }
-    if u.starts_with("CMK") || u.starts_with("CMW") || u.starts_with("CMH") || u.starts_with("CMT") { return Some("Corsair".into()); }
-    if u.starts_with("HKED") { return Some("HIKSEMI".into()); }
-    if u.starts_with("KHX") || u.starts_with("KF") || u.starts_with("SNV") || u.starts_with("SA400") { return Some("Kingston".into()); }
+    if u.starts_with("WDS") || u.starts_with("WD_") || starts("WD") {
+        return Some("WD".into());
+    }
+    if starts("ST") {
+        return Some("Seagate".into());
+    }
+    if starts("CT") || starts("BL") {
+        return Some("Crucial".into());
+    }
+    if u.starts_with("MZ") || u.starts_with("M378") || u.starts_with("M471") {
+        return Some("Samsung".into());
+    }
+    if u.starts_with("HFM") || u.starts_with("HFS") || u.starts_with("HMA") || u.starts_with("HMC") {
+        return Some("SK hynix".into());
+    }
+    if u.starts_with("F4-") || u.starts_with("F5-") || u.starts_with("F3-") {
+        return Some("G.Skill".into());
+    }
+    if u.starts_with("CMK") || u.starts_with("CMW") || u.starts_with("CMH") || u.starts_with("CMT") {
+        return Some("Corsair".into());
+    }
+    if u.starts_with("HKED") {
+        return Some("HIKSEMI".into());
+    }
+    if u.starts_with("KHX") || u.starts_with("KF") || u.starts_with("SNV") || u.starts_with("SA400") {
+        return Some("Kingston".into());
+    }
     jedec(&u)
 }
 
 /// Memory makers' JEDEC codes, which some boards report instead of a name ("04CD" is G.Skill).
 fn jedec(u: &str) -> Option<String> {
     let h: String = u.chars().filter(|c| c.is_ascii_hexdigit()).collect();
-    if h.len() < 4 || h.len() != u.trim().len() { return None; }
+    if h.len() < 4 || h.len() != u.trim().len() {
+        return None;
+    }
     let k = &h[..4];
     let name = match k {
         "04CD" | "CD04" => "G.Skill",
@@ -197,7 +264,21 @@ fn jedec(u: &str) -> Option<String> {
 /// Text boards use when nothing was filled in.
 fn placeholder(s: &str) -> bool {
     let l = s.trim().to_ascii_lowercase();
-    l.is_empty() || ["to be filled", "system product name", "system manufacturer", "default string", "not specified", "unknown", "o.e.m.", "undefined", "not applicable", "none"].iter().any(|p| l.contains(p))
+    l.is_empty()
+        || [
+            "to be filled",
+            "system product name",
+            "system manufacturer",
+            "default string",
+            "not specified",
+            "unknown",
+            "o.e.m.",
+            "undefined",
+            "not applicable",
+            "none",
+        ]
+        .iter()
+        .any(|p| l.contains(p))
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -231,7 +312,8 @@ pub fn parse_smbios(t: &[u8]) -> Smbios {
         while j + 1 < t.len() && !(t[j] == 0 && t[j + 1] == 0) {
             j += 1;
         }
-        let strings: Vec<String> = if j > i + len { t[i + len..j].split(|&c| c == 0).map(|s| String::from_utf8_lossy(s).trim().to_string()).collect() } else { vec![] };
+        let strings: Vec<String> =
+            if j > i + len { t[i + len..j].split(|&c| c == 0).map(|s| String::from_utf8_lossy(s).trim().to_string()).collect() } else { vec![] };
         let s = &t[i..i + len];
         let st = |o: usize| -> String { s.get(o).and_then(|&k| if k == 0 { None } else { strings.get(k as usize - 1).cloned() }).unwrap_or_default() };
         let u16_at = |o: usize| -> Option<u16> { (o + 1 < s.len()).then(|| u16::from_le_bytes([s[o], s[o + 1]])) };
@@ -242,8 +324,12 @@ pub fn parse_smbios(t: &[u8]) -> Smbios {
             4 if out.cores.is_none() => {
                 let mut cores = s.get(0x23).map(|&c| c as u32).filter(|&c| c > 0);
                 let mut threads = s.get(0x25).map(|&c| c as u32).filter(|&c| c > 0);
-                if cores == Some(0xFF) { cores = u16_at(0x2A).map(|c| c as u32); }
-                if threads == Some(0xFF) { threads = u16_at(0x2E).map(|c| c as u32); }
+                if cores == Some(0xFF) {
+                    cores = u16_at(0x2A).map(|c| c as u32);
+                }
+                if threads == Some(0xFF) {
+                    threads = u16_at(0x2E).map(|c| c as u32);
+                }
                 out.cores = cores;
                 out.threads = threads;
             }
@@ -284,7 +370,11 @@ pub fn size_text(bytes: u64) -> String {
     let gb = bytes as f64 / 1e9;
     if gb >= 1000.0 {
         let tb = gb / 1000.0;
-        if (tb - tb.round()).abs() < 0.08 { format!("{} TB", tb.round()) } else { format!("{:.1} TB", tb) }
+        if (tb - tb.round()).abs() < 0.08 {
+            format!("{} TB", tb.round())
+        } else {
+            format!("{:.1} TB", tb)
+        }
     } else {
         format!("{} GB", gb.round())
     }
@@ -295,13 +385,21 @@ pub fn memory_part(dimms: &[Dimm], total_gb: f64) -> Part {
     let mut p = Part { kind: "ram".into(), ..Default::default() };
     let total = if dimms.is_empty() { total_gb.round() as u64 } else { (dimms.iter().map(|d| d.size_mb).sum::<u64>() as f64 / 1024.0).round() as u64 };
     let kind = dimms.iter().find_map(|d| ddr(d.kind));
-    p.name = match kind { Some(k) => format!("{total} GB {k}"), None => format!("{total} GB") };
+    p.name = match kind {
+        Some(k) => format!("{total} GB {k}"),
+        None => format!("{total} GB"),
+    };
     if !dimms.is_empty() {
         let first = dimms[0].size_mb;
-        let sizes = if dimms.iter().all(|d| d.size_mb == first) { format!("{} × {} GB", dimms.len(), (first as f64 / 1024.0).round()) } else { dimms.iter().map(|d| format!("{} GB", (d.size_mb as f64 / 1024.0).round())).collect::<Vec<_>>().join(" + ") };
+        let sizes = if dimms.iter().all(|d| d.size_mb == first) {
+            format!("{} × {} GB", dimms.len(), (first as f64 / 1024.0).round())
+        } else {
+            dimms.iter().map(|d| format!("{} GB", (d.size_mb as f64 / 1024.0).round())).collect::<Vec<_>>().join(" + ")
+        };
         let speed = dimms.iter().map(|d| d.speed).max().unwrap_or(0);
         p.detail = Some(if speed > 0 { format!("{sizes} · {speed} MT/s") } else { sizes });
-        p.brand = dimms.iter().find_map(|d| (!placeholder(&d.maker)).then(|| brand_of(&d.maker)).flatten()).or_else(|| dimms.iter().find_map(|d| brand_of(&d.part)));
+        p.brand =
+            dimms.iter().find_map(|d| (!placeholder(&d.maker)).then(|| brand_of(&d.maker)).flatten()).or_else(|| dimms.iter().find_map(|d| brand_of(&d.part)));
     }
     p
 }
@@ -403,7 +501,8 @@ mod win {
         for n in 0..16 {
             let path = wide(&format!(r"\\.\PhysicalDrive{n}"));
             unsafe {
-                let Ok(h) = CreateFileW(PCWSTR(path.as_ptr()), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None) else {
+                let Ok(h) = CreateFileW(PCWSTR(path.as_ptr()), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None)
+                else {
                     continue;
                 };
                 let q = [0u8; 12]; // StorageDeviceProperty, PropertyStandardQuery
@@ -423,7 +522,9 @@ mod win {
                 }
                 let u32_at = |o: usize| u32::from_le_bytes([d[o], d[o + 1], d[o + 2], d[o + 3]]) as usize;
                 let s_at = |o: usize| -> String {
-                    if o == 0 || o >= got as usize { return String::new(); }
+                    if o == 0 || o >= got as usize {
+                        return String::new();
+                    }
                     let e = d[o..got as usize].iter().position(|&c| c == 0).map(|e| o + e).unwrap_or(got as usize);
                     String::from_utf8_lossy(&d[o..e]).trim().to_string()
                 };
@@ -432,10 +533,20 @@ mod win {
                 if removable || size == 0 {
                     continue;
                 }
-                let vendor = if vendor.eq_ignore_ascii_case("nvme") || vendor.eq_ignore_ascii_case("ata") || placeholder(&vendor) { String::new() } else { vendor };
+                let vendor =
+                    if vendor.eq_ignore_ascii_case("nvme") || vendor.eq_ignore_ascii_case("ata") || placeholder(&vendor) { String::new() } else { vendor };
                 let name = format!("{vendor} {product}").split_whitespace().collect::<Vec<_>>().join(" ");
-                let bus = match bus { 17 => Some("NVMe"), 11 => Some("SATA"), 7 => Some("USB"), 10 => Some("SAS"), _ => None };
-                let detail = Some(match bus { Some(b) => format!("{} · {b}", size_text(size)), None => size_text(size) });
+                let bus = match bus {
+                    17 => Some("NVMe"),
+                    11 => Some("SATA"),
+                    7 => Some("USB"),
+                    10 => Some("SAS"),
+                    _ => None,
+                };
+                let detail = Some(match bus {
+                    Some(b) => format!("{} · {b}", size_text(size)),
+                    None => size_text(size),
+                });
                 out.push(Part { kind: "disk".into(), brand: brand_of(&name), name: if name.is_empty() { "Drive".into() } else { name }, detail });
             }
         }
@@ -467,7 +578,12 @@ mod win {
         // Motherboard, and the PC's own name when it is a laptop or a ready-made PC.
         let board_brand = sm.board.as_ref().and_then(|(m, _)| brand_of(m));
         if let Some((m, p)) = sm.board.as_ref().filter(|(_, p)| !placeholder(p)) {
-            parts.push(Part { kind: "board".into(), brand: board_brand.clone().or_else(|| (!placeholder(m)).then(|| m.clone())), name: p.clone(), detail: None });
+            parts.push(Part {
+                kind: "board".into(),
+                brand: board_brand.clone().or_else(|| (!placeholder(m)).then(|| m.clone())),
+                name: p.clone(),
+                detail: None,
+            });
         }
         if let Some((m, p)) = sm.system.as_ref().filter(|(m, p)| !placeholder(m) && !placeholder(p)) {
             let brand = brand_of(m);
@@ -485,7 +601,11 @@ mod win {
             }
             let ubr = reg_dword(HKEY_LOCAL_MACHINE, key, "UBR");
             let ver = reg_str(HKEY_LOCAL_MACHINE, key, "DisplayVersion");
-            let b = match ubr { Some(u) if build > 0 => format!("build {build}.{u}"), _ if build > 0 => format!("build {build}"), _ => String::new() };
+            let b = match ubr {
+                Some(u) if build > 0 => format!("build {build}.{u}"),
+                _ if build > 0 => format!("build {build}"),
+                _ => String::new(),
+            };
             let detail = [ver.unwrap_or_default(), b].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
             parts.push(Part { kind: "os".into(), brand: Some("Microsoft".into()), name, detail: (!detail.is_empty()).then_some(detail) });
         }
@@ -549,7 +669,9 @@ mod tests {
         let mut t = structure(2, &[1, 2], &["Micro-Star International Co., Ltd.", "MAG B550 TOMAHAWK (MS-7C91)"]);
         // A 16 GB DDR4 stick at 3600 MT/s, made by G.Skill.
         let mut dimm = vec![0u8; 0x22 - 4];
-        let put16 = |b: &mut Vec<u8>, o: usize, v: u16| { b[o - 4..o - 2].copy_from_slice(&v.to_le_bytes()); };
+        let put16 = |b: &mut Vec<u8>, o: usize, v: u16| {
+            b[o - 4..o - 2].copy_from_slice(&v.to_le_bytes());
+        };
         put16(&mut dimm, 0x0C, 16384);
         dimm[0x12 - 4] = 0x1A;
         put16(&mut dimm, 0x15, 3200);
