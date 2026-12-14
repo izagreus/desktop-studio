@@ -104,3 +104,35 @@ describe("settings saving", () => {
     expect(writes.map((w) => w.p.v)).toEqual([1, 2]);
   });
 });
+
+describe("save state for the \"All changes saved\" indicator", () => {
+  it("goes saving → saved, and reports a failure until a later write succeeds", async () => {
+    let fail = false;
+    const { q } = setup({ fail: () => fail });
+    const seen: string[] = [];
+    q.subscribe((s) => seen.push(s));
+    expect(q.state).toBe("saved");
+    q.schedule({ v: 1 });
+    expect(q.state).toBe("saving");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(q.state).toBe("saved");
+    fail = true;
+    q.schedule({ v: 2 });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(q.state).toBe("failed");
+    fail = false;
+    await vi.advanceTimersByTimeAsync(3500); // the retry
+    expect(q.state).toBe("saved");
+    expect(seen).toEqual(["saving", "saved", "saving", "failed", "saved"]);
+  });
+  it("stays saving while a newer change waits behind a running write", async () => {
+    const { q } = setup({ slow: 300 });
+    q.schedule({ v: 1 }, true);
+    await vi.advanceTimersByTimeAsync(100);
+    q.schedule({ v: 2 });
+    await vi.advanceTimersByTimeAsync(250); // the first write ends, the second still waits
+    expect(q.state).toBe("saving");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(q.state).toBe("saved");
+  });
+});

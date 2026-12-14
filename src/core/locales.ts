@@ -693,4 +693,7 @@ export const TEXTS: Record<string, [ar: string, zh: string, fr: string, es: stri
   "Remove from group": ["إزالة من المجموعة", "从分组中移除", "Retirer du groupe", "Quitar del grupo"],
   "Select {a}": ["تحديد {a}", "选择 {a}", "Sélectionner {a}", "Seleccionar {a}"],
   "Took {n} icons out of {g}. Ctrl+Z undoes it.": ["أُخرجت {n} أيقونات من {g}. يتراجع Ctrl+Z عن ذلك.", "已将 {n} 个图标移出 {g}。按 Ctrl+Z 可撤销。", "{n} icônes retirées de {g}. Ctrl+Z annule.", "Se quitaron {n} iconos de {g}. Ctrl+Z lo deshace."],
+  "Saving…": ["جارٍ الحفظ…", "正在保存…", "Enregistrement…", "Guardando…"],
+  "All changes saved": ["حُفظت كل التغييرات", "所有更改已保存", "Toutes les modifications sont enregistrées", "Todos los cambios guardados"],
+  "Not saved yet. Trying again…": ["لم يُحفظ بعد. تجري المحاولة مجددًا…", "尚未保存。正在重试…", "Pas encore enregistré. Nouvel essai…", "Aún no se ha guardado. Reintentando…"],
 };

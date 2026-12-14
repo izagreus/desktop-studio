@@ -10,6 +10,8 @@
  *    slow write can never put older settings over newer ones;
  *  - a failed write keeps the newest state and tries again (3 s, 15 s, 60 s), then waits for the next change.
  */
+/** What the user can be told: something is waiting or being written, all is on disk, or the last write failed. */
+export type SaveState = "saving" | "saved" | "failed";
 export interface SaveQueueOptions { delay: number; maxWait: number; retry: number[] }
 const DEFAULTS: SaveQueueOptions = { delay: 400, maxWait: 2000, retry: [3000, 15000, 60000] };
 
@@ -36,11 +38,20 @@ export class SaveQueue<T> {
   /** True while something is waiting or being written. */
   get busy() { return this.pending !== null || this.running !== null; }
 
+  private listeners = new Set<(s: SaveState) => void>();
+  private last: SaveState = "saved";
+  /** "saved" until the first change; a failed write stays "failed" until a later write succeeds. */
+  get state(): SaveState { return this.last; }
+  /** Called when the state changes (no polling). Returns the unsubscribe function. */
+  subscribe(f: (s: SaveState) => void) { this.listeners.add(f); return () => void this.listeners.delete(f); }
+  private tell(s: SaveState) { if (s === this.last) return; this.last = s; this.listeners.forEach((f) => f(s)); }
+
   schedule(payload: T, critical = false) {
     const t = this.now();
     if (this.pending === null) this.firstPendingAt = t;
     this.pending = payload;
     this.failures = 0;
+    this.tell("saving");
     if (critical) { this.start(); return; }
     const wait = Math.max(0, Math.min(this.opts.delay, this.opts.maxWait - (t - this.firstPendingAt)));
     this.arm(wait);
@@ -67,9 +78,10 @@ export class SaveQueue<T> {
     this.pending = null;
     const seq = ++this.seq;
     this.running = this.write(payload, seq).then(
-      () => { this.failures = 0; },
+      () => { this.failures = 0; if (this.pending === null) this.tell("saved"); },
       (e) => {
         this.failures++;
+        this.tell("failed");
         if (this.pending === null) { this.pending = payload; this.firstPendingAt = this.now(); } // nothing newer: keep this one
         if (this.failures === 1) this.onError(e); // once per streak, not on every retry
         const wait = this.opts.retry[this.failures - 1];

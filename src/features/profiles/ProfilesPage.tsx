@@ -6,6 +6,7 @@ import { t } from "../../core/i18n";
 import { Badge, Button, EmptyState, IconButton } from "../../shared/ui";
 import { PageHead, useJumpTarget } from "../../shared/ui/page";
 import "../pages.css";
+import { askSwitch } from "./askSwitch";
 
 export default function ProfilesPage() {
   const { s, ui } = useApp();
@@ -37,7 +38,7 @@ export default function ProfilesPage() {
                   </label>
                 )}
                 <div className="pf-actions">
-                  {!on && <Button kind="primary" disabled={stuck} onClick={() => ui.confirm({ title: t("Switch to “{name}”?", { name: p.name }), body: t("Your icons move on the desktop to this profile's groups. Undo puts them back."), yes: t("Switch"), onYes: () => s.switchProfile(p.id) })}>{t("Switch")}</Button>}
+                  {!on && <Button kind="primary" disabled={stuck} onClick={() => askSwitch(ui, p, s.switchProfile)}>{t("Switch")}</Button>}
                   {!on && <IconButton icon="trash" label={t("Remove")} onClick={() => ui.confirm({ title: t("Remove “{name}”?", { name: p.name }), body: t("Your desktop and files stay as they are."), yes: t("Remove"), danger: true, onYes: () => s.removeProfile(p.id) })} />}
                 </div>
               </article>

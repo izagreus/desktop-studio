@@ -101,3 +101,9 @@
 .st-hit-txt .name { font-weight: var(--fw-medium); }
 .sh-key-row { display: inline-flex; align-items: center; gap: 10px; }
 @media (max-width: 1100px) { .st-wrap { grid-template-columns: minmax(0, 1fr); } .st-side { border-inline-end: 0; border-bottom: 1px solid var(--border-1); } .st-nav { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); } }
+
+/* "All changes saved" in the top bar */
+.sh-saved { display: inline-flex; align-items: center; gap: 6px; padding-inline: 6px; color: var(--text-3); font-size: var(--fs-min); white-space: nowrap; }
+.sh-saved.saved > svg { color: var(--success); }
+.sh-saved.failed { color: var(--warning); }
+@media (max-width: 900px) { .sh-saved span { display: none; } }

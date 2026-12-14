@@ -11,10 +11,11 @@ import { useAppLook } from "../shared/hooks/useAppLook";
 import { StudioCtx, type Nav, type Ui } from "./context";
 import { navReduce, PAGES, scrollFor, START, type PageId } from "./nav";
 import { PageStateProvider } from "./pageState";
-import { ConsentDialog, StatusControl } from "./parts";
+import { ConsentDialog, SaveIndicator, StatusControl } from "./parts";
 import "../shared/styles/tokens.css";
 import "../shared/styles/components.css";
 import "./shell.css";
+import { askSwitch } from "../features/profiles/askSwitch";
 
 // Each page is its own chunk, loaded the first time it opens; only the open page is mounted.
 const PAGE_VIEWS: Record<PageId, ComponentType> = {
@@ -111,7 +112,7 @@ export function Shell({ s, up }: { s: Studio; up: Updates }) {
               <span className="sh-sep" />
               <button type="button" className="ds-btn subtle sh-profile" title={t("Switch between whole desktop set-ups")}
                 onClick={(e) => ui.menuUnder(e.currentTarget, [{ title: t("Profiles") }, ...s.profiles.list.map((p) => ({ label: p.name, icon: p.id === s.profiles.active ? "check" as const : undefined, disabled: s.busy || s.editing,
-                  onSelect: () => { if (p.id !== s.profiles.active) s.switchProfile(p.id); } })), "-", { label: t("Manage profiles"), icon: "profiles", onSelect: () => go("profiles") }], t("Profiles"))}>
+                  onSelect: () => { if (p.id !== s.profiles.active) askSwitch(ui, p, s.switchProfile); } })), "-", { label: t("Manage profiles"), icon: "profiles", onSelect: () => go("profiles") }], t("Profiles"))}>
                 <Icon name="profiles" size={16} /><span dir="auto">{active?.name ?? t("Profiles")}</span><Icon name="down" size={14} />
               </button>
             </>}
@@ -119,6 +120,7 @@ export function Shell({ s, up }: { s: Studio; up: Updates }) {
             <IconButton icon="undo" label={`${t("Undo")} (Ctrl+Z)`} disabled={!s.canUndo || s.busy} onClick={s.undo} />
             <IconButton icon="redo" label={`${t("Redo")} (Ctrl+Y)`} disabled={!s.canRedo || s.busy} onClick={s.redo} />
             <span className="ds-grow" />
+            <SaveIndicator />
             <StatusControl s={s} />
             {s.isLive && (s.editing
               ? <Button kind="primary" icon="check" onClick={() => void s.closeEdit()}>{t("Done editing")}</Button>
