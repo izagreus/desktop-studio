@@ -687,4 +687,10 @@ export const TEXTS: Record<string, [ar: string, zh: string, fr: string, es: stri
   "Redo": ["إعادة", "重做", "Rétablir", "Rehacer"],
   "Change groups and widgets right on your desktop": ["غيّر المجموعات والويدجت على سطح مكتبك مباشرة", "直接在桌面上更改分组和小组件", "Modifiez groupes et widgets directement sur le bureau", "Cambia grupos y widgets directamente en tu escritorio"],
   "Main navigation": ["التنقل الرئيسي", "主导航", "Navigation principale", "Navegación principal"],
+  "Select all": ["تحديد الكل", "全选", "Tout sélectionner", "Seleccionar todo"],
+  "Move selected icons to": ["نقل الأيقونات المحددة إلى", "将所选图标移动到", "Déplacer les icônes sélectionnées vers", "Mover los iconos seleccionados a"],
+  "Move selected to…": ["نقل المحدد إلى…", "将所选移动到…", "Déplacer la sélection vers…", "Mover la selección a…"],
+  "Remove from group": ["إزالة من المجموعة", "从分组中移除", "Retirer du groupe", "Quitar del grupo"],
+  "Select {a}": ["تحديد {a}", "选择 {a}", "Sélectionner {a}", "Seleccionar {a}"],
+  "Took {n} icons out of {g}. Ctrl+Z undoes it.": ["أُخرجت {n} أيقونات من {g}. يتراجع Ctrl+Z عن ذلك.", "已将 {n} 个图标移出 {g}。按 Ctrl+Z 可撤销。", "{n} icônes retirées de {g}. Ctrl+Z annule.", "Se quitaron {n} iconos de {g}. Ctrl+Z lo deshace."],
 };

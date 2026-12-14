@@ -14,6 +14,7 @@ import { GroupSettings, membersOf } from "../../ui/GroupsPanel";
 import { GroupGlyph, Icon } from "../../ui/icons";
 import { keepSelection, matchGroups } from "./groupSearch";
 import { openOwnLook } from "../appearance/openLook";
+import { MemberList } from "./MemberList";
 import "../pages.css";
 
 export default function GroupsPage() {
@@ -21,6 +22,7 @@ export default function GroupsPage() {
   const [q, setQ] = usePageState("groups", "q", "");
   const [sel, setSel] = usePageState<string | null>("groups", "sel", null);
   const [dropOn, setDropOn] = useState<string | null>(null);
+  const [picked, setPicked] = usePageState<string[]>("groups", "picked", []);
   const write = usePageStateWriter();
   useJumpTarget(!!s.workspace);
   const ws = s.workspace;
@@ -35,6 +37,7 @@ export default function GroupsPage() {
   const shown = matchGroups(all, q, (g) => members(g).map((i) => i.name));
   const current = keepSelection(shown, sel, q, all);
   useEffect(() => { if (current !== sel) setSel(current); }, [current, sel, setSel]);
+  useEffect(() => setPicked([]), [current, setPicked]); // ticks belong to the group they were made in
   const g = all.find((x) => x.id === current) ?? null;
 
   const words = fold(q).split(/\s+/).filter(Boolean);
@@ -51,6 +54,11 @@ export default function GroupsPage() {
       {realGroups.filter((o) => o.id !== from).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
     </select>
   );
+  /** Out of the group: the icons go to Unsorted (as when a group is deleted). One Undo step. */
+  const remove = (ids: string[], from: string) => {
+    ids.forEach((id) => s.assignItem(id, UNSORTED.id, null));
+    ui.note(t("Took {n} icons out of {g}. Ctrl+Z undoes it.", { n: ids.length, g: from }));
+  };
   const newGroup = () => { const id = s.addGroup(); setQ(""); setSel(id); };
 
   if (!ws) return <div className="sh-page"><PageHead title={t("Groups")} /><Loading label={t("Reading your desktop…")} /></div>;
@@ -115,13 +123,8 @@ export default function GroupsPage() {
                 <span>{g.rules?.length ? t("Automatic: new icons that fit this group’s sorting rules come here. Icons you move by hand stay where you put them.") : t("Manual: icons only come here when you move them.")}</span></div>}
               <section className="ds-section">
                 <div className="ds-section-head"><h3 className="ds-t-section">{t("Icons in this group")} <span className="ds-t-meta">{gm.length}</span></h3></div>
-                {gm.length ? <div className="ds-list">
-                  {gm.map((it) => (
-                    <div key={it.id} className="ds-list-row gp-row" draggable onDragStart={(e) => { e.dataTransfer.setData("text/item-id", it.id); e.dataTransfer.effectAllowed = "move"; }}>
-                      <Icon name="grip" size={14} /><AppIcon item={it} size={24} /><span className="name" dir="auto">{it.name}</span>{moveSelect(it, fixed ? null : g.id)}
-                    </div>
-                  ))}
-                </div> : <p className="ds-t-desc">{t("No icons yet. Move icons here with “Move to”, or drag them onto this group on the Desktop page.")}</p>}
+                {gm.length ? <MemberList items={gm} from={fixed ? null : g.id} targets={realGroups} picked={picked} setPicked={setPicked} onMove={move}
+                  onRemove={g.id === UNSORTED.id ? undefined : (ids) => remove(ids, g.name)} /> : <p className="ds-t-desc">{t("No icons yet. Move icons here with “Move to”, or drag them onto this group on the Desktop page.")}</p>}
                 <p className="ds-t-meta">{t("Tip: drag a row onto a group in the list to move it there.")}</p>
               </section>
               {g.id === UNSORTED.id && gm.length > 0 && (

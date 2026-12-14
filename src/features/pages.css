@@ -75,3 +75,9 @@
 @media (max-width: 900px) {
   .shell .is-shape.is-open { min-width: 300px; }
 }
+
+/* Groups: tick icons, then move or take them out together */
+.shell .gp-bulk { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 8px 12px; margin-bottom: 8px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--border-1); }
+.shell .gp-check-all { display: inline-flex; align-items: center; gap: 8px; margin-inline-end: auto; color: var(--text-2); font-size: var(--fs-desc); cursor: pointer; }
+.shell .gp-check { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--accent-strong); cursor: pointer; }
+.shell .gp-row.is-picked { background: var(--accent-softer); }

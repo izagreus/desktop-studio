@@ -40,6 +40,7 @@ vi.mock("../platform/desktopLayer", () => {
 });
 vi.mock("../platform/island", () => ({ ISLAND_LOOK: { color: "#0b0c0f", text: "#ffffff", opacity: 1 }, island: { set: async (i: any) => { h.island.push(i); }, onError: async () => () => {}, onSkip: async () => () => {} } }));
 import { useStudio } from "./useStudio";
+import { UNSORTED } from "../core/layout";
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 let cur: ReturnType<typeof useStudio>; let errors: string[] = []; let root: Root;
@@ -117,6 +118,32 @@ describe("undo", () => {
     expect(cur.workspace!.assignments[id]).toBe(g);
     await run(5000);
     expect(cur.opts.panelArrange).toBe(was); expect(cur.canUndo).toBe(false); expect(oop()).toBe(0);
+  });
+});
+
+describe("moving several icons at once (Groups page)", () => {
+  it("is one Undo step, and undo puts every icon back in its group", async () => {
+    await mount(); await run(4000);
+    const ids = raw().items.slice(0, 3).map((i) => i.id);
+    const before = ids.map((id) => cur.workspace!.assignments[id]);
+    expect(cur.canUndo).toBe(false);
+    // What the bulk "Move selected to…" does: one assignItem per icon, in one click.
+    await act(async () => { ids.forEach((id) => cur.assignItem(id, "games")); }); await run(4000);
+    expect(ids.map((id) => cur.workspace!.assignments[id])).toEqual(["games", "games", "games"]);
+    expect(oop()).toBe(0);
+    await act(async () => cur.undo()); await run(4000);
+    expect(ids.map((id) => cur.workspace!.assignments[id])).toEqual(before);
+    expect(cur.canUndo).toBe(false); expect(oop()).toBe(0);
+  });
+  it("Remove from group sends the icons to Unsorted, and undo brings them back", async () => {
+    await mount(); await run(4000);
+    const f = raw().items.find((i) => i.name === "notes.txt")!;
+    await act(async () => cur.assignItem(f.id, "games")); await run(4000);
+    await act(async () => cur.assignItem(f.id, UNSORTED.id)); await run(4000);
+    expect(cur.workspace!.assignments[f.id]).toBe(UNSORTED.id);
+    expect(cur.workspace!.groups.find((g) => g.id === "games")?.itemOrder ?? []).not.toContain(f.id);
+    await act(async () => cur.undo()); await run(4000);
+    expect(cur.workspace!.assignments[f.id]).toBe("games");
   });
 });
 
