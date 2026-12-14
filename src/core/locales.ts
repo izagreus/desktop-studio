@@ -703,4 +703,5 @@ export const TEXTS: Record<string, [ar: string, zh: string, fr: string, es: stri
   "Files": ["الملفات", "文件", "Fichiers", "Archivos"],
   "Productivity": ["الإنتاجية", "效率", "Productivité", "Productividad"],
   "Media": ["الوسائط", "媒体", "Médias", "Multimedia"],
+  "Wallpaper Engine is in use.": ["Wallpaper Engine قيد الاستخدام.", "正在使用 Wallpaper Engine。", "Wallpaper Engine est utilisé.", "Se está usando Wallpaper Engine."],
 };

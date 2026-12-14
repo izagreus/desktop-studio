@@ -43,6 +43,7 @@
 
 /* ---------- Wallpapers ---------- */
 .shell .wp-hero { position: relative; height: 220px; border-radius: var(--r-panel); border: 1px solid var(--border-1); background: linear-gradient(160deg, #3a5f96, #1a2340 60%, #0f1526) center / cover; display: grid; place-items: center; margin-bottom: 20px; }
+.shell .wp-hero-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; pointer-events: none; }
 .shell .wp-hero-none { display: grid; justify-items: center; gap: 8px; color: rgba(255, 255, 255, .85); }
 .shell .wp-hero .wg-prev-tag + .wg-prev-tag { inset-inline-end: auto; inset-inline-start: 8px; }
 

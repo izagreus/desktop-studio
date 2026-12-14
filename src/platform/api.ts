@@ -87,6 +87,8 @@ export const wallpaperApi = {
     return invoke<string>("set_glass_wallpaper", new Uint8Array(await png.arrayBuffer()), { headers: { "x-device": devicePath } });
   },
   restore: () => invoke<void>("restore_wallpaper"),
+  /** Wallpaper Engine's current wallpaper on screen `monitor`: its preview picture, or the video itself; null when none. */
+  weBackdrop: (monitor = 0) => invoke<{ path: string; video: boolean } | null>("we_backdrop", { monitor }),
 };
 
 /**
