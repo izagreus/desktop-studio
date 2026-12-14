@@ -14,6 +14,7 @@ import { GroupSettings, membersOf } from "../../ui/GroupsPanel";
 import { GroupGlyph, Icon } from "../../ui/icons";
 import { keepSelection, matchGroups } from "./groupSearch";
 import { openOwnLook } from "../appearance/openLook";
+import "../pages.css";
 
 export default function GroupsPage() {
   const { s, nav, ui } = useApp();

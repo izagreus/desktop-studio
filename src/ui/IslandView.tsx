@@ -6,6 +6,7 @@ import { island, isTauri, showOf, type Art, type Keys, type IslandInfo, type Isl
 import { rgba } from "../core/style";
 import { IslandGlass } from "./IslandGlass";
 import { clockParts, SkyIcon, useNow } from "./WidgetFace";
+import "./widgets.css"; // the island's .isl-* styles live here: imported directly, not by way of WidgetFace
 
 /** Room beside the shape for the notch's curved shoulders. */
 const EAR = 14;

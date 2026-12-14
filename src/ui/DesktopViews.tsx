@@ -11,6 +11,7 @@ import { WidgetFace } from "./WidgetFace";
 import { GroupGlyph } from "./icons";
 import { iconOf, loadIcons } from "./shellIcons";
 import { ErrorBoundary } from "./ErrorBoundary";
+import "./widgets.css"; // layer and edit windows: their own styles, not by way of WidgetFace
 
 const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
