@@ -1,0 +1,80 @@
+# Checks every push and pull request. Free GitHub-hosted runners only, no secrets, nothing signed or published.
+# Windows runner: the app is Windows-only (Win32 / WinRT code behind cfg(windows) is compiled and tested here).
+# Tests marked #[ignore] need a real desktop session (Explorer, a media session, a monitor): run them by hand with
+#   cd src-tauri && cargo test --release -- --ignored
+name: Check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npx vitest run
+      - name: Production build of the pages
+        run: npx vite build
+
+  rust:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # tauri::generate_context! embeds the built pages, so they must exist before the Rust code compiles.
+      - run: npm ci
+      - run: npx vite build
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: cargo fmt
+        working-directory: src-tauri
+        run: cargo fmt --check
+      - name: cargo clippy
+        working-directory: src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+      - name: cargo test
+        working-directory: src-tauri
+        run: cargo test
+
+  msrv:
+    # The oldest Rust the crate says it supports (rust-version in Cargo.toml) must still build it. 1.92 is what
+    # tauri 2.13 itself needs (cargo metadata --filter-platform x86_64-pc-windows-msvc), so lower is impossible.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vite build
+      - uses: dtolnay/rust-toolchain@1.92
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: msrv
+      - name: cargo check (MSRV)
+        working-directory: src-tauri
+        run: cargo check --all-targets
