@@ -3,14 +3,15 @@
 import { useEffect, useState } from "react";
 import type { Widget } from "../core/widgets";
 import { getLang } from "../core/i18n";
-import { pins } from "../platform/pins";
+import { pins, type Spot } from "../platform/pins";
 import { MixerFace } from "./MixerFace";
 import { SpecsFace } from "./SpecsFace";
 import { FolderFace } from "./FolderFace";
 
 export function PinView() {
-  const [w, setW] = useState<Widget | null>(null);
-  useEffect(() => { document.documentElement.classList.add("pin-view"); return pins.watch((s) => setW(s.widget)); }, []);
+  const [spot, setSpot] = useState<Spot | null>(null);
+  useEffect(() => { document.documentElement.classList.add("pin-view"); return pins.watch(setSpot); }, []);
+  const w: Widget | null = spot?.widget ?? null;
   if (!w) return null;
   const own = { ...w, lang: getLang() };
   // PC parts: a click on a part (or on "Copy all") copies it, and every copy of the widget ticks it.
@@ -22,12 +23,12 @@ export function PinView() {
   };
   // A double-click on an empty spot (not a slider, button or part) opens edit mode with this widget picked, as on any widget.
   const edit = (e: React.MouseEvent) => {
-    if ((e.target as Element).closest("input, button, [data-open], .w-folder-head")) return;
+    if ((e.target as Element).closest("input, button, [data-open], .w-folder-head, .w-menu")) return;
     void import("@tauri-apps/api/event").then((ev) => ev.emitTo("main", "pin-edit", { id: w.id })).catch(() => {});
   };
   return (
     <div className={`w-face pin ${w.plain ? "plain" : ""}`} style={{ color: w.text }} onClick={w.kind === "specs" ? copy : undefined} onDoubleClick={edit}>
-      {w.kind === "mixer" ? <MixerFace w={own} /> : w.kind === "specs" ? <SpecsFace w={own} /> : w.kind === "folder" ? <FolderFace w={own} live /> : null}
+      {w.kind === "mixer" ? <MixerFace w={own} /> : w.kind === "specs" ? <SpecsFace w={own} /> : w.kind === "folder" ? <FolderFace w={own} live drop={spot?.drop} /> : null}
     </div>
   );
 }

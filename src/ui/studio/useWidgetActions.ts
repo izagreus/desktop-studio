@@ -6,7 +6,7 @@ import { getLang, t } from "../../core/i18n";
 import type { Features } from "../../core/profiles";
 import { newId } from "../../core/snapshots";
 import type { DesktopState, LayoutOptions, LayoutResult, Workspace } from "../../core/types";
-import { clampCell, freeWidgetCell, widgetFits, WIDGET_SIZES, type Widget, type WidgetKind, type WidgetSize } from "../../core/widgets";
+import { clampCell, freeWidgetCell, spanOf, widgetFits, type Widget, type WidgetKind, type WidgetSize } from "../../core/widgets";
 import { desktopLayer, widgetKey } from "../../platform/desktopLayer";
 import { SWATCHES } from "./useGroupActions";
 
@@ -62,26 +62,28 @@ export function useWidgetActions({ layout, grid, state, opts, avoid, panelsOn, c
     });
     return { ...planned, frames };
   };
-  const placeWidget = (id: string, to: { cell?: { col: number; row: number }; size?: WidgetSize }): boolean => {
-    const f = planned?.widgets?.find((x) => x.widget.id === id);
-    if (!f || !planned || !grid) return false;
+  /** `patch`: other changes that alter the widget's cells (a folder unfolded from its bar), placed the same way. */
+  const placeWidget = (id: string, to: { cell?: { col: number; row: number }; size?: WidgetSize; patch?: Partial<Widget> }): boolean => {
+    const found0 = planned?.widgets?.find((x) => x.widget.id === id);
+    if (!found0 || !planned || !grid) return false;
+    const f = to.patch ? { ...found0, widget: { ...found0.widget, ...to.patch } } : found0;
     // While icons are not arranged, the planned groups are not on the desktop: they must not block a widget.
     const layout = blockers()!;
     const size = to.size ?? f.widget.size, now = { col: f.cells.x, row: f.cells.y };
-    const span = WIDGET_SIZES[f.widget.kind][size];
+    const span = spanOf(f.widget, size);
     let cell = to.cell ? clampCell(to.cell, span, grid) : now;
     if (!widgetFits(f.widget, cell, size, layout, grid, opts, avoid)) {
       if (to.cell) return false;
       // Growing next to the screen edge or a group: try the spots that still cover the old one, then any free one.
-      const s = WIDGET_SIZES[f.widget.kind][size];
+      const s = spanOf(f.widget, size);
       const near = [];
       for (let dx = 0; dx < s.w; dx++) for (let dy = 0; dy < s.h; dy++) near.push({ col: now.col - dx, row: now.row - dy });
       const others = { ...layout, widgets: layout.widgets!.filter((x) => x.widget.id !== id) };
-      const found = near.find((c) => widgetFits(f.widget, c, size, layout, grid, opts, avoid)) ?? freeWidgetCell(f.widget.kind, size, others, grid, opts, avoid);
+      const found = near.find((c) => widgetFits(f.widget, c, size, layout, grid, opts, avoid)) ?? freeWidgetCell(f.widget.kind, size, others, grid, opts, avoid, spanOf(f.widget, size));
       if (!found) { onError(t("There is no free space for that size.")); return false; }
       cell = found;
     }
-    updateWidgets((ws) => ws.map((w) => (w.id === id ? { ...w, cell, size } : w)));
+    updateWidgets((ws) => ws.map((w) => (w.id === id ? { ...w, ...to.patch, cell, size } : w)));
     return true;
   };
 
@@ -97,10 +99,10 @@ export function useWidgetActions({ layout, grid, state, opts, avoid, panelsOn, c
     if (main && planned && grid) {
       const layout = blockers()!;
       const others = { ...layout, widgets: (layout.widgets ?? []).filter((x) => x.widget.id !== id) };
-      cell = clampCell(cell, WIDGET_SIZES[w.kind][size], grid);
+      cell = clampCell(cell, spanOf(w, size), grid);
       if (!widgetFits(w, cell, size, others, grid, opts, avoid)) {
         // The free spot nearest to where it was let go (a group may be there).
-        const span = WIDGET_SIZES[w.kind][size], want = cell;
+        const span = spanOf(w, size), want = cell;
         let near: { col: number; row: number } | null = null, far = Infinity;
         for (let col = 0; col + span.w <= grid.cols; col++) for (let row = 0; row + span.h <= grid.rows; row++) {
           const d = (col - want.col) ** 2 + (row - want.row) ** 2;
@@ -132,7 +134,7 @@ export function useWidgetActions({ layout, grid, state, opts, avoid, panelsOn, c
     const f = planned?.widgets?.find((x) => x.widget.id === p.id);
     if (!f || !planned || !grid) return null;
     const layout = blockers()!;
-    const size = p.size ?? f.widget.size, span = WIDGET_SIZES[f.widget.kind][size];
+    const size = p.size ?? f.widget.size, span = spanOf(f.widget, size);
     const base = { col: f.cells.x + Math.round(p.dx / grid.spacing.x), row: f.cells.y + Math.round(p.dy / grid.spacing.y) };
     for (let d = 0; d <= 8; d++) for (let a = -d; a <= d; a++) for (let b = -d; b <= d; b++) {
       if (Math.max(Math.abs(a), Math.abs(b)) !== d) continue;

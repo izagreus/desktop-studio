@@ -14,8 +14,9 @@ import { planFromLayout, planFromSnapshot } from "../core/plan";
 import { snapshotFromState } from "../core/snapshots";
 import { WIDGET_GAP, groupStyle, normalizeStyle } from "../core/style";
 import type { DesktopState, LayoutOptions, Plan, Point, Workspace } from "../core/types";
-import { clampCell, clampNote, widgetFrames, WIDGET_SIZES, weatherKey, type NoteItem, type Widget, type WidgetSize } from "../core/widgets";
+import { clampCell, clampNote, sizesOf, spanOf, widgetFrames, WIDGET_SIZES, weatherKey, type FolderSort, type NoteItem, type Widget, type WidgetSize } from "../core/widgets";
 import { ISLAND_LOOK, type IslandLook, type IslandMode, type IslandTop } from "../platform/island";
+import { sortOf } from "../core/folderView";
 import { autostartApi, installerLanguage, platform, wallpaperApi, type WallInfo } from "../platform/api";
 import { desktopLayer, screenKey, widgetKey, type LayerScene } from "../platform/desktopLayer";
 import { displayRef, screenOf, sideGrid } from "../core/displays";
@@ -553,7 +554,7 @@ export function useStudio() {
     return {
       edges: screenEdges(state, grid),
       widgets: layout.widgets.map((f) => ({ widget: f.widget, rect: widgetRect(state, grid, f.cells, Math.min(style.boxSpace, WIDGET_GAP)), style: styleFor(widgetKey(f.widget.id)), weather: f.widget.place && weather[weatherKey(f.widget.place)] })),
-      frames: layout.widgets.map((f) => ({ groupId: widgetKey(f.widget.id), name: f.widget.kind, ...f.cells, sizes: WIDGET_SIZES[f.widget.kind] })),
+      frames: layout.widgets.map((f) => ({ groupId: widgetKey(f.widget.id), name: f.widget.kind, ...f.cells, sizes: sizesOf(f.widget) })),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLive, state, grid, layout, weather, workspace]);
@@ -569,7 +570,7 @@ export function useStudio() {
       const side = sideGrid(state, m, grid.monitor.dpi);
       const frames = widgetFrames({ ...workspace, widgets: mine }, side.grid, opts);
       out.push({ key: screenKey(m.id), bounds: m.bounds, scene: {
-        monitor: m.bounds, panels: [], frames: frames.map((f) => ({ groupId: widgetKey(f.widget.id), name: f.widget.kind, ...f.cells, sizes: WIDGET_SIZES[f.widget.kind] })), spacing: side.grid.spacing, scale: m.dpi / 96, edges: screenEdges(side.state, side.grid),
+        monitor: m.bounds, panels: [], frames: frames.map((f) => ({ groupId: widgetKey(f.widget.id), name: f.widget.kind, ...f.cells, sizes: sizesOf(f.widget) })), spacing: side.grid.spacing, scale: m.dpi / 96, edges: screenEdges(side.state, side.grid),
         wallpaper: originalWallpaper(wallInfo, side.grid), custom,
         widgets: frames.map((f) => ({ widget: f.widget, rect: widgetRect(side.state, side.grid, f.cells, Math.min(style.boxSpace, WIDGET_GAP)), style: styleFor(widgetKey(f.widget.id)), weather: f.widget.place && weather[weatherKey(f.widget.place)] })),
       } });
@@ -673,7 +674,7 @@ export function useStudio() {
     const w = workspace?.widgets?.find((x) => x.id === id), m = state?.monitors.find((x) => pointer.x >= x.bounds.x && pointer.x < x.bounds.x + x.bounds.w && pointer.y >= x.bounds.y && pointer.y < x.bounds.y + x.bounds.h);
     if (!w || !m || !state || !grid) return;
     const main = m.id === mainId, on = main ? { state, grid } : sideGrid(state, m, grid.monitor.dpi);
-    const span = WIDGET_SIZES[w.kind][w.size];
+    const span = spanOf(w, w.size);
     if (span.w > on.grid.cols || span.h > on.grid.rows) { setError(t("There is no free space for that size.")); return; }
     const cell = clampCell(cellAtScreen(on.state, on.grid, at, { w: span.w, h: span.h }, Math.min(style.boxSpace, WIDGET_GAP)), span, on.grid);
     if (main) { moveWidget(w, { display: undefined, cell }, true, drawnCells(whereOf(w))); return; }
@@ -692,9 +693,9 @@ export function useStudio() {
   function sideMove(w: Widget, monitorId: string, want: { col: number; row: number }, size = w.size) {
     const m = state?.monitors.find((x) => x.id === monitorId);
     if (!m || !state || !grid) return;
-    const g = sideGrid(state, m, grid.monitor.dpi).grid, span = WIDGET_SIZES[w.kind][size];
+    const g = sideGrid(state, m, grid.monitor.dpi).grid, span = spanOf(w, size);
     const here = drawnCells(monitorId), from = whereOf(w) === monitorId ? new Map() : drawnCells(whereOf(w));
-    const taken = [...here].filter(([id]) => id !== w.id).map(([id, c]) => { const o = widgets.find((x) => x.id === id)!; return { x: c.col, y: c.row, ...WIDGET_SIZES[o.kind][o.size] }; });
+    const taken = [...here].filter(([id]) => id !== w.id).map(([id, c]) => { const o = widgets.find((x) => x.id === id)!; return { x: c.col, y: c.row, ...spanOf(o, o.size) }; });
     const free = (c: { col: number; row: number }) => !taken.some((r) => c.col < r.x + r.w && r.x < c.col + span.w && c.row < r.y + r.h && r.y < c.row + span.h);
     let cell: { col: number; row: number } | null = clampCell(want, span, g);
     if (!free(cell)) {
@@ -844,6 +845,13 @@ export function useStudio() {
       ev.listen("note-ready", () => sendNote()),
       ev.listen("note-quick", () => quickNote()),
       ev.listen<{ id: string; title: string; note: string; list?: boolean; items?: NoteItem[] }>("note-save", ({ payload: p }) => ref.current.setWidget(p.id, clampNote(p))),
+      // Folder widget: "Sort by" picked in its own window, kept with the widget.
+      ev.listen<{ id: string; sort: Partial<FolderSort> }>("folder-sort", ({ payload: p }) => ref.current.setWidget(p.id, { sort: sortOf(p.sort) })),
+      // Folded to its bar (frees its other rows), or back to full size (placed like a resize: it may need another spot).
+      ev.listen<{ id: string; collapsed: boolean }>("folder-fold", ({ payload: p }) => {
+        if (p.collapsed) ref.current.setWidget(p.id, { collapsed: true });
+        else ref.current.placeWidget(p.id, { patch: { collapsed: false } });
+      }),
       ev.listen<{ id: string }>("note-delete", ({ payload: p }) => ref.current.removeWidget(p.id)),
       ev.listen<{ id: string; dx: number; dy: number; size?: WidgetSize }>("note-place", ({ payload: p }) => ref.current.moveNote(p)),
       ev.listen<{ id: string; dx: number; dy: number; size?: WidgetSize }>("note-drag", ({ payload: p }) => ref.current.noteDrag(p)),

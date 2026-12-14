@@ -38,6 +38,10 @@ export interface Widget {
   fahrenheit?: boolean;
   /** Folder widget: the folder shown (unset = Downloads). */
   folder?: string;
+  /** Folder widget folded to its bar: one row of cells; its list drops down over what is below when opened. */
+  collapsed?: boolean;
+  /** Folder widget: its order, like Explorer's "Sort by" (unset = newest first). */
+  sort?: FolderSort;
   /** The screen it was put on (unset: the main screen). Drawn on the main screen while that screen is away. */
   display?: import("./displays").DisplayRef;
   /** Note widget: its title and text (kept in the app's settings, never in a file of its own). */
@@ -68,6 +72,10 @@ export function usageShows(w: Pick<Widget, "show" | "size">, part: UsagePart): b
 }
 
 export interface NoteItem { text: string; done: boolean }
+
+export type FolderSortBy = "name" | "modified" | "created" | "size" | "type";
+/** desc: Z to A, newest, largest first. */
+export interface FolderSort { by: FolderSortBy; desc: boolean; foldersFirst: boolean }
 
 /** Drawn without the glass panel: plain widgets, and notes (which are their own sheet of paper). */
 /** A note is a small sheet: its title and text stop here (they must fit on the desktop). */
@@ -109,6 +117,15 @@ export const WIDGET_SIZES: Record<WidgetKind, Record<WidgetSize, { w: number; h:
   mixer: { s: { w: 3, h: 2 }, m: { w: 3, h: 3 }, l: { w: 4, h: 4 } },
 };
 
+/** The cells a widget takes in this size: a folder folded to its bar is one row high. */
+export function spanOf(w: Pick<Widget, "kind" | "collapsed">, size: WidgetSize): { w: number; h: number } {
+  const s = WIDGET_SIZES[w.kind][size];
+  return w.kind === "folder" && w.collapsed ? { w: s.w, h: 1 } : s;
+}
+/** The sizes a widget can take, as spanOf gives them (the edit overlay's resize steps). */
+export const sizesOf = (w: Pick<Widget, "kind" | "collapsed">) =>
+  ({ s: spanOf(w, "s"), m: spanOf(w, "m"), l: spanOf(w, "l") }) as Record<WidgetSize, { w: number; h: number }>;
+
 export interface WidgetFrame { widget: Widget; cells: Rect }
 
 const GAP = { compact: 1, comfortable: 2, airy: 3 } as const;
@@ -128,7 +145,7 @@ export function widgetFrames(ws: Workspace, grid: MonitorGrid, opts: LayoutOptio
   void opts;
   const out: WidgetFrame[] = [];
   for (const widget of ws.widgets ?? []) {
-    const size = WIDGET_SIZES[widget.kind]?.[widget.size];
+    const size = WIDGET_SIZES[widget.kind]?.[widget.size] && spanOf(widget, widget.size);
     if (!size || size.w > grid.cols || size.h > grid.rows) continue;
     const c = clampCell(widget.cell, size, grid), want = { x: Math.min(Math.max(lo, c.col), hi - size.w), y: c.row, ...size };
     const taken = [...avoid, ...out.map((o) => o.cells)];
@@ -160,9 +177,9 @@ function occupied(layout: LayoutResult, gap: number): Rect[] {
 }
 
 /** A place for a new widget that moves nothing; null when the desktop is full. */
-export function freeWidgetCell(kind: WidgetKind, size: WidgetSize, layout: LayoutResult, grid: MonitorGrid, opts: LayoutOptions, avoid: Rect[] = []): Cell | null {
+export function freeWidgetCell(kind: WidgetKind, size: WidgetSize, layout: LayoutResult, grid: MonitorGrid, opts: LayoutOptions, avoid: Rect[] = [], span?: { w: number; h: number }): Cell | null {
   const { lo, hi, gap } = usableColumns(grid, opts);
-  const s = WIDGET_SIZES[kind][size];
+  const s = span ?? WIDGET_SIZES[kind][size];
   const r = scan(s, lo, hi, grid.rows, [...avoid, ...occupied(layout, gap)]) ?? scan(s, lo, hi, grid.rows, [...avoid, ...occupied(layout, 1)]);
   return r && { col: r.x, row: r.y };
 }
@@ -170,7 +187,7 @@ export function freeWidgetCell(kind: WidgetKind, size: WidgetSize, layout: Layou
 /** Can this widget sit at `cell` in `size` without touching a group or another widget? */
 export function widgetFits(w: Widget, cell: Cell, size: WidgetSize, layout: LayoutResult, grid: MonitorGrid, opts: LayoutOptions, avoid: Rect[] = []): boolean {
   const { gap } = usableColumns(grid, opts), lo = 0, hi = grid.cols; // placed by hand: the screen edge is fine
-  const r = { x: cell.col, y: cell.row, ...WIDGET_SIZES[w.kind][size] };
+  const r = { x: cell.col, y: cell.row, ...spanOf(w, size) };
   if (r.x < lo || r.y < 0 || r.x + r.w > hi || r.y + r.h > grid.rows) return false;
   if (avoid.some((a) => hit(a, r))) return false;
   return !layout.frames.some((f) => hit({ x: f.cells.x, y: f.cells.y - 1, w: f.cells.w, h: f.cells.h + 1 }, r, f.groupId.startsWith("icon:") ? 0 : Math.min(gap, 1))) // one free column from a group, like two groups; a loose icon only its cell

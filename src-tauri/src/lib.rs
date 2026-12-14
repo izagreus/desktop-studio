@@ -8,6 +8,7 @@ mod clean;
 mod status;
 mod render;
 mod tools;
+mod folders;
 mod specs;
 mod dupes;
 mod usage;
@@ -441,7 +442,7 @@ pub fn run() {
             tools::open_feedback,
             tools::save_look,
             tools::save_report,
-            tools::folder_list,
+            folders::folder_list,
             tools::pick_folder,
             tools::drag_file,
             icons::item_icons,
@@ -453,6 +454,7 @@ pub fn run() {
             mixer::mixer_set,
             pins::pin_spots,
             pins::pin_spot,
+            pins::pin_open,
             note::note_hide,
             note::note_shortcut,
             apps::start_apps,

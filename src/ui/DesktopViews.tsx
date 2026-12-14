@@ -2,7 +2,7 @@
 import { PINNED, pins, type Spot } from "../platform/pins";
 import { useEffect, useRef, useState } from "react";
 import { edgeFit, panelBox } from "../core/glass";
-import { noGlass } from "../core/widgets";
+import { noGlass, WIDGET_SIZES, type Widget } from "../core/widgets";
 import { getLang, setLang, t as tr } from "../core/i18n";
 import { cornerRadius, panelColor, panelCss } from "../core/style";
 import { desktopLayer, widgetKey, type LayerScene } from "../platform/desktopLayer";
@@ -149,6 +149,16 @@ function Panels({ scene, k, edit, live = {} }: { scene: LayerScene; k: number; e
   );
 }
 
+/** A folder folded to its bar opens to its full height: downwards, or upwards when that would run under the taskbar. */
+function dropOf(widget: Widget, rect: { x: number; y: number; w: number; h: number }, m: { x: number; y: number; w: number; h: number }, scene: LayerScene): Spot["drop"] {
+  if (widget.kind !== "folder" || !widget.collapsed) return undefined;
+  const rows = WIDGET_SIZES.folder[widget.size].h;
+  const h = Math.round(rect.h + (rows - 1) * scene.spacing.y);
+  const bottom = m.h - 56 * (scene.scale ?? 1); // the taskbar's room
+  const up = rect.y + h > bottom && rect.y + rect.h - h >= 0;
+  return { y: Math.round(m.y + (up ? rect.y + rect.h - h : rect.y)), h, up };
+}
+
 /** Widgets used with the mouse get their own window on top of them (pins.rs): tell where they are, on every change. */
 function usePins(scene: LayerScene | null) {
   const sent = useRef("");
@@ -156,7 +166,7 @@ function usePins(scene: LayerScene | null) {
     if (!scene || !isTauri()) return;
     const m = scene.monitor;
     const spots: Spot[] = (scene.widgets ?? []).filter((x) => PINNED.has(x.widget.kind))
-      .map(({ widget, rect }) => ({ id: widget.id, x: Math.round(m.x + rect.x), y: Math.round(m.y + rect.y), w: Math.round(rect.w), h: Math.round(rect.h), widget }));
+      .map(({ widget, rect }) => ({ id: widget.id, x: Math.round(m.x + rect.x), y: Math.round(m.y + rect.y), w: Math.round(rect.w), h: Math.round(rect.h), widget, drop: dropOf(widget, rect, m, scene) }));
     const key = JSON.stringify(spots);
     if (key === sent.current) return;
     sent.current = key;

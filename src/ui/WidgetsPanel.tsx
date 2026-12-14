@@ -200,6 +200,7 @@ export function WidgetSettings({ s, w, onStyle, onRemoved }: { s: Studio; w: Wid
           <small>{t("Double-click a file on the desktop to open it.")}</small>
         </div>
       )}
+      {w.kind === "folder" && <Check label="Fold to a bar" on={!!w.collapsed} set={(c) => (c ? set({ collapsed: true }) : void s.placeWidget(w.id, { patch: { collapsed: false } }))} />}
       {w.kind === "note" && <NoteEditor key={w.id} w={w} set={set} />}
       <div className="insp-sec"><h3>{t("Size")}</h3><Seg label={t("Size")} value={w.size} options={SIZES} onPick={(size) => s.placeWidget(w.id, { size })} /></div>
       {w.kind === "clock" && (w.face === "digital" || w.face === "flip") && <Check label="12-hour" on={!!w.hour12} set={(hour12) => set({ hour12 })} />}

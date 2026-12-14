@@ -189,70 +189,6 @@ mod tests {
     }
 }
 
-#[derive(serde::Serialize)]
-pub struct FolderEntry {
-    pub name: String,
-    pub path: String,
-    pub dir: bool,
-    /// Seconds since 1970, for "newest first".
-    pub modified: u64,
-}
-
-#[derive(serde::Serialize)]
-pub struct FolderList {
-    pub name: String,
-    pub path: String,
-    pub entries: Vec<FolderEntry>,
-    pub total: usize,
-}
-
-/// What is in a folder, newest first (read only; hidden and system files left out). An empty path means Downloads.
-#[tauri::command]
-pub async fn folder_list(app: AppHandle, path: String, limit: usize) -> Result<FolderList, String> {
-    let dir = if path.trim().is_empty() { app.path().download_dir().map_err(|e| e.to_string())? } else { PathBuf::from(path.trim()) };
-    tauri::async_runtime::spawn_blocking(move || list_dir(&dir, limit.clamp(1, 60))).await.map_err(|e| e.to_string())?
-}
-
-fn list_dir(dir: &Path, limit: usize) -> Result<FolderList, String> {
-    let read = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let mut all: Vec<FolderEntry> = read
-        .filter_map(|e| e.ok())
-        .filter(|e| !hidden(e))
-        .map(|e| {
-            let meta = e.metadata().ok();
-            FolderEntry {
-                name: e.file_name().to_string_lossy().into_owned(),
-                path: e.path().display().to_string(),
-                dir: meta.as_ref().is_some_and(|m| m.is_dir()),
-                modified: meta.and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0),
-            }
-        })
-        .collect();
-    let total = all.len();
-    all.sort_by(|a, b| b.modified.cmp(&a.modified).then_with(|| a.name.cmp(&b.name)));
-    all.truncate(limit);
-    let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| dir.display().to_string());
-    Ok(FolderList { name, path: dir.display().to_string(), entries: all, total })
-}
-
-fn hidden(e: &std::fs::DirEntry) -> bool {
-    let n = e.file_name();
-    let n = n.to_string_lossy();
-    if n.starts_with('.') || n.eq_ignore_ascii_case("desktop.ini") || n.eq_ignore_ascii_case("thumbs.db") {
-        return true;
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const HIDDEN: u32 = 0x2;
-        const SYSTEM: u32 = 0x4;
-        if let Ok(m) = e.metadata() {
-            return m.file_attributes() & (HIDDEN | SYSTEM) != 0;
-        }
-    }
-    false
-}
-
 /// Windows' own folder window. None when cancelled.
 #[tauri::command]
 pub async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
@@ -329,26 +265,4 @@ fn drag_now(hwnd: isize, path: &str) -> Result<(), String> {
 #[cfg(not(windows))]
 fn drag_now(_: isize, _: &str) -> Result<(), String> {
     Err("Windows only".into())
-}
-
-#[cfg(test)]
-mod folder_tests {
-    use super::list_dir;
-
-    #[test]
-    fn lists_newest_first_without_hidden_files() {
-        let d = std::env::temp_dir().join(format!("ds-folder-{}", std::process::id()));
-        std::fs::create_dir_all(d.join("sub")).unwrap();
-        std::fs::write(d.join("old.txt"), "x").unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(1100));
-        std::fs::write(d.join("new.txt"), "x").unwrap();
-        std::fs::write(d.join(".secret"), "x").unwrap();
-        std::fs::write(d.join("desktop.ini"), "x").unwrap();
-        let l = list_dir(&d, 2).unwrap();
-        assert_eq!(l.total, 3);
-        assert_eq!(l.entries.len(), 2);
-        assert_eq!(l.entries[0].name, "new.txt");
-        assert!(!l.entries.iter().any(|e| e.name.starts_with('.') || e.name == "desktop.ini"));
-        std::fs::remove_dir_all(&d).unwrap();
-    }
 }
