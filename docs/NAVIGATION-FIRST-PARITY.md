@@ -12,7 +12,7 @@ Status:
 
 | Feature (before) | Where now | Status | Checked by |
 |---|---|---|---|
-| Real desktop icons in the editor | Desktop page canvas (`item_icons`, bounded LRU 800) | verified | `shellIcons.test.ts` (LRU); real app: see report §9 |
+| Real desktop icons in the editor | Desktop page canvas (`item_icons`, bounded LRU 800) | verified | `shellIcons.test.ts` (LRU); real app over CDP: 73 real icons on Desktop, 40 in Groups |
 | Groups: create, rename, colour, icon, rules, delete | Groups page (detail + `GroupSettings`), Desktop menus | verified | browser preview; existing `useStudio` tests |
 | Move icons between groups | Desktop drag / menu "Move to group", Groups "Move to" + drag rows | verified | browser preview (selection bar, menus); `useStudio` assign tests |
 | Multi-select icons | Desktop (Ctrl+click) + selection bar | verified | `selection.test.ts`; browser preview (2 selected) |
@@ -27,7 +27,7 @@ Status:
 | Widgets: clock, calendar, weather, folder, note, usage, specs, mixer | Widgets › Gallery (add) and On your desktop (settings, remove) | verified | browser preview (add clock → active tab); `WidgetSettings` unchanged |
 | "Add widget" always opens the Gallery | Desktop quick action, menus, search | verified | browser preview; `searchTargets.test.ts` |
 | Notch / Island (mode, material, colours, screen, extras, above apps) | Notch & Island page (shape preview + `NotchPanel`) | verified (UI) / unverified (live window) | browser preview; live island needs the real app |
-| Wallpapers incl. Wallpaper Engine videos, per screen, change every | Wallpapers page (`WallpaperPanel`) | unverified | same panel as before; needs the real app |
+| Wallpapers incl. Wallpaper Engine videos, per screen, change every | Wallpapers page (`WallpaperPanel`) | verified (UI) / unverified (changing it) | real app over CDP: page renders, 12 thumbnails; nothing changed |
 | Profiles: add, rename, switch (asks first), remove, daily time | Profiles page; top-bar profile menu (2+ profiles) | partial | UI checked in the preview; switching moves icons, not run |
 | App theme colour, black (OLED) | Settings › App Appearance | verified | browser preview |
 | App light/dark/system, animations (new, UI-only, localStorage) | Settings › App Appearance | verified | `useAppLook.test.ts`; browser preview (light) |
@@ -53,3 +53,9 @@ Status:
 
 Not migrated on purpose: nothing. Removed files: `src/ui/App.tsx`, `src/ui/Inspector.tsx` (no imports left; every
 action they offered is listed above).
+
+## Real app check (2026-12-14)
+
+Test build (`target/fast`) started hidden with `--autostart`, read over CDP: all 8 pages open from the sidebar with
+no error boundary and no console errors; all 6 windows load (studio, layer, island, edit, pin, note). Over 20 s idle
+no window made a Tauri IPC call and none had a running CSS animation. Nothing on the desktop was clicked or changed.
