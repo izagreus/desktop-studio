@@ -387,7 +387,7 @@ pub fn island_keys_watch(app: tauri::AppHandle, on: bool, volume: Option<bool>) 
         RESEND.store(true, Ordering::SeqCst); // a page that just started needs the current state
         return;
     }
-    std::thread::spawn(move || {
+    crate::diag::spawn("keys-watch", move || {
         let caps_main = |app: &tauri::AppHandle| -> Option<bool> {
             let (tx, rx) = std::sync::mpsc::channel();
             app.run_on_main_thread(move || {

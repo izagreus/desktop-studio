@@ -2,6 +2,7 @@
 // the user makes (groups, arrangement, spacing, moving/resizing a group) is applied to the real desktop
 // automatically through the apply engine (fresh read, stale check, restore point, verify, rollback).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { log } from "../platform/log";
 import { getLang, isLang, setLang, storedLangPref, t, type LangPref } from "../core/i18n";
 import { carryRenames, mergeNewItems, relabelDefaultGroups, suggestWorkspace } from "../core/categorize";
 import { History } from "../core/engine";
@@ -64,6 +65,8 @@ export function useStudio() {
   // arrange, a save problem) must stay until it is solved or dismissed - a re-read follows every arrange.
   const [readError, setReadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Every message the studio shows also goes to the log (the user may dismiss it before reporting).
+  useEffect(() => { if (error) log.warn("studio", error); }, [error]);
   const stateRef = useRef(state);
   stateRef.current = state;
   const [busy, setBusy] = useState(false);

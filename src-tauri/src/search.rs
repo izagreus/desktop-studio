@@ -9,7 +9,7 @@ const SIZE: (f64, f64) = (640.0, 460.0);
 /// the event loop (a shortcut handler, a plain command) can hang on Windows.
 pub fn toggle(app: &AppHandle) {
     let app = app.clone();
-    std::thread::spawn(move || toggle_now(&app));
+    crate::diag::spawn("search-toggle", move || toggle_now(&app));
 }
 
 fn toggle_now(app: &AppHandle) {

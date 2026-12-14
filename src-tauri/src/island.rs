@@ -448,7 +448,7 @@ pub async fn island_set(app: AppHandle, state: tauri::State<'_, IslandState>, in
     }
     let _ = app.emit_to("island", "island-info", info);
     if start {
-        std::thread::spawn(move || watch(app));
+        crate::diag::spawn("island-watch", move || watch(app));
     }
     Ok(())
 }

@@ -22,6 +22,7 @@ mod icons;
 mod desktop_clicks;
 mod store_package;
 mod updates;
+mod diag;
 pub mod store;
 
 use serde_json::Value;
@@ -44,7 +45,7 @@ async fn scan_desktop() -> Result<explorer::ScanPayload, String> {
 #[tauri::command]
 async fn set_desktop_positions(moves: Vec<explorer::MoveIn>, persist: Option<bool>) -> Result<usize, String> {
     let persist = persist.unwrap_or(true);
-    tauri::async_runtime::spawn_blocking(move || explorer::set_positions(moves, persist)).await.map_err(|e| e.to_string())?
+    logged("set_desktop_positions", tauri::async_runtime::spawn_blocking(move || explorer::set_positions(moves, persist)).await.map_err(|e| e.to_string())?)
 }
 
 /// Auto arrange / Align icons to grid back to the user's own settings (Restore my original desktop only).
@@ -60,7 +61,7 @@ fn list_snapshots(state: tauri::State<AppState>) -> Result<Vec<Value>, String> {
 
 #[tauri::command]
 fn save_snapshot(state: tauri::State<AppState>, snapshot: Value) -> Result<(), String> {
-    state.store.lock().map_err(|e| e.to_string())?.save_snapshot(snapshot)
+    logged("save_snapshot", state.store.lock().map_err(|e| e.to_string())?.save_snapshot(snapshot))
 }
 
 #[tauri::command]
@@ -70,12 +71,24 @@ fn delete_snapshot(state: tauri::State<AppState>, id: String) -> Result<(), Stri
 
 #[tauri::command]
 fn load_workspace(state: tauri::State<AppState>) -> Result<Option<Value>, String> {
-    state.store.lock().map_err(|e| e.to_string())?.load_workspace()
+    let v = logged("load_workspace", state.store.lock().map_err(|e| e.to_string())?.load_workspace())?;
+    if let Some(how) = v.as_ref().and_then(|v| v["recovered"].as_str()) {
+        tracing::warn!(how, "workspace.json was damaged and was set aside");
+    }
+    Ok(v)
 }
 
 #[tauri::command]
 fn save_workspace(state: tauri::State<AppState>, workspace: Value) -> Result<(), String> {
-    state.store.lock().map_err(|e| e.to_string())?.save_workspace(workspace)
+    logged("save_workspace", state.store.lock().map_err(|e| e.to_string())?.save_workspace(workspace))
+}
+
+/// A failed command that touches the user's data or desktop leaves a line in the log (paths hidden).
+fn logged<T>(what: &str, r: Result<T, String>) -> Result<T, String> {
+    if let Err(e) = &r {
+        tracing::error!(command = what, "{}", diag::redact(e));
+    }
+    r
 }
 
 fn data_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
@@ -117,7 +130,7 @@ async fn restore_wallpaper(app: tauri::AppHandle) -> Result<(), String> {
 
 async fn tokio_sleep(ms: u64) {
     let (tx, rx) = std::sync::mpsc::channel::<()>();
-    std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_millis(ms)); let _ = tx.send(()); });
+    crate::diag::spawn("delay", move || { std::thread::sleep(std::time::Duration::from_millis(ms)); let _ = tx.send(()); });
     let _ = tauri::async_runtime::spawn_blocking(move || rx.recv()).await;
 }
 
@@ -325,6 +338,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    diag::install_panic_hook();
     render::init("app.desktopstudio.local");
     tauri::Builder::default()
         // A second launch (e.g. double-clicking the exe while it runs at startup) just shows the window.
@@ -342,6 +356,7 @@ pub fn run() {
         .setup(|app| {
             let dir = data_dir(app.handle())?;
             std::fs::create_dir_all(&dir).ok();
+            diag::init(&dir);
             if store_package::active() {
                 store_package::import_from(&app.path().app_data_dir()?, &dir);
             }
@@ -443,6 +458,7 @@ pub fn run() {
             tools::save_look,
             tools::save_report,
             folders::folder_list,
+            diag::log_write,
             tools::pick_folder,
             tools::drag_file,
             icons::item_icons,
@@ -526,6 +542,7 @@ pub fn run() {
             // Never leave the taskbar or the icons hidden behind us.
             if let tauri::RunEvent::Exit = event {
                 clean::restore(app);
+                diag::flush();
             }
         });
 }

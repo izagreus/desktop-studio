@@ -195,7 +195,7 @@ pub async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
     let owner = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
     // On a thread of its own: the shared worker threads may already be set up for COM in the other mode (sound code),
     // and Windows then refused the dialog ("Cannot change thread mode", 0x80010106), so "Choose folder…" did nothing.
-    tauri::async_runtime::spawn_blocking(move || std::thread::spawn(move || pick_folder_now(owner)).join().map_err(|_| "the folder window failed".to_string())?)
+    tauri::async_runtime::spawn_blocking(move || crate::diag::spawn("folder-picker", move || pick_folder_now(owner)).join().map_err(|_| "the folder window failed".to_string())?)
         .await
         .map_err(|e| e.to_string())?
 }

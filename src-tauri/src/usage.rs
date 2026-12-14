@@ -92,7 +92,7 @@ pub async fn usage_now(every_ms: Option<u64>) -> Usage {
     }
     *ASKED.lock().unwrap() = Some(Instant::now());
     if !RUNNING.swap(true, Ordering::SeqCst) {
-        std::thread::spawn(sampler);
+        crate::diag::spawn("usage-sampler", sampler);
     }
     LAST.lock().unwrap().clone().unwrap_or_default()
 }

@@ -77,7 +77,7 @@ pub fn pin_open(app: AppHandle, window: tauri::Window, open: bool) {
     put(&app, &me);
     if open && !CLICK_WATCH.swap(true, Ordering::SeqCst) {
         let app = app.clone();
-        std::thread::spawn(move || click_watch(app));
+        crate::diag::spawn("pin-clicks", move || click_watch(app));
     }
 }
 
@@ -186,7 +186,7 @@ pub fn pin_spots(app: AppHandle, window: tauri::Window, spots: Vec<Spot>) {
         }
     }
     if !spots.is_empty() && !WATCHING.swap(true, Ordering::SeqCst) {
-        std::thread::spawn(move || watch(app));
+        crate::diag::spawn("pins-watch", move || watch(app));
     }
 }
 

@@ -359,7 +359,7 @@ pub async fn layer_show(app: AppHandle, state: tauri::State<'_, LayerState>, bou
 /// Background watcher: when Explorer restarts (new Progman) or the layer window died with its old host,
 /// wait for the new desktop and re-embed the layer. Gives up after 5 failed tries and tells the UI.
 pub fn start_watcher(app: AppHandle) {
-    std::thread::spawn(move || {
+    crate::diag::spawn("layer-watch", move || {
         let mut failures = 0u32;
         loop {
             std::thread::sleep(std::time::Duration::from_secs(2));
@@ -405,11 +405,14 @@ pub fn start_watcher(app: AppHandle) {
                         *state.scale.lock().unwrap() = scale_at(&app, bounds);
                         failures = 0;
                         side_forget(&app); // the app makes the other screens' layers again on this event
+                        tracing::info!("desktop layer made again (Explorer restarted or the screen changed)");
                         let _ = app.emit_to("main", "layer-restored", ());
                     }
                     Err(e) => {
                         failures += 1;
+                        tracing::warn!(failures, "could not make the desktop layer again: {}", crate::diag::redact(&e));
                         if failures >= 5 {
+                            tracing::error!("gave up on the desktop layer after 5 tries");
                             *state.desired.lock().unwrap() = None;
                             let _ = app.emit_to("main", "layer-failed", e);
                         }
@@ -464,7 +467,7 @@ pub fn layer_scene(state: tauri::State<LayerState>) -> Result<Option<Value>, Str
 fn show_desktop(minimize: bool) {
     #[cfg(windows)]
     {
-        let _ = std::thread::spawn(move || unsafe {
+        let _ = crate::diag::spawn("show-desktop", move || unsafe {
             use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_APARTMENTTHREADED};
             use windows::Win32::UI::Shell::{IShellDispatch, Shell};
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
@@ -510,7 +513,7 @@ pub async fn edit_open(app: AppHandle, bounds: Bounds) -> Result<(), String> {
     let _ = w.show();
     let _ = w.set_focus();
     // MinimizeAll finishes after it returns and can take the focus with it: ask once more when it has settled.
-    std::thread::spawn({
+    crate::diag::spawn("edit-refocus", {
         let w = w.clone();
         move || {
             std::thread::sleep(std::time::Duration::from_millis(350));

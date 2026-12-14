@@ -260,7 +260,7 @@ mod imp {
 
     /// Runs on a dedicated thread so the STA apartment and DPI context never leak into Tauri's runtime.
     pub fn scan() -> Result<ScanPayload, String> {
-        std::thread::spawn(scan_on_this_thread).join().map_err(|_| "scan thread panicked".to_string())?
+        crate::diag::spawn("explorer-scan", scan_on_this_thread).join().map_err(|_| "scan thread panicked".to_string())?
     }
 
     fn write_on_this_thread(moves: Vec<MoveIn>, persist: bool) -> Result<usize, String> {
@@ -326,7 +326,7 @@ mod imp {
 
     /// Positions icons only. Callers (the TS apply engine) snapshot first and verify with a fresh scan after.
     pub fn set_positions(moves: Vec<MoveIn>, persist: bool) -> Result<usize, String> {
-        std::thread::spawn(move || write_on_this_thread(moves, persist)).join().map_err(|_| "write thread panicked".to_string())?
+        crate::diag::spawn("explorer-move", move || write_on_this_thread(moves, persist)).join().map_err(|_| "write thread panicked".to_string())?
     }
 
     /// Puts Auto arrange and Align icons to grid back as they were (Restore my original desktop). None = leave as is.
@@ -354,12 +354,12 @@ mod imp {
         }
     }
     pub fn set_view_flags(auto_arrange: Option<bool>, snap: Option<bool>) -> Result<(), String> {
-        std::thread::spawn(move || flags_on_this_thread(auto_arrange, snap)).join().map_err(|_| "flags thread panicked".to_string())?
+        crate::diag::spawn("explorer-flags", move || flags_on_this_thread(auto_arrange, snap)).join().map_err(|_| "flags thread panicked".to_string())?
     }
 
     /// How many desktop icons are selected (read only). A click on an empty spot leaves none selected.
     pub fn selected_count() -> Option<i32> {
-        std::thread::spawn(|| {
+        crate::diag::spawn("explorer-select", || {
             let _apt = Apartment::enter().ok()?;
             let (fv, _) = unsafe { desktop_view() }.ok()?;
             unsafe { fv.ItemCount(windows::Win32::UI::Shell::SVGIO_SELECTION) }.ok()

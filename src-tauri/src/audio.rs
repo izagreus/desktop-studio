@@ -17,7 +17,7 @@ static TURN: AtomicU32 = AtomicU32::new(0);
 pub fn island_levels(app: AppHandle, on: bool) {
     let turn = TURN.fetch_add(1, SeqCst) + 1;
     if on {
-        std::thread::spawn(move || run(app, turn));
+        crate::diag::spawn("audio-levels", move || run(app, turn));
     }
 }
 

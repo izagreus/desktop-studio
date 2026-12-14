@@ -34,7 +34,7 @@ pub fn prewarm(app: &AppHandle) {
 /// the event loop can hang on Windows.
 #[tauri::command]
 pub fn note_open(app: AppHandle, x: i32, y: i32, w: i32, h: i32) {
-    std::thread::spawn(move || open_now(&app, x, y, w, h));
+    crate::diag::spawn("note-open", move || open_now(&app, x, y, w, h));
 }
 
 fn open_now(app: &AppHandle, x: i32, y: i32, w: i32, h: i32) {
@@ -62,7 +62,7 @@ fn open_now(app: &AppHandle, x: i32, y: i32, w: i32, h: i32) {
 /// keeps the notes) makes the new note and sends it over. Pressed again while open: just brings it to the front.
 pub fn quick(app: &AppHandle) {
     let app = app.clone();
-    std::thread::spawn(move || {
+    crate::diag::spawn("note-quick", move || {
         if let Some(win) = app.get_webview_window("note") {
             if win.is_visible().unwrap_or(false) {
                 let _ = win.set_focus();

@@ -71,7 +71,7 @@ fn start(app: AppHandle) {
     let (tx, rx) = std::sync::mpsc::channel::<(i32, i32, u32)>();
     *CLICKS.lock().unwrap() = Some(tx);
     // Worker: decides what a click was. Slow checks (asking Explorer) happen here, never in the hook.
-    std::thread::spawn(move || {
+    crate::diag::spawn("desktop-clicks", move || {
         #[cfg(windows)]
         let max = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime() };
         #[cfg(not(windows))]
@@ -101,7 +101,7 @@ fn start(app: AppHandle) {
     });
     // Hook thread: the hook lives on the thread that set it, which must keep pumping messages.
     #[cfg(windows)]
-    std::thread::spawn(|| unsafe { hook_loop() });
+    crate::diag::spawn("desktop-mouse-hook", || unsafe { hook_loop() });
 }
 
 #[cfg(windows)]

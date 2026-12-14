@@ -35,7 +35,8 @@ pub async fn update_download(app: tauri::AppHandle, state: tauri::State<'_, Read
     let version = update.version.clone();
     let have = state.0.lock().map_err(|e| e.to_string())?.as_ref().is_some_and(|(u, _)| u.version == version);
     if !have {
-        let bytes = update.download(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
+        tracing::info!(from = %current, to = %version, "downloading an update");
+        let bytes = update.download(|_, _| {}, || {}).await.map_err(|e| { tracing::warn!("update download failed: {e}"); e.to_string() })?;
         *state.0.lock().map_err(|e| e.to_string())? = Some((update, bytes));
     }
     Ok(UpdateStatus { current, ready: Some(version) })
@@ -46,5 +47,7 @@ pub async fn update_download(app: tauri::AppHandle, state: tauri::State<'_, Read
 pub fn update_install(state: tauri::State<'_, Ready>) -> Result<(), String> {
     let guard = state.0.lock().map_err(|e| e.to_string())?;
     let (update, bytes) = guard.as_ref().ok_or("no update is ready")?;
+    tracing::info!(to = %update.version, "installing an update");
+    crate::diag::flush();
     update.install(bytes).map_err(|e| e.to_string())
 }
