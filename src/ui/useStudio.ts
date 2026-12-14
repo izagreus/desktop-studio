@@ -15,9 +15,8 @@ import { planFromLayout, planFromSnapshot } from "../core/plan";
 import { snapshotFromState } from "../core/snapshots";
 import { WIDGET_GAP, groupStyle, normalizeStyle } from "../core/style";
 import type { DesktopState, LayoutOptions, Plan, Point, Workspace } from "../core/types";
-import { clampCell, clampNote, sizesOf, spanOf, widgetFrames, WIDGET_SIZES, weatherKey, type FolderSort, type NoteItem, type Widget, type WidgetSize } from "../core/widgets";
+import { clampCell, sizesOf, spanOf, widgetFrames, WIDGET_SIZES, weatherKey, type Widget } from "../core/widgets";
 import { ISLAND_LOOK, type IslandLook, type IslandMode, type IslandTop } from "../platform/island";
-import { sortOf } from "../core/folderView";
 import { autostartApi, installerLanguage, platform, wallpaperApi, type WallInfo, settingsSaver, onSettingsSaveError, quitWhenSaved, onQuitRequest } from "../platform/api";
 import { desktopLayer, screenKey, widgetKey, type LayerScene } from "../platform/desktopLayer";
 import { displayRef, screenOf, sideGrid } from "../core/displays";
@@ -37,6 +36,7 @@ import { useWallColors } from "./studio/useWallColors";
 import { useWallRotate } from "./studio/useWallRotate";
 import { darkTint } from "../core/palette";
 import { useWeatherPlaces } from "./studio/useWeatherPlaces";
+import { useNoteBox } from "./studio/useNoteBox";
 
 export { SWATCHES } from "./studio/useGroupActions";
 
@@ -749,6 +749,7 @@ export function useStudio() {
   }
   const ref = useRef({ openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets, dressed, switchProfile, workspace, setWidget, removeWidget, moveNote, noteDrag, addWidget, dropWidget, moveWidget, sideMove, whereOf, mainId });
   ref.current = { openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets, dressed, switchProfile, workspace, setWidget, removeWidget, moveNote, noteDrag, addWidget, dropWidget, moveWidget, sideMove, whereOf, mainId };
+  const { openNote } = useNoteBox(ref, lastAdded);
   // Profiles with a switch time: checked every half minute. Moving icons waits while a game or other full-screen
   // app runs, while editing, and while icons are still moving; a profile picked by hand afterwards stays.
   const profRef = useRef(profiles);
@@ -822,17 +823,6 @@ export function useStudio() {
   // Double-clicks on the desktop: open files in folder widgets, edit notes, and open edit mode on a group or widget.
   // Only listened for while there is something of ours on the desktop.
   const portals = !!(workspace?.widgets?.length || workspace?.groups?.length);
-  // The note box (double-click on a note): it asks for the note when it is ready, and sends changes and deletes back.
-  const noteOpen = useRef<string | null>(null);
-  const noteRect = useRef<{ x: number; y: number; w: number; h: number } | null>(null); // where the note is (physical px): the box grows out of it
-  const noteFresh = useRef(false); // made by the shortcut: closed empty, it goes away again
-  const sendNote = useCallback((made?: Widget) => {
-    const w = made ?? ref.current.workspace?.widgets?.find((x) => x.id === noteOpen.current);
-    if (w) void import("@tauri-apps/api/event").then((ev) => ev.emitTo("note", "note-load", {
-      id: w.id, title: w.title ?? "", note: w.note ?? "", list: !!w.list, items: w.items ?? [], lang: w.lang, color: w.color, size: w.size,
-      from: noteRect.current, fresh: noteFresh.current,
-    })).catch(() => {});
-  }, []);
   useEffect(() => {
     if (!isLive || !tools.available()) return;
     void tools.desktopClicks(portals).catch(() => {});
@@ -858,45 +848,15 @@ export function useStudio() {
         return;
       }
       if (hit.path.startsWith("note:")) {
-        noteOpen.current = hit.path.slice(5);
-        noteRect.current = hit.rect ?? null;
-        noteFresh.current = false;
         if (hit.rect) void tools.noteOpen(hit.rect).catch((e) => setError(String(e)));
-        sendNote();
+        openNote(hit.path.slice(5), hit.rect ?? null);
         return;
       }
       if (hit.path.startsWith("edit:")) return editOn(hit.path.slice(5));
       void tools.open(hit.path).catch((e) => setError(String(e)));
     }).then((u) => { if (gone) u(); else off = u; });
     return () => { gone = true; off?.(); offPin?.(); };
-  }, [isLive, sendNote]);
-  /** Ctrl+Alt+N: the box is already open in the middle of the screen (Rust); make the note and fill it. */
-  const quickNote = useCallback(() => {
-    const id = ref.current.addWidget("note");
-    const w = id ? lastAdded.current : null;
-    if (!w) { void tools.noteHide().catch(() => {}); return; }
-    noteOpen.current = w.id; noteRect.current = null; noteFresh.current = true;
-    sendNote(w);
-  }, [sendNote, lastAdded]);
-  useEffect(() => {
-    if (!tools.available()) return;
-    const offs = import("@tauri-apps/api/event").then((ev) => Promise.all([
-      ev.listen("note-ready", () => sendNote()),
-      ev.listen("note-quick", () => quickNote()),
-      ev.listen<{ id: string; title: string; note: string; list?: boolean; items?: NoteItem[] }>("note-save", ({ payload: p }) => ref.current.setWidget(p.id, clampNote(p))),
-      // Folder widget: "Sort by" picked in its own window, kept with the widget.
-      ev.listen<{ id: string; sort: Partial<FolderSort> }>("folder-sort", ({ payload: p }) => ref.current.setWidget(p.id, { sort: sortOf(p.sort) })),
-      // Folded to its bar (frees its other rows), or back to full size (placed like a resize: it may need another spot).
-      ev.listen<{ id: string; collapsed: boolean }>("folder-fold", ({ payload: p }) => {
-        if (p.collapsed) ref.current.setWidget(p.id, { collapsed: true });
-        else ref.current.placeWidget(p.id, { patch: { collapsed: false } });
-      }),
-      ev.listen<{ id: string }>("note-delete", ({ payload: p }) => ref.current.removeWidget(p.id)),
-      ev.listen<{ id: string; dx: number; dy: number; size?: WidgetSize }>("note-place", ({ payload: p }) => ref.current.moveNote(p)),
-      ev.listen<{ id: string; dx: number; dy: number; size?: WidgetSize }>("note-drag", ({ payload: p }) => ref.current.noteDrag(p)),
-    ]));
-    return () => void offs.then((l) => l.forEach((u) => u()));
-  }, [sendNote, quickNote]);
+  }, [isLive, openNote]);
   const searchSet = useRef(false); // not registered until the saved choice is known
   useEffect(() => {
     if (searchKeys === null || searchSet.current === searchKeys || !tools.available() || !isLive) return;
