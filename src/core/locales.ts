@@ -719,4 +719,6 @@ export const TEXTS: Record<string, [ar: string, zh: string, fr: string, es: stri
   "Don't ask again": ["لا تسأل مرة أخرى", "不再询问", "Ne plus demander", "No volver a preguntar"],
   "You can change this later in Settings › General.": ["يمكنك تغيير ذلك لاحقاً من الإعدادات › عام.", "你可以稍后在“设置 › 常规”中更改。", "Vous pourrez le changer plus tard dans Paramètres › Général.", "Puedes cambiarlo más tarde en Ajustes › General."],
   "Media controls": ["عناصر التحكم بالوسائط", "媒体控制", "Commandes média", "Controles multimedia"],
+  "Icon by the clock": ["الأيقونة بجانب الساعة", "时钟旁的图标", "Icône près de l'horloge", "Icono junto al reloj"],
+  "Closing this window keeps Desktop Studio running there. Right-click the icon to switch profile, edit the desktop or quit.": ["إغلاق هذه النافذة يُبقي Desktop Studio يعمل هناك. انقر بزر الماوس الأيمن على الأيقونة لتبديل الملف الشخصي أو تعديل سطح المكتب أو الخروج.", "关闭此窗口后 Desktop Studio 会继续在那里运行。右键单击图标可切换配置文件、编辑桌面或退出。", "Fermer cette fenêtre laisse Desktop Studio tourner là. Clic droit sur l'icône pour changer de profil, modifier le bureau ou quitter.", "Cerrar esta ventana mantiene Desktop Studio en ejecución allí. Haz clic derecho en el icono para cambiar de perfil, editar el escritorio o salir."],
 };

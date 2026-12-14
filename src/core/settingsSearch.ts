@@ -24,7 +24,7 @@ export interface SearchEntry {
 export const SYNONYMS: string[][] = [
   ["startup", "start", "autostart", "boot", "launch", "login", "logon", "sign in", "windows start"],
   ["dark", "light", "theme", "appearance", "colour", "color", "app color"],
-  ["tray", "minimize", "minimise", "background", "notification area", "close"],
+  ["tray", "minimize", "minimise", "notification area", "close", "quit", "exit"],
   ["wallpaper", "background", "animated", "video", "picture", "moving", "scene", "wallpaper engine"],
   ["widget", "widgets", "mixer", "weather", "notes", "note", "clock", "calendar", "specs", "usage"],
   ["notch", "island", "music", "timer", "media", "dynamic island"],
@@ -39,8 +39,8 @@ export const SYNONYMS: string[][] = [
   ["group", "groups", "panel", "panels", "folder"],
   ["arrange", "sort", "organize", "organise", "tidy", "auto arrange"],
   // Arabic: the common words for the same sets (folded, so any alef or ta marbuta form matches).
-  ["تشغيل", "بدء", "بدء التشغيل", "الاقلاع", "ويندوز"],
-  ["داكن", "فاتح", "سمه", "المظهر", "مظهر", "لون"],
+  ["تشغيل", "بدء", "بدء التشغيل", "الاقلاع", "ويندوز", "تلقائي", "تشغيل تلقائي"],
+  ["داكن", "فاتح", "سمه", "المظهر", "مظهر", "لون", "وضع", "الوضع الداكن", "الوضع الفاتح"],
   ["خلفيه", "خلفيات", "متحركه", "صوره"],
   ["ويدجت", "مكون", "الطقس", "ملاحظه", "ملاحظات", "الساعه", "التقويم", "الصوت"],
   ["النتوء", "الجزيره", "نتوء", "جزيره", "موسيقي", "مؤقت"],

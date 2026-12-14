@@ -47,7 +47,12 @@ export const FEATURE_ENTRIES: { id: string; page: PageId; title: string; section
 
 export function resultsText(n: number) {
   if (n === 1) return t("1 result");
-  if (n === 2 && getLang() === "ar") return "نتيجتان";
+  if (getLang() === "ar") {
+    // Arabic counts: 2 has its own form, 3-10 the plural, 11 and up the singular.
+    if (n === 0) return "لا توجد نتائج";
+    if (n === 2) return "نتيجتان";
+    if (n >= 11) return `${n} نتيجة`;
+  }
   return t("{n} results", { n });
 }
 
@@ -67,6 +72,7 @@ export default function SettingsPage() {
     { id: "language", sec: "general", title: "Language", terms: ["arabic", "english", "العربية"], control: (
       <Select value={s.langPref} label={t("Language")} onChange={(v) => s.setLangPref(v)} options={[{ id: "auto" as const, label: t("Windows language") }, ...LANGS.map((l) => ({ id: l.id, label: l.name }))]} />) },
     ...(s.autostart !== null ? [{ id: "autostart", sec: "general" as const, title: "Start with Windows", desc: "Needed to keep your organized desktop after a restart", terms: ["startup", "boot", "login"], control: sw(!!s.autostart, (v) => void s.setAutostart(v), "Start with Windows") }] : []),
+    { id: "tray", sec: "general", title: "Icon by the clock", desc: "Closing this window keeps Desktop Studio running there. Right-click the icon to switch profile, edit the desktop or quit.", terms: ["tray", "notification area", "minimize", "close", "quit", "exit"], control: null },
     ...(s.isLive ? [
       { id: "arrange", sec: "general" as const, title: "Arrange icons", desc: "Off = your icons stay where you put them", terms: ["organize", "auto arrange", "pause"], control: sw(!s.paused, (v) => s.setPaused(!v), "Arrange icons") },
       { id: "panels", sec: "integration" as const, title: "Group panels", desc: "The glass and names behind your icons", control: sw(s.features.groups, (groups) => s.setFeature({ groups }), "Group panels") },
