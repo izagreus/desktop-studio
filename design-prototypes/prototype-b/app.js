@@ -36,7 +36,7 @@
     store, actions: A, ui, statusHost: edStatus, tips: () => ui.tips, pad: 12,
     onSelect: () => { if (ui.page === "desktop") renderSelBar(); },
     onEditIsland: () => go("island"), onWallpaper: () => go("wallpapers"),
-    onOwnLook: (id) => { ui.gsel = id; go("groups"); setTimeout(() => document.querySelector("[data-sec='look']")?.scrollIntoView({ block: "start" }), 50); },
+    onOwnLook: (id) => { openGroup(id); setTimeout(() => document.querySelector("[data-sec='look']")?.scrollIntoView({ block: "start" }), 50); },
     onInvalidDrop: () => { DS.toast(t("Not moved. Drop the app on a group."), { kind: "info" }); DS.reportInvalid && DS.reportInvalid("drop"); },
   });
   const selBar = h("div", { class: "b-selbar", role: "region", "aria-label": t("Selection") });
@@ -57,6 +57,11 @@
     const b = h("button", { type: "button", class: "b-nav-item", "aria-current": ui.page === id ? "page" : null, "data-test": "nav-" + id, "data-fk": "nav-" + id, "data-tip": ui.navCollapsed ? t(n) : null, "aria-label": ui.navCollapsed ? t(n) : null },
       DS.icon(ic, 20), h("span", { class: "b-nav-label" }, t(n)), extra || null);
     b.addEventListener("click", () => go(id));
+    b.addEventListener("keydown", (e) => {
+      const all = [...navEl.querySelectorAll(".b-nav-item")], i = all.indexOf(b);
+      const j = e.key === "ArrowDown" ? i + 1 : e.key === "ArrowUp" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? all.length - 1 : -2;
+      if (j === -2) return; e.preventDefault(); all[(j + all.length) % all.length].focus();
+    });
     return b;
   }
   function renderNav() {
@@ -68,12 +73,26 @@
       h("div", { class: "b-nav-foot" }, navItem(["settings", "Settings", "settings"])),
     ]);
   }
+  /** "Add widget" from anywhere: the Gallery, with its search and category filter cleared. */
+  function openGallery() { ui.wtab = "gallery"; ui.wq = ""; ui.wcat = "all"; go("widgets"); }
+  /** Opens a group from another page: clears a search that would hide it. */
+  function openGroup(id) { ui.gsel = id; if (ui.gq && !groupMatches(store.state, store.state.groups.find((g) => g.id === id), ui.gq)) ui.gq = ""; go("groups"); }
+  const groupMatches = (st, x, q) => { q = DS.fold(q || ""); return !q || !x || DS.fold(t(x.name)).includes(q) || x.items.some((id) => DS.fold(st.apps[id].name).includes(q)); };
+  /** Settings search results that live on a feature page. */
+  DS.go = (page, id) => {
+    if (id === "widgets:gallery") return openGallery();
+    if (id === "look:groups") ui.lookTab = "groups"; else if (id === "look:themes") ui.lookTab = "themes";
+    if (id === "island:behavior") ui.islTab = "behavior";
+    go(page);
+    requestAnimationFrame(() => { const el = id === "island:shape" ? main.querySelector(".b-isl-mode") : id === "island:behavior" ? main.querySelector(".b-isl-settings") : main.querySelector(".b-page > :nth-child(2)");
+      if (el) { el.scrollIntoView({ block: "start" }); el.classList.add("is-flash"); setTimeout(() => el.classList.remove("is-flash"), 1600); (el.querySelector("button, input, select") || el).focus({ preventScroll: true }); } });
+  };
   let lastNav = "";
   function go(page) {
     if (ui.page !== page) ui.scroll[ui.page] = main.scrollTop;
     ui.page = page;
     renderNav(); renderPage();
-    main.scrollTop = ui.scroll[page] || 0;
+    requestAnimationFrame(() => { main.scrollTop = ui.scroll[page] || 0; });
     if (lastNav !== page) { lastNav = page; DS.reportNav && DS.reportNav(page); }
     main.querySelector("h1")?.focus({ preventScroll: true });
   }
@@ -87,12 +106,12 @@
   pages.desktop = () => {
     const st = store.state;
     const quick = [
-      ["add-widget", "Add widget", "widget", () => go("widgets")], ["new-group", "New group", "folder-plus", newGroup],
+      ["add-widget", "Add widget", "widget", openGallery], ["new-group", "New group", "folder-plus", newGroup],
       ["island", "Notch & Island", "island", () => go("island")], ["look", "Change look", "palette", () => go("appearance")], ["wall", "Wallpaper", "image", () => go("wallpapers")], ["arrange", "Layout preset", "layout-grid", (e) => arrangeMenu(e.currentTarget)],
     ];
     return [
       pageHead(t("Desktop"), t("This is your desktop. Click anything to select it, drag apps between groups, drag a group by its title bar."),
-        [DS.btn(t("Fit"), { kind: "subtle", icon: "fit", onclick: () => { ui.zoom = 1; ed.render(); } }), DS.btn(t("Zoom in"), { kind: "subtle", icon: "zoom-in", onclick: () => { ui.zoom = Math.min(3, ui.zoom * 1.25); ed.render(); } })]),
+        [DS.iconBtn("zoom-out", t("Zoom out"), () => { ui.zoom = Math.max(0.5, ui.zoom / 1.25); renderPage(); }), h("span", { class: "t-meta b-zoom", "aria-live": "polite" }, Math.round(ui.zoom * 100) + "%"), DS.iconBtn("zoom-in", t("Zoom in"), () => { ui.zoom = Math.min(3, ui.zoom * 1.25); renderPage(); }), DS.btn(t("Fit"), { kind: "subtle", icon: "fit", onclick: () => { ui.zoom = 1; renderPage(); } })]),
       h("div", { class: "b-quick", role: "toolbar", "aria-label": t("Quick actions") }, quick.map(([id, n, ic, fn]) => h("button", { type: "button", class: "b-quick-btn", "data-test": "quick-" + id, onclick: fn }, DS.icon(ic, 18), h("span", null, t(n))))),
       h("div", { class: "b-editor-wrap" }, edHost, selBar),
       ui.tips ? edStatus : null,
@@ -111,12 +130,12 @@
       const mv = h("select", { class: "select", "aria-label": t("Move to group"), "data-test": "selbar-moveto" }, h("option", { value: "" }, t("Move to…")), st.groups.filter((x) => x.id !== g?.id).map((o) => h("option", { value: o.id }, t(o.name))));
       mv.addEventListener("change", () => { if (mv.value) { const to = mv.value; A.moveApps(s.ids, to); ui.sel = { type: "icons", ids: s.ids, group: to }; ed.render(); renderSelBar(); } });
       kids = [one ? DS.appIcon(one.icon, 26) : DS.icon("layers", 20), h("span", { class: "b-sel-name" }, one ? one.name : t("{n} apps selected", { n: s.ids.length })), h("span", { class: "t-desc" }, t("in {g}", { g: g ? t(g.name) : "—" })), h("span", { class: "grow" }), mv,
-        DS.btn(t("Open group page"), { kind: "subtle", onclick: () => { ui.gsel = g.id; go("groups"); } })];
+        DS.btn(t("Open group page"), { kind: "subtle", onclick: () => openGroup(g.id) })];
     } else if (s.type === "group" && DS.findGroup(st, s.id)) {
       const g = DS.findGroup(st, s.id);
       kids = [h("span", { class: "dot", style: { background: g.color } }), h("span", { class: "b-sel-name" }, t(g.name)), h("span", { class: "t-desc" }, t("{n} apps", { n: g.items.length }) + (g.style ? " · " + t("own look") : "")), h("span", { class: "grow" }),
         DS.btn(t("Rename"), { kind: "subtle", icon: "pencil", onclick: async () => { const n = await DS.prompt({ title: t("Rename group"), label: t("Group name"), value: t(g.name) }); if (n) A.renameGroup(g.id, n); } }),
-        DS.btn(t("Edit group"), { kind: "primary", icon: "sliders", onclick: () => { ui.gsel = g.id; go("groups"); } })];
+        DS.btn(t("Edit group"), { kind: "primary", icon: "sliders", onclick: () => openGroup(g.id) })];
     } else if (s.type === "widget" && DS.findWidget(st, s.id)) {
       const w = DS.findWidget(st, s.id), type = DS.widgetType(w.kind);
       kids = [DS.icon(DS.WIDGET_ICON[w.kind], 20), h("span", { class: "b-sel-name" }, t(type.name)), h("span", { class: "t-desc" }, t("Widget") + " · " + w.size.toUpperCase()), h("span", { class: "grow" }),
@@ -134,12 +153,15 @@
   /* Groups */
   pages.groups = () => {
     const st = store.state;
-    if (!DS.findGroup(st, ui.gsel)) ui.gsel = st.groups[0]?.id;
+    const q = ui.gq.trim();
+    const shown = st.groups.filter((x) => groupMatches(st, x, q));
+    // The selection follows the search: keep it while it still matches, else pick the first match; none = no detail.
+    if (!shown.some((x) => x.id === ui.gsel)) ui.gsel = shown[0]?.id ?? (q ? null : st.groups[0]?.id);
     const g = DS.findGroup(st, ui.gsel);
-    const q = ui.gq.trim().toLowerCase();
     const search = h("div", { class: "search" }, DS.icon("search", 16), h("input", { class: "input", type: "search", placeholder: t("Search groups and apps"), value: ui.gq, "aria-label": t("Search groups and apps"), "data-fk": "gq", "data-test": "groups-search" }));
     search.querySelector("input").addEventListener("input", (e) => { ui.gq = e.target.value; renderPage(); });
-    const list = h("div", { class: "b-glist", role: "listbox", "aria-label": t("Groups") }, st.groups.filter((x) => !q || t(x.name).toLowerCase().includes(q) || x.items.some((id) => st.apps[id].name.toLowerCase().includes(q))).map((x) => {
+    search.querySelector("input").addEventListener("keydown", (e) => { if (e.key === "Escape" && ui.gq) { e.preventDefault(); e.stopPropagation(); ui.gq = ""; renderPage(); } });
+    const list = h("div", { class: "b-glist", role: "listbox", "aria-label": t("Groups") }, shown.map((x) => {
       const row = h("button", { type: "button", role: "option", class: "b-gitem", "aria-selected": String(x.id === ui.gsel), "data-test": "glist-" + x.id, "data-fk": "glist-" + x.id, "data-group": x.id },
         h("span", { class: "b-gitem-ico", style: { background: DS.rgba(x.color, 0.22), color: x.color } }, DS.icon(x.icon, 16)),
         h("span", { class: "b-gitem-txt" }, h("span", { class: "b-gitem-name" }, t(x.name)), h("span", { class: "b-gitem-prev" }, x.items.slice(0, 5).map((id) => DS.appIcon(st.apps[id].icon, 16)), x.items.length > 5 ? h("span", { class: "t-meta" }, "+" + (x.items.length - 5)) : null)),
@@ -152,7 +174,7 @@
       return row;
     }));
     // app search across groups
-    const hits = q ? Object.values(st.apps).filter((a) => a.name.toLowerCase().includes(q)) : [];
+    const hits = q ? Object.values(st.apps).filter((a) => DS.fold(a.name).includes(DS.fold(q))) : [];
     const hitBox = hits.length ? card(h("h3", { class: "t-section" }, t("Apps matching “{q}”", { q: ui.gq })), h("div", { class: "list" }, hits.map((a) => {
       const gg = DS.groupOf(st, a.id);
       const mv = h("select", { class: "select sm-select", "aria-label": t("Move {a} to", { a: a.name }), "data-test": "hit-moveto-" + a.id }, h("option", { value: "" }, t("Move to…")), st.groups.filter((o) => o.id !== gg?.id).map((o) => h("option", { value: o.id }, t(o.name))));
@@ -160,7 +182,9 @@
       return h("div", { class: "list-row" }, DS.appIcon(a.icon, 28), h("span", { class: "name" }, a.name), h("span", { class: "t-meta" }, gg ? t(gg.name) : ""), mv);
     }))) : null;
 
-    let detail = h("div", { class: "empty" }, t("No group selected."));
+    let detail = q && !shown.length && !hits.length
+      ? h("div", { class: "empty" }, DS.icon("search", 28), h("span", null, t("No group or app matches “{q}”.", { q })), DS.btn(t("Clear search"), { kind: "subtle", onclick: () => { ui.gq = ""; renderPage(); } }))
+      : h("div", { class: "empty" }, t("No group selected."));
     if (g) {
       const items = F.groupItems(g);
       items.querySelectorAll(".list-row[data-app]").forEach((r) => {

@@ -24,7 +24,8 @@
       const v = attrs[k];
       if (v == null || v === false) continue;
       if (k === "class") el.className = v;
-      else if (k === "style" && typeof v === "object") Object.assign(el.style, v);
+      // Custom properties (--k, --isl-w…) are ignored by Object.assign on style: set them with setProperty.
+      else if (k === "style" && typeof v === "object") for (const [p, x] of Object.entries(v)) { if (x == null) continue; if (p.startsWith("--")) el.style.setProperty(p, String(x)); else el.style[p] = x; }
       else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2).toLowerCase(), v);
       else if (k === "html") el.innerHTML = v;
       else if (k in el && typeof v !== "string" && k !== "list") el[k] = v;

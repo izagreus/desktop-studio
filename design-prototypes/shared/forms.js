@@ -317,7 +317,7 @@
 
     /* ======================= settings ======================= */
     F.SETTINGS = [
-      ["general", "General", "settings"], ["integration", "Desktop Integration", "monitor"], ["appearance", "Appearance", "palette"], ["keys", "Keyboard Shortcuts", "keyboard"],
+      ["general", "General", "settings"], ["integration", "Desktop Integration", "monitor"], ["appearance", "App Appearance", "palette"], ["keys", "Keyboard Shortcuts", "keyboard"],
       ["perf", "Performance", "gauge"], ["io", "Import & Export", "download"], ["updates", "Updates", "refresh"], ["diag", "Diagnostics", "activity"], ["recovery", "Recovery", "lifebuoy"], ["about", "About", "info"],
     ];
     F.settingsSection = (id) => {
