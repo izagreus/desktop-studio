@@ -54,33 +54,66 @@ async fn set_desktop_view_flags(auto_arrange: Option<bool>, snap_to_grid: Option
     tauri::async_runtime::spawn_blocking(move || explorer::set_view_flags(auto_arrange, snap_to_grid)).await.map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
-fn list_snapshots(state: tauri::State<AppState>) -> Result<Vec<Value>, String> {
-    state.store.lock().map_err(|e| e.to_string())?.list_snapshots()
+/// Runs a settings/snapshot file operation on a worker thread, never on the main (window) thread: these read,
+/// write and fsync files. The Store's lock keeps them one at a time, in the order they take it.
+async fn with_store<T: Send + 'static>(app: tauri::AppHandle, f: impl FnOnce(&mut store::Store) -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mut store = state.store.lock().unwrap_or_else(|e| e.into_inner());
+        f(&mut store)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn save_snapshot(state: tauri::State<AppState>, snapshot: Value) -> Result<(), String> {
-    logged("save_snapshot", state.store.lock().map_err(|e| e.to_string())?.save_snapshot(snapshot))
+async fn list_snapshots(app: tauri::AppHandle) -> Result<Vec<Value>, String> {
+    with_store(app, |s| s.list_snapshots()).await
 }
 
 #[tauri::command]
-fn delete_snapshot(state: tauri::State<AppState>, id: String) -> Result<(), String> {
-    state.store.lock().map_err(|e| e.to_string())?.delete_snapshot(&id)
+async fn save_snapshot(app: tauri::AppHandle, snapshot: Value) -> Result<(), String> {
+    logged("save_snapshot", with_store(app, move |s| s.save_snapshot(snapshot)).await)
 }
 
 #[tauri::command]
-fn load_workspace(state: tauri::State<AppState>) -> Result<Option<Value>, String> {
-    let v = logged("load_workspace", state.store.lock().map_err(|e| e.to_string())?.load_workspace())?;
+async fn delete_snapshot(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    with_store(app, move |s| s.delete_snapshot(&id)).await
+}
+
+#[tauri::command]
+async fn load_workspace(app: tauri::AppHandle) -> Result<Option<Value>, String> {
+    let v = logged("load_workspace", with_store(app, |s| s.load_workspace()).await)?;
     if let Some(how) = v.as_ref().and_then(|v| v["recovered"].as_str()) {
         tracing::warn!(how, "workspace.json was damaged and was set aside");
     }
     Ok(v)
 }
 
+/// `seq` (newer pages send it) keeps an older save from landing after a newer one.
 #[tauri::command]
-fn save_workspace(state: tauri::State<AppState>, workspace: Value) -> Result<(), String> {
-    logged("save_workspace", state.store.lock().map_err(|e| e.to_string())?.save_workspace(workspace))
+async fn save_workspace(app: tauri::AppHandle, workspace: Value, seq: Option<u64>) -> Result<store::Saved, String> {
+    logged("save_workspace", with_store(app, move |s| s.save_workspace(workspace, seq)).await)
+}
+
+/// Quit asked from the tray: the studio page is told first so it can write what is still waiting, then calls
+/// app_quit. If the page doesn't answer within 3 s (not loaded, hung), the app quits anyway.
+fn quit_soon(app: &tauri::AppHandle) {
+    if app.emit_to("main", "app-quit", ()).is_err() {
+        app.exit(0);
+        return;
+    }
+    let app = app.clone();
+    diag::spawn("quit-fallback", move || {
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        tracing::warn!("the studio page did not confirm quitting in time; quitting anyway");
+        app.exit(0);
+    });
+}
+
+#[tauri::command]
+fn app_quit(app: tauri::AppHandle) {
+    app.exit(0);
 }
 
 /// A failed command that touches the user's data or desktop leaves a line in the log (paths hidden).
@@ -331,7 +364,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
             "edit" => {
                 let _ = app.emit_to("main", "edit-toggle", ());
             }
-            "quit" => app.exit(0),
+            "quit" => quit_soon(app),
             id => {
                 if let Some(p) = id.strip_prefix("profile:") {
                     let _ = app.emit_to("main", "profile-switch", p);
@@ -473,6 +506,7 @@ pub fn run() {
             tools::save_report,
             folders::folder_list,
             diag::log_write,
+            app_quit,
             tools::pick_folder,
             tools::drag_file,
             icons::item_icons,

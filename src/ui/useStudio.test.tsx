@@ -28,6 +28,10 @@ vi.mock("../platform/api", () => ({
   },
   wallpaperApi: { available: () => false, info: async () => null, image: async () => null, set: async () => "", restore: async () => {} },
   autostartApi: { available: () => false, get: async () => true, set: async () => true },
+  // The real queue is tested in saveQueue.test.ts; here every save is recorded as it is asked for.
+  settingsSaver: { schedule: (p: any) => { h.saved.push(p); }, flush: async () => {} },
+  onSettingsSaveError: () => {},
+  quitWhenSaved: async () => {},
 }));
 vi.mock("../platform/desktopLayer", () => {
   const off = async () => () => {};

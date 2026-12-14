@@ -18,7 +18,7 @@ import type { DesktopState, LayoutOptions, Plan, Point, Workspace } from "../cor
 import { clampCell, clampNote, sizesOf, spanOf, widgetFrames, WIDGET_SIZES, weatherKey, type FolderSort, type NoteItem, type Widget, type WidgetSize } from "../core/widgets";
 import { ISLAND_LOOK, type IslandLook, type IslandMode, type IslandTop } from "../platform/island";
 import { sortOf } from "../core/folderView";
-import { autostartApi, installerLanguage, platform, wallpaperApi, type WallInfo } from "../platform/api";
+import { autostartApi, installerLanguage, platform, wallpaperApi, type WallInfo, settingsSaver, onSettingsSaveError, quitWhenSaved } from "../platform/api";
 import { desktopLayer, screenKey, widgetKey, type LayerScene } from "../platform/desktopLayer";
 import { displayRef, screenOf, sideGrid } from "../core/displays";
 import { originalWallpaper, renderForMonitor, wallMonitorFor } from "./glassService";
@@ -187,11 +187,27 @@ export function useStudio() {
     return () => { cancelled = true; };
   }, [scan]);
 
+  // Never lose settings silently: if the file can't be written, say so (the change is still on screen, and the
+  // saver keeps it and tries again).
+  useEffect(() => onSettingsSaveError((e) => setError(t("Your changes could not be saved: {e}", { e: String(e) }))), []);
+  // Quit from the tray waits for this window to write what is still waiting (see quitWhenSaved).
+  useEffect(() => {
+    if (!isLive) return;
+    const flush = () => void settingsSaver.flush();
+    window.addEventListener("beforeunload", flush);
+    const off = import("@tauri-apps/api/event").then((ev) => ev.listen("app-quit", () => void quitWhenSaved()));
+    return () => { window.removeEventListener("beforeunload", flush); void off.then((u) => u()); };
+  }, [isLive]);
+  const savedPrefs = useRef<string | null>(null);
   useEffect(() => {
     if (!workspace || !loaded.current) return;
     const { monitorId: _m, ...keep } = opts;
-    // Never lose settings silently: if the file can't be written, say so (the change is still on screen).
-    void platform.save({ workspace, baseline: null, opts: keep, prefs: { consent, paused, island: islandMode, islandLook, islandTop, wallpaper, wallScreens, profiles, features, shortcut, lang: langPref, theme, cleanShortcut: cleanKeys, searchShortcut: searchKeys ?? true, searchApps, noteShortcut: noteKeys ?? true } }).catch((e) => setError(t("Your changes could not be saved: {e}", { e: String(e) })));
+    const prefs = { consent, paused, island: islandMode, islandLook, islandTop, wallpaper, wallScreens, profiles, features, shortcut, lang: langPref, theme, cleanShortcut: cleanKeys, searchShortcut: searchKeys ?? true, searchApps, noteShortcut: noteKeys ?? true };
+    // Switches and choices (prefs) are written at once; layout changes (dragging, resizing, sliders) are coalesced.
+    const key = JSON.stringify(prefs);
+    const critical = savedPrefs.current !== null && savedPrefs.current !== key;
+    savedPrefs.current = key;
+    settingsSaver.schedule({ workspace, baseline: null, opts: keep, prefs }, critical);
   }, [workspace, opts, consent, paused, islandMode, islandLook, islandTop, wallpaper, wallScreens, profiles, features, shortcut, langPref, theme, cleanKeys, searchKeys, searchApps, noteKeys]);
 
   const [wallInfo, setWallInfo] = useState<WallInfo | null>(null);

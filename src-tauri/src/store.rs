@@ -37,11 +37,22 @@ const KEEP_AUTO_SNAPSHOTS: usize = 50;
 
 pub struct Store {
     root: PathBuf,
+    /// Sequence number of the last workspace written this run: an older one arriving late is skipped.
+    last_seq: Option<u64>,
+}
+
+/// What save_workspace did.
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Saved {
+    Written,
+    /// A newer state was already written: this older one was dropped (never put over newer settings).
+    Stale,
 }
 
 impl Store {
     pub fn new(root: PathBuf) -> Self {
-        Store { root }
+        Store { root, last_seq: None }
     }
 
     fn snapshots_dir(&self) -> Result<PathBuf, String> {
@@ -136,14 +147,26 @@ impl Store {
         serde_json::from_slice::<Value>(bytes).ok().filter(Value::is_object)
     }
 
-    pub fn save_workspace(&self, ws: Value) -> Result<(), String> {
+    /// `seq`: grows with every save from the page; a save older than the last one written is skipped. Callers hold
+    /// the Store's lock, so saves never overlap. Same guarantees as before: write to a temp file, flush to disk,
+    /// rename over; the replaced version becomes workspace.bak.json only if it is whole.
+    pub fn save_workspace(&mut self, ws: Value, seq: Option<u64>) -> Result<Saved, String> {
+        if let (Some(new), Some(last)) = (seq, self.last_seq) {
+            if new <= last {
+                return Ok(Saved::Stale);
+            }
+        }
         fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
         let p = self.root.join("workspace.json");
         // The version being replaced becomes the backup, but only if it is intact.
         if fs::read(&p).ok().and_then(|b| Self::parse_object(&b)).is_some() {
             let _ = fs::copy(&p, self.root.join("workspace.bak.json"));
         }
-        Self::write_atomic(&p, &ws)
+        Self::write_atomic(&p, &ws)?;
+        if seq.is_some() {
+            self.last_seq = seq;
+        }
+        Ok(Saved::Written)
     }
 }
 
@@ -182,17 +205,17 @@ mod tests {
 
     #[test]
     fn workspace_roundtrip() {
-        let s = temp_store("ws");
+        let mut s = temp_store("ws");
         assert!(s.load_workspace().unwrap().is_none());
-        s.save_workspace(json!({"groups": [], "assignments": {}})).unwrap();
+        s.save_workspace(json!({"groups": [], "assignments": {}}), None).unwrap();
         assert_eq!(s.load_workspace().unwrap().unwrap()["groups"], json!([]));
     }
 
     #[test]
     fn damaged_workspace_uses_backup_then_starts_over() {
-        let s = temp_store("damaged");
-        s.save_workspace(json!({"workspace": 1})).unwrap();
-        s.save_workspace(json!({"workspace": 2})).unwrap();
+        let mut s = temp_store("damaged");
+        s.save_workspace(json!({"workspace": 1}), None).unwrap();
+        s.save_workspace(json!({"workspace": 2}), None).unwrap();
         fs::write(s.root.join("workspace.json"), [0u8; 64]).unwrap(); // what a power cut can leave behind
         let v = s.load_workspace().unwrap().unwrap();
         assert_eq!((v["workspace"].as_i64(), v["recovered"].as_str()), (Some(1), Some("backup")));
@@ -214,6 +237,71 @@ mod tests {
         let ids: Vec<String> = s.list_snapshots().unwrap().iter().map(|v| v["id"].as_str().unwrap().to_string()).collect();
         assert_eq!(ids.len(), KEEP_AUTO_SNAPSHOTS + 2);
         assert!(ids.contains(&"a00".into()) && ids.contains(&"a79".into()) && ids.contains(&"manual".into()) && !ids.contains(&"a05".into()));
+    }
+
+    #[test]
+    fn rapid_saves_keep_the_newest_and_skip_late_older_ones() {
+        let mut s = temp_store("seq");
+        for i in 1..=200u64 {
+            assert_eq!(s.save_workspace(json!({"n": i}), Some(1_000 + i)).unwrap(), Saved::Written);
+        }
+        // A slow save from before arrives last: it must not put old settings back.
+        assert_eq!(s.save_workspace(json!({"n": 7}), Some(1_007)).unwrap(), Saved::Stale);
+        assert_eq!(s.save_workspace(json!({"n": 200}), Some(1_200)).unwrap(), Saved::Stale);
+        assert_eq!(s.load_workspace().unwrap().unwrap()["n"], 200);
+        // The backup is the state before the last write, and whole.
+        let bak: Value = serde_json::from_slice(&fs::read(s.root.join("workspace.bak.json")).unwrap()).unwrap();
+        assert_eq!(bak["n"], 199);
+    }
+
+    #[test]
+    fn concurrent_saves_end_with_the_newest_state() {
+        use std::sync::{Arc, Mutex};
+        let store = Arc::new(Mutex::new(temp_store("concurrent")));
+        let threads: Vec<_> = (0..8u64)
+            .map(|t| {
+                let store = store.clone();
+                std::thread::spawn(move || {
+                    for i in 0..25u64 {
+                        let seq = 1 + i * 8 + t; // the 8 threads interleave: every seq once, arriving in any order
+                        let _ = store.lock().unwrap().save_workspace(json!({"seq": seq}), Some(seq));
+                    }
+                })
+            })
+            .collect();
+        for t in threads {
+            t.join().unwrap();
+        }
+        let s = store.lock().unwrap();
+        let v = s.load_workspace().unwrap().unwrap();
+        assert_eq!(v["seq"], 200, "the newest of 200 saves won");
+        assert!(v.get("recovered").is_none(), "never left a damaged file");
+    }
+
+    #[test]
+    fn a_failed_write_is_reported_and_leaves_the_last_good_file() {
+        let mut s = temp_store("fail");
+        s.save_workspace(json!({"n": 1}), Some(1)).unwrap();
+        // Make the temp file impossible to create: a folder with its name is in the way.
+        fs::create_dir_all(s.root.join("workspace.json.tmp")).unwrap();
+        assert!(s.save_workspace(json!({"n": 2}), Some(2)).is_err());
+        assert_eq!(s.load_workspace().unwrap().unwrap()["n"], 1);
+        // Once the disk works again the same (newest) state is written; a failed seq is not counted as written.
+        fs::remove_dir_all(s.root.join("workspace.json.tmp")).unwrap();
+        assert_eq!(s.save_workspace(json!({"n": 2}), Some(2)).unwrap(), Saved::Written);
+        assert_eq!(s.load_workspace().unwrap().unwrap()["n"], 2);
+    }
+
+    #[test]
+    fn settings_from_older_versions_load_unchanged_and_saves_without_seq_still_work() {
+        let mut s = temp_store("compat");
+        fs::create_dir_all(&s.root).unwrap();
+        let old = json!({"workspace": {"groups": [{"id": "g1"}], "assignments": {}}, "baseline": null, "opts": {"cols": 3}, "prefs": {"consent": true, "paused": false}});
+        fs::write(s.root.join("workspace.json"), serde_json::to_vec_pretty(&old).unwrap()).unwrap();
+        assert_eq!(s.load_workspace().unwrap().unwrap(), old);
+        assert_eq!(s.save_workspace(json!({"v": 1}), None).unwrap(), Saved::Written);
+        assert_eq!(s.save_workspace(json!({"v": 2}), None).unwrap(), Saved::Written);
+        assert_eq!(s.load_workspace().unwrap().unwrap()["v"], 2);
     }
 
     #[test]

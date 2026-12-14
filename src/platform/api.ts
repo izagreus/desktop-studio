@@ -1,4 +1,6 @@
 import { AdapterError, FixtureAdapter, type DesktopAdapter } from "../core/adapter";
+import { SaveQueue } from "./saveQueue";
+import { log } from "./log";
 import { stateFromScan, type ScanPayload } from "../core/scan";
 import { LocalStorageSnapshotStore, type SnapshotStore } from "../core/snapshots";
 import type { DesktopState, LayoutOptions, Snapshot, Workspace } from "../core/types";
@@ -24,7 +26,8 @@ export interface Platform {
   adapterFor(sourceId: string): DesktopAdapter;
   snapshots: SnapshotStore;
   load(): Promise<Persisted>;
-  save(p: Persisted): Promise<void>;
+  /** `seq` grows with every save; the Rust side skips one older than the last it wrote. */
+  save(p: Persisted, seq?: number): Promise<void>;
 }
 
 const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -63,7 +66,8 @@ export const updateApi = {
   /** False in the browser and in the Microsoft Store version (the Store updates that one). */
   supported: async () => isTauri() && (await invoke<boolean>("update_supported")),
   download: () => invoke<{ current: string; ready: string | null }>("update_download"),
-  install: () => invoke<void>("update_install"),
+  // Settings still waiting and log lines are written before the installer takes over.
+  install: async () => { await settingsSaver.flush(); await log.flush(); return invoke<void>("update_install"); },
 };
 
 /** Glass panels on the real desktop = a generated wallpaper (Tauri only). Originals are backed up first. */
@@ -143,7 +147,7 @@ function makePlatform(): Platform {
         const v = await invoke<Persisted | null>("load_workspace");
         return { workspace: v?.workspace ?? null, baseline: v?.baseline ?? null, opts: v?.opts ?? null, prefs: v?.prefs ?? null, recovered: v?.recovered };
       },
-      save: (p) => invoke<void>("save_workspace", { workspace: p }),
+      save: async (p, seq) => { await invoke("save_workspace", { workspace: p, seq }); },
     };
   }
   return {
@@ -170,3 +174,13 @@ function makePlatform(): Platform {
 }
 
 export const platform: Platform = makePlatform();
+
+let onSaveError: (e: unknown) => void = () => {};
+/** The one place settings are saved from: bursts coalesced, one write at a time, newest wins (see saveQueue.ts). */
+export const settingsSaver = new SaveQueue<Persisted>((p, seq) => platform.save(p, seq), (e) => onSaveError(e));
+export const onSettingsSaveError = (f: (e: unknown) => void) => { onSaveError = f; };
+
+/** Quit from the tray: write what is waiting, then let the app end (Rust quits anyway after 3 s). */
+export async function quitWhenSaved() {
+  try { await settingsSaver.flush(); await log.flush(); } finally { if (isTauri()) await invoke("app_quit"); }
+}
