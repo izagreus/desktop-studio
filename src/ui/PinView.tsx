@@ -8,6 +8,8 @@ import { MixerFace } from "./MixerFace";
 import { SpecsFace } from "./SpecsFace";
 import { FolderFace } from "./FolderFace";
 import { ErrorBoundary } from "./ErrorBoundary";
+// Its own window loads only its own code (main.tsx splits per view): the widget styles must come with it.
+import "./widgets.css";
 
 export function PinView() {
   const [spot, setSpot] = useState<Spot | null>(null);
