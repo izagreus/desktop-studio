@@ -1,24 +1,24 @@
 {
-  "version": "0.1.33",
-  "date": "2026-12-12",
-  "notes": "https://github.com/izagreus/desktop-studio/releases/tag/v0.1.33",
+  "version": "0.1.34",
+  "date": "2026-12-14",
+  "notes": "https://github.com/izagreus/desktop-studio/releases/tag/v0.1.34",
   "exe": {
-    "url": "https://github.com/izagreus/desktop-studio/releases/download/v0.1.33/Desktop.Studio_0.1.33_x64-setup.exe",
-    "name": "Desktop.Studio_0.1.33_x64-setup.exe",
-    "size": 3996224
+    "url": "https://github.com/izagreus/desktop-studio/releases/download/v0.1.34/Desktop.Studio_0.1.34_x64-setup.exe",
+    "name": "Desktop.Studio_0.1.34_x64-setup.exe",
+    "size": 4189635
   },
-  "downloads": 132,
+  "downloads": 139,
   "highlights": {
-    "version": "0.1.33",
+    "version": "0.1.34",
     "ar": [
-      "تبقى الأدوات على سطح المكتب خلف نوافذ التطبيقات",
-      "يعمل ذلك أيضًا بعد تغيير مقياس العرض",
-      "يُظهر Win+D الأدوات مع سطح المكتب كما كان"
+      "واجهة جديدة: قائمة جانبية وصفحة لكل قسم",
+      "بحث في الإعدادات يفهم العربية والإنجليزية",
+      "تراجع وإعادة لنقل الأيقونات والملفات الشخصية"
     ],
     "en": [
-      "Desktop widgets stay behind your app windows",
-      "Also after changing the display scale",
-      "Win+D still shows the widgets with the desktop"
+      "A new look: a sidebar with a page for each part",
+      "Settings search that understands Arabic and English",
+      "Undo and Redo for moving icons and switching profiles"
     ]
   }
 }
