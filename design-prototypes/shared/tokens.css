@@ -1,0 +1,122 @@
+/* Desktop Studio design tokens (prototype design system).
+   Calm, premium Windows look: deep navy surfaces, one blue accent, subtle glass.
+   Every component in shared/components.css and both prototypes reads only these variables. */
+:root {
+  /* ---- colour: surfaces (dark identity, default) ---- */
+  --h: 218;                                   /* accent hue, same as the app (theme.ts) */
+  --bg-app: hsl(var(--h) 45% 7%);
+  --bg-app-2: hsl(var(--h) 42% 9%);
+  --surface-1: hsl(var(--h) 36% 11%);         /* panels, inspector, nav */
+  --surface-2: hsl(var(--h) 32% 14%);         /* cards, inputs */
+  --surface-3: hsl(var(--h) 30% 18%);         /* hover on cards, menus */
+  --surface-pop: hsl(var(--h) 34% 15%);       /* menus, dialogs, popovers */
+  --glass: hsl(var(--h) 60% 14% / 0.72);      /* floating glass (toolbar, canvas chips) */
+  --scrim: hsl(var(--h) 60% 3% / 0.62);
+
+  /* ---- colour: text ---- */
+  --text-1: hsl(var(--h) 40% 96%);
+  --text-2: hsl(var(--h) 22% 76%);
+  --text-3: hsl(var(--h) 14% 62%);            /* 4.6:1 on surface-1 */
+  --text-disabled: hsl(var(--h) 10% 44%);
+  --text-on-accent: #ffffff;
+
+  /* ---- colour: accent and states ---- */
+  --accent: hsl(var(--h) 92% 62%);
+  --accent-strong: hsl(var(--h) 84% 54%);
+  --accent-hover: hsl(var(--h) 92% 67%);
+  --accent-soft: hsl(var(--h) 92% 62% / 0.16);
+  --accent-softer: hsl(var(--h) 92% 62% / 0.09);
+  --success: #45c98a;  --success-soft: rgba(69, 201, 138, 0.14);
+  --warning: #f2b558;  --warning-soft: rgba(242, 181, 88, 0.14);
+  --danger: #ff7a6b;   --danger-strong: #d9473a;  --danger-soft: rgba(255, 122, 107, 0.13);
+  --info: var(--accent);
+
+  /* ---- borders ---- */
+  --border-1: hsl(var(--h) 60% 80% / 0.09);
+  --border-2: hsl(var(--h) 60% 80% / 0.16);
+  --border-3: hsl(var(--h) 60% 80% / 0.28);
+  --border-focus: var(--accent);
+
+  /* ---- interaction overlays ---- */
+  --hover: hsl(var(--h) 70% 85% / 0.07);
+  --pressed: hsl(var(--h) 70% 85% / 0.12);
+  --selected: var(--accent-soft);
+  --drop-valid: hsl(152 60% 52%);
+  --drop-valid-soft: hsla(152, 60%, 52%, 0.16);
+  --drop-invalid: hsl(6 90% 66%);
+  --drop-invalid-soft: hsla(6, 90%, 66%, 0.14);
+  --guide: hsl(328 90% 66%);                  /* alignment guides on the canvas */
+
+  /* ---- typography ---- */
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Noto Sans", sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-ar: "Segoe UI Variable Text", "Segoe UI", "Noto Naskh Arabic", "Noto Sans Arabic", Tahoma, sans-serif;
+  --fs-page: 23px;     --lh-page: 1.25;   /* page titles 22–24 */
+  --fs-panel: 17px;    --lh-panel: 1.3;   /* panel titles 17–18 */
+  --fs-section: 15px;  --lh-section: 1.35;/* section titles 14–16 */
+  --fs-body: 14px;     --lh-body: 1.45;   /* body and labels */
+  --fs-desc: 13px;     --lh-desc: 1.45;   /* descriptions */
+  --fs-min: 12px;                          /* never smaller */
+  --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600;
+
+  /* ---- spacing (4px base) ---- */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px; --sp-10: 40px;
+
+  /* ---- sizes ---- */
+  --control-h: 36px;      /* buttons, inputs */
+  --control-h-lg: 40px;
+  --control-h-sm: 30px;   /* only inside dense lists */
+  --topbar-h: 48px;
+  --toolbar-h: 52px;
+
+  /* ---- radius ---- */
+  --r-sm: 6px; --r-btn: 8px; --r-md: 10px; --r-panel: 14px; --r-lg: 16px; --r-pill: 999px;
+
+  /* ---- elevation ---- */
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-2: 0 6px 18px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0, 0, 0, 0.22);
+  --shadow-3: 0 18px 48px rgba(0, 0, 0, 0.42), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --inner-hi: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+
+  /* ---- motion ---- */
+  --dur-fast: 120ms; --dur-base: 160ms; --dur-slow: 220ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* ---- focus ---- */
+  --focus-ring: 0 0 0 2px var(--bg-app), 0 0 0 4px var(--accent);
+
+  --z-canvas: 1; --z-chrome: 10; --z-menu: 50; --z-dialog: 60; --z-toast: 70; --z-tour: 80;
+
+  color-scheme: dark;
+}
+
+/* Light variant (Settings > Appearance > App theme). Kept for completeness; the tests run in dark. */
+:root[data-theme="light"] {
+  --bg-app: hsl(var(--h) 30% 95%);
+  --bg-app-2: hsl(var(--h) 30% 92%);
+  --surface-1: #ffffff;
+  --surface-2: hsl(var(--h) 30% 97%);
+  --surface-3: hsl(var(--h) 30% 93%);
+  --surface-pop: #ffffff;
+  --glass: hsl(0 0% 100% / 0.8);
+  --scrim: hsl(var(--h) 40% 10% / 0.4);
+  --text-1: hsl(var(--h) 40% 12%);
+  --text-2: hsl(var(--h) 18% 30%);
+  --text-3: hsl(var(--h) 12% 40%);
+  --text-disabled: hsl(var(--h) 8% 62%);
+  --accent: hsl(var(--h) 80% 46%);
+  --accent-strong: hsl(var(--h) 80% 42%);
+  --accent-hover: hsl(var(--h) 80% 40%);
+  --border-1: hsl(var(--h) 40% 20% / 0.08);
+  --border-2: hsl(var(--h) 40% 20% / 0.14);
+  --border-3: hsl(var(--h) 40% 20% / 0.26);
+  --hover: hsl(var(--h) 40% 30% / 0.06);
+  --pressed: hsl(var(--h) 40% 30% / 0.1);
+  --success: #12804a; --warning: #9a5b00; --danger: #c4321f;
+  color-scheme: light;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0ms; --dur-base: 0ms; --dur-slow: 0ms; }
+}
+:root[data-motion="off"] { --dur-fast: 0ms; --dur-base: 0ms; --dur-slow: 0ms; }

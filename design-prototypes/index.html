@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desktop Studio · Design prototypes</title>
+<link rel="stylesheet" href="shared/tokens.css">
+<link rel="stylesheet" href="shared/components.css">
+<style>
+  body { overflow: auto; }
+  .l-wrap { max-width: 1040px; margin: 0 auto; padding: 48px 28px 64px; display: grid; gap: 28px; }
+  .l-head { display: grid; gap: 8px; }
+  .l-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  .l-card { display: grid; gap: 10px; align-content: start; padding: 20px; border-radius: var(--r-lg); background: var(--surface-1); border: 1px solid var(--border-1); color: var(--text-1); text-decoration: none; transition: border-color var(--dur-fast), background var(--dur-fast); }
+  .l-card:hover { border-color: var(--accent); background: var(--surface-2); }
+  .l-card:focus-visible { box-shadow: var(--focus-ring); }
+  .l-card .ico { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+  .l-card ul { margin: 0; padding-inline-start: 18px; color: var(--text-2); font-size: var(--fs-desc); display: grid; gap: 3px; }
+  .l-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  code { font-size: 13px; background: var(--surface-2); padding: 2px 6px; border-radius: 5px; }
+</style>
+</head>
+<body>
+<main class="l-wrap">
+  <div class="l-head">
+    <span class="badge accent" style="width:max-content">Design prototypes · mock data only</span>
+    <h1 class="t-page">Desktop Studio: A/B prototypes</h1>
+    <p class="t-desc">Two interactive designs of the same app, built from the same starting data, for usability tests. Nothing here touches Windows, your icons, your wallpaper or your files.</p>
+  </div>
+  <div class="l-grid">
+    <a class="l-card" href="prototype-a/index.html">
+      <span class="ico" id="ia"></span>
+      <h2 class="t-panel">Prototype A · Canvas first</h2>
+      <ul><li>The desktop canvas is the main surface (about 70%).</li><li>A labelled toolbar: Add Widget, New Group, Notch &amp; Island, Wallpaper, Appearance.</li><li>A contextual inspector on the right follows what you select.</li></ul>
+    </a>
+    <a class="l-card" href="prototype-b/index.html">
+      <span class="ico" id="ib"></span>
+      <h2 class="t-panel">Prototype B · Navigation first</h2>
+      <ul><li>A collapsible left navigation with one page per area.</li><li>Desktop page: the interactive editor plus quick actions.</li><li>Groups, Widgets, Notch &amp; Island, Wallpapers, Appearance, Profiles, Settings pages.</li></ul>
+    </a>
+    <a class="l-card" href="usability-testing/index.html">
+      <span class="ico" id="it"></span>
+      <h2 class="t-panel">Usability test mode</h2>
+      <ul><li>8 tasks, checked against the prototype state.</li><li>Time, clicks, navigation, wrong actions, assists.</li><li>Alternating A/B order, JSON/CSV export, A vs B summary.</li></ul>
+    </a>
+  </div>
+  <section class="card" style="padding:20px;display:grid;gap:10px">
+    <h2 class="t-section">Open the prototypes</h2>
+    <p class="t-desc">Double-click this <code>index.html</code>, or run a tiny local server (needed for some embedded viewers):</p>
+    <p><code>node serve.mjs</code> then open <code>http://localhost:4321/</code></p>
+    <p class="t-desc">Add <code>?onboarding=off</code> to a prototype address to skip the welcome screen. Language and tips can be switched in each prototype’s top bar. Read <code>docs/</code> for the feature inventory, the IA comparison and the testing guide.</p>
+    <div class="l-row"><button class="btn" id="reset" type="button">Reset both prototypes to the starting data</button></div>
+  </section>
+  <p class="t-meta">Browser window sizes are not real Windows DPI tests. Check 100–200% Windows scaling in the real app.</p>
+</main>
+<script src="shared/icons.js"></script>
+<script>
+  document.getElementById("ia").append(DS.icon("monitor", 22));
+  document.getElementById("ib").append(DS.icon("panel-left", 22));
+  document.getElementById("it").append(DS.icon("clipboard", 22));
+  document.getElementById("reset").addEventListener("click", (e) => {
+    ["ds-proto-a", "ds-proto-b"].forEach((k) => Object.keys(localStorage).filter((x) => x.startsWith(k)).forEach((x) => localStorage.removeItem(x)));
+    e.currentTarget.textContent = "Done: both prototypes start fresh";
+  });
+</script>
+</body>
+</html>
