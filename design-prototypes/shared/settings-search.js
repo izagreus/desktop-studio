@@ -43,8 +43,8 @@
         expand(w).forEach((f, i) => {
           const syn = i ? 3 : 0, at = p.title.indexOf(f);
           if (at === 0) best = Math.min(best, syn);
-          else if (at > 0) best = Math.min(best, syn + (/\s/.test(p.title[at - 1]) ? 1 : 2));
-          else if (p.text.includes(f)) best = Math.min(best, syn + 6);
+          else if (at > 0) best = Math.min(best, syn + ((" " + p.title).includes(" " + f) ? 1 : 7)); // "board" inside "Keyboard" ranks low
+          else if (p.text.includes(f)) best = Math.min(best, syn + ((" " + p.text).includes(" " + f) ? 6 : 7));
         });
         if (best === Infinity) { ok = false; break; }
         score += best;
