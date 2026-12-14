@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { groupRect, widgetRect } from "../core/glass";
 import { WIDGET_GAP, panelColor, panelCss } from "../core/style";
 import { UNSORTED } from "../core/layout";
@@ -12,18 +12,28 @@ import { WallpaperView } from "./WallpaperView";
 import { WidgetFace } from "./WidgetFace";
 import { GroupGlyph } from "./icons";
 import { membersOf } from "./GroupsPanel";
+import { iconOf, loadIcons } from "./shellIcons";
+import { Icon, type IconName } from "./icons";
 
-const KIND_GLYPH: Record<DesktopItem["kind"], string> = {
-  system: "◆", shortcut: "↗", internetShortcut: "◎", application: "▣", folder: "▭", file: "≡",
-};
+/** Until the real Windows icon arrives (or in the browser preview): a neutral line icon for the item's kind. */
+const KIND_ICON: Record<DesktopItem["kind"], IconName> = { system: "monitor", shortcut: "arrow", internetShortcut: "search", application: "widget", folder: "folder", file: "note" };
 
-function initials(name: string) {
-  const words = name.replace(/[^\p{L}\p{N} ]/gu, " ").trim().split(/\s+/);
-  return ((words[0]?.[0] ?? "?") + (words[1]?.[0] ?? "")).toUpperCase();
+/** Optional editor behaviour (the Desktop page): zoom, selecting icons, menus. Without it the preview works as before. */
+export interface CanvasEditor {
+  /** 1 = fit the window; more = bigger (the box scrolls). */
+  zoom?: number;
+  /** Selected icons (item ids). */
+  items?: string[];
+  /** Click on an icon: plain = only it, additive (Ctrl/Shift) = add or remove it. */
+  onItem?: (id: string, additive: boolean) => void;
+  /** Right-click (or the menu key) on an icon, a group or a widget. */
+  onMenu?: (e: { clientX: number; clientY: number; preventDefault?: () => void }, target: { kind: "item"; id: string } | { kind: "group"; id: string } | { kind: "widget"; id: string } | { kind: "empty" }) => void;
+  /** A drop that cannot land (not on a group). */
+  onBadDrop?: () => void;
 }
 
 /** Live preview of the desktop: the layout as it is (or is about to be) on the real desktop. `selected` is the picked group, or "w:" + a widget id. */
-export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string | null; onSelect: (id: string | null) => void }) {
+export function Canvas({ s, selected, onSelect, editor }: { s: Studio; selected: string | null; onSelect: (id: string | null) => void; editor?: CanvasEditor }) {
   const mode = "after" as const;
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 800, h: 480 });
@@ -38,6 +48,16 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
   }, []);
 
   const cur = s.state;
+  const [, iconsArrived] = useState(0);
+  const pathsKey = cur?.items.map((i) => i.parsingPath).join("\u0001") ?? "";
+  useEffect(() => {
+    if (!pathsKey) return;
+    let live = true;
+    void loadIcons(pathsKey.split("\u0001"), 32).then((got) => { if (got && live) iconsArrived((n) => n + 1); });
+    return () => { live = false; };
+  }, [pathsKey]);
+  const zoom = editor?.zoom ?? 1;
+  const picked = new Set(editor?.items ?? []);
   const union = useMemo(() => {
     if (!cur?.monitors.length) return { x: 0, y: 0, w: 1920, h: 1080 };
     const xs = cur.monitors.flatMap((m) => [m.bounds.x, m.bounds.x + m.bounds.w]);
@@ -48,9 +68,11 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
   if (!cur || !s.workspace) return <div className="canvas-wrap" ref={box}><div className="empty">{t("Reading your desktop…")}</div></div>;
 
   const pad = 8;
-  const scale = Math.min((size.w - pad * 2) / union.w, (size.h - pad * 2) / union.h);
-  const offX = (size.w - union.w * scale) / 2;
-  const offY = (size.h - union.h * scale) / 2;
+  // Zoomed in, the drawing is bigger than the box and the box scrolls (see .canvas-zoom).
+  const W = size.w * zoom, H = size.h * zoom;
+  const scale = Math.min((W - pad * 2) / union.w, (H - pad * 2) / union.h);
+  const offX = (W - union.w * scale) / 2;
+  const offY = (H - union.h * scale) / 2;
   const vx = (x: number) => offX + (x - union.x) * scale; // virtual-screen -> canvas
   const vy = (y: number) => offY + (y - union.y) * scale;
   /** The mouse as a point on the real screens (physical px). */
@@ -85,12 +107,17 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
   const framed = new Set(s.layout?.frames.map((f) => f.groupId));
   const emptyGroups = (s.workspace?.groups ?? []).filter((g) => !framed.has(g.id) && !membersOf(s, g).length);
   const onDrop = (groupId: string, before: string | null = null) => (e: React.DragEvent) => {
+    const many = e.dataTransfer.getData("text/item-ids");
     const id = e.dataTransfer.getData("text/item-id");
+    // Several selected icons dragged together: all of them move (one Undo step: the updates compose).
+    if (many) { e.preventDefault(); many.split("\n").filter((x) => x && x !== before).forEach((x) => s.assignItem(x, groupId, before)); return; }
     if (id) { e.preventDefault(); if (id !== before) s.assignItem(id, groupId, before); }
   };
 
   return (
-    <div className="canvas-wrap" ref={box} onClick={() => onSelect(null)}>
+    <div className={`canvas-wrap ${editor ? "is-editor" : ""}`} ref={box} onClick={() => onSelect(null)}
+      onContextMenu={editor?.onMenu && ((e) => { if (e.target === e.currentTarget || (e.target as Element).classList.contains("monitor")) editor.onMenu!(e, { kind: "empty" }); })}>
+      <div className="canvas-zoom" style={zoom !== 1 ? { width: W, height: H } : undefined}>
       {cur.monitors.map((m) => {
         const active = m.id === s.monitor?.id;
         // Screens that touch: their frames (drawn outside the box) would overlap there, so that side of the frame is cut off.
@@ -123,6 +150,7 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
             title={panelsMode ? `${f.name} · ${t("drag to move the whole group · drop an icon here to add it")}` : `${f.name} · ${t("drop an icon here to move it into this group")}`}
             onDragOver={(e) => e.preventDefault()} onDrop={onDrop(f.groupId)}
             onClick={(e) => { e.stopPropagation(); onSelect(f.groupId); }}
+            onContextMenu={editor?.onMenu && ((e) => { e.stopPropagation(); onSelect(f.groupId); editor.onMenu!(e, { kind: "group", id: f.groupId }); })}
             onPointerDown={(e) => {
               if (!panelsMode || e.button !== 0) return;
               e.preventDefault();
@@ -204,6 +232,9 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
         const id = "w:" + widget.id, mine = drag?.id === id, box = place(cells, mine, true);
         return (
           <div key={id} className={`pv-widget ${mine ? "dragging" : ""} ${selected === id ? "picked" : ""}`} title={t("Drag to move")} onClick={(e) => { e.stopPropagation(); onSelect(id); }}
+            onContextMenu={editor?.onMenu && ((e) => { e.stopPropagation(); onSelect(id); editor.onMenu!(e, { kind: "widget", id: widget.id }); })}
+            tabIndex={editor ? 0 : undefined} role={editor ? "button" : undefined} aria-label={editor ? `${t("Widget")}: ${t(widget.kind)}` : undefined}
+            onKeyDown={editor && ((e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(id); } else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); editor.onMenu!({ clientX: r.left + 8, clientY: r.bottom }, { kind: "widget", id: widget.id }); } })}
             onPointerDown={(e) => {
               if (e.button !== 0) return;
               e.preventDefault();
@@ -248,20 +279,43 @@ export function Canvas({ s, selected, onSelect }: { s: Studio; selected: string 
         const moved = mode === "after" && (p.x !== it.position.x || p.y !== it.position.y);
         const off = drag && mode === "after" && g.id === drag.id && s.layout?.placements[it.id] ? snapOff : { x: 0, y: 0 };
         return (
-          <button key={it.id} className={`tile ${selected === g.id ? "in-picked" : ""} ${it.hidden ? "hidden-item" : ""} ${moved ? "moved" : ""} ${off.x || off.y ? "dragging" : ""}`}
-            draggable onDragStart={(e) => e.dataTransfer.setData("text/item-id", it.id)}
+          <button key={it.id} className={`tile ${selected === g.id ? "in-picked" : ""} ${picked.has(it.id) ? "is-selected" : ""} ${it.hidden ? "hidden-item" : ""} ${moved ? "moved" : ""} ${off.x || off.y ? "dragging" : ""}`}
+            data-item={it.id} aria-pressed={editor ? picked.has(it.id) : undefined}
+            draggable onDragStart={(e) => { e.dataTransfer.setData("text/item-id", it.id); if (picked.has(it.id) && picked.size > 1) e.dataTransfer.setData("text/item-ids", [...picked].join("\n")); e.dataTransfer.effectAllowed = "move"; }}
+            onContextMenu={editor?.onMenu && ((e) => { e.stopPropagation(); if (!picked.has(it.id)) editor.onItem?.(it.id, false); editor.onMenu!(e, { kind: "item", id: it.id }); })}
+            onKeyDown={editor && ((e) => {
+              if (e.key === "Enter" || e.key === " ") { e.preventDefault(); editor.onItem?.(it.id, e.ctrlKey || e.shiftKey); }
+              else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); editor.onMenu!({ clientX: r.left + 8, clientY: r.bottom }, { kind: "item", id: it.id }); }
+              else if (e.key.startsWith("Arrow")) { e.preventDefault(); focusNear(e.currentTarget, e.key); }
+            })}
             onDragOver={(e) => e.preventDefault()} onDrop={g.id === UNSORTED.id ? undefined : onDrop(g.id, it.id)}
             title={`${it.name}\n${it.parsingPath}\n${t("Group")}: ${g.id === UNSORTED.id ? t(g.name) : g.name}`}
-            onClick={(e) => { e.stopPropagation(); onSelect(g.id); }}
+            onClick={(e) => { e.stopPropagation(); if (editor?.onItem) editor.onItem(it.id, e.ctrlKey || e.metaKey || e.shiftKey); else onSelect(g.id); }}
             style={{ width: tileW, height: tileH, transform: `translate(${vx(p.x + o.x) + tileX + off.x}px, ${vy(p.y + o.y) + tileY + off.y}px)`, ["--c" as string]: g.color }}>
-            <span className="glyph" style={{ width: glyph, height: glyph, fontSize: Math.max(6, Math.min(glyph * 0.42, 13)) }}>
-              {glyph >= 14 && initials(it.name)}
-              {glyph >= 22 && <i className="kind">{KIND_GLYPH[it.kind]}</i>}
+            <span className={`glyph ${iconOf(it.parsingPath) ? "real" : ""}`} style={{ width: glyph, height: glyph }}>
+              {iconOf(it.parsingPath) ? <img src={iconOf(it.parsingPath)} alt="" draggable={false} /> : <Icon name={KIND_ICON[it.kind] ?? "note"} size={Math.round(glyph * 0.7)} />}
             </span>
             {showLabels && <span className="tile-name">{it.name}</span>}
           </button>
         );
       })}
+      </div>
     </div>
   );
+}
+
+/** Arrow keys between icons: the nearest icon in that direction on screen. */
+function focusNear(from: HTMLElement, key: string) {
+  const r = from.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  const dx = key === "ArrowLeft" ? -1 : key === "ArrowRight" ? 1 : 0, dy = key === "ArrowUp" ? -1 : key === "ArrowDown" ? 1 : 0;
+  let best: HTMLElement | null = null, bestD = Infinity;
+  from.parentElement?.querySelectorAll<HTMLElement>(".tile").forEach((el) => {
+    if (el === from) return;
+    const q = el.getBoundingClientRect(), x = q.left + q.width / 2 - cx, y = q.top + q.height / 2 - cy;
+    const along = x * dx + y * dy;
+    if (along <= 1) return;
+    const d = along + Math.abs(x * dy + y * dx) * 2;
+    if (d < bestD) { bestD = d; best = el; }
+  });
+  (best as HTMLElement | null)?.focus();
 }

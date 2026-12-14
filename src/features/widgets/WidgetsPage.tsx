@@ -1,0 +1,125 @@
+// Widgets page: the Gallery (every widget, with a preview and an Add button) and "On your desktop" (the ones added,
+// each with its live face and settings). Two separate views; "Add widget" from anywhere opens the Gallery.
+import { useEffect } from "react";
+import { useApp } from "../../app/context";
+import { usePageState, usePageStateWriter } from "../../app/pageState";
+import { widgetKey } from "../../platform/desktopLayer";
+import { t } from "../../core/i18n";
+import { fold } from "../../core/search";
+import { weatherKey, type WidgetKind } from "../../core/widgets";
+import { Badge, Button, EmptyState, SearchBox, Seg } from "../../shared/ui";
+import { PageHead, useJumpTarget } from "../../shared/ui/page";
+import { Icon } from "../../ui/icons";
+import { WidgetFace } from "../../ui/WidgetFace";
+import { KINDS, widgetLabel, WidgetSettings } from "../../ui/WidgetsPanel";
+import { panelCss } from "../../core/style";
+import { noGlass } from "../../core/widgets";
+import "../pages.css";
+
+/** What each widget does, for the Gallery. */
+const ABOUT: Record<WidgetKind, string> = {
+  clock: "The time, in five faces, or another city's time",
+  calendar: "This month, with the Hijri date if you like",
+  weather: "Weather for a place you choose",
+  folder: "The files of a folder, sorted your way; folds to a bar",
+  note: "A note or a checklist on your desktop",
+  usage: "Processor, memory, graphics, disk and network use",
+  specs: "Your PC's hardware: processor, graphics, memory, disks",
+  mixer: "The volume of each app that plays sound",
+};
+
+/** A drawn sketch of each widget: shapes only, no made-up numbers, so a preview never looks like real data. */
+function Sketch({ kind }: { kind: WidgetKind }) {
+  const bars = (n: number) => Array.from({ length: n }, (_, i) => <i key={i} style={{ ["--w" as string]: `${[72, 46, 88, 58, 34, 66][i % 6]}%` }} />);
+  return (
+    <div className={`wg-sketch wg-${kind}`} aria-hidden>
+      <Icon name={kind} size={30} />
+      {kind === "usage" || kind === "specs" || kind === "folder" || kind === "mixer" ? <div className="wg-lines">{bars(kind === "mixer" ? 3 : 4)}</div> : null}
+      {kind === "calendar" && <div className="wg-cal">{Array.from({ length: 21 }, (_, i) => <i key={i} />)}</div>}
+    </div>
+  );
+}
+
+/** Live faces that read nothing from the PC are shown as they are; the others as a sketch. */
+const LIVE_PREVIEW: WidgetKind[] = ["clock", "note"];
+
+export default function WidgetsPage() {
+  const { s, ui, nav } = useApp();
+  const [tab, setTab] = usePageState<"gallery" | "active">("widgets", "tab", "gallery");
+  const [q, setQ] = usePageState("widgets", "q", "");
+  const [sel, setSel] = usePageState<string | null>("widgets", "sel", null);
+  // "Add widget" from anywhere (quick action, search, menus) always lands on the Gallery.
+  const write = usePageStateWriter();
+  const toGallery = nav.target === "widgets-gallery";
+  useEffect(() => { if (toGallery && tab !== "gallery") setTab("gallery"); }, [toGallery, tab, setTab]);
+  useJumpTarget(!toGallery || tab === "gallery");
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  const kinds = KINDS.filter((k) => !words.length || words.every((w) => fold(`${t(k.label)} ${k.label} ${t(ABOUT[k.id])} ${ABOUT[k.id]}`).includes(w)));
+  const current = s.widgets.find((w) => w.id === sel) ?? s.widgets[0] ?? null;
+  useEffect(() => { if (tab === "active" && current && current.id !== sel) setSel(current.id); }, [tab, current, sel, setSel]);
+
+  const add = (kind: WidgetKind) => {
+    const id = s.addWidget(kind);
+    if (!id) return;
+    setSel(id); setTab("active");
+    ui.note(t("{w} added to your desktop. Ctrl+Z undoes it.", { w: t(KINDS.find((k) => k.id === kind)!.label) }));
+  };
+
+  return (
+    <div className="sh-page">
+      <PageHead title={t("Widgets")} desc={t("Add widgets to your desktop, then change or remove them here. Move them on the Desktop page.")}
+        actions={<Seg tabs value={tab} label={t("Widgets view")} onChange={setTab} options={[{ id: "gallery", label: t("Gallery") }, { id: "active", label: `${t("On your desktop")} (${s.widgets.length})` }]} />} />
+      {tab === "gallery" ? (
+        <section className="ds-section" data-section="widgets-gallery" aria-label={t("Gallery")}>
+          <div className="wg-tools"><SearchBox value={q} onChange={setQ} label={t("Search widgets")} /></div>
+          {kinds.length ? (
+            <div className="wg-grid">
+              {kinds.map((k) => {
+                const n = s.widgets.filter((w) => w.kind === k.id).length;
+                const sample = { id: "preview-" + k.id, kind: k.id, cell: { col: 0, row: 0 }, size: "m" as const, color: "#3d8bff", lang: "en" as const, face: "digital" as const, title: t("Note"), note: "" };
+                return (
+                  <article key={k.id} className="wg-card">
+                    <div className="wg-prev" style={k.id === "note" ? undefined : panelCss(s.style, "#3d8bff", 1, { w: 220, h: 120 })}>
+                      {LIVE_PREVIEW.includes(k.id) ? <div className="wg-face"><WidgetFace w={sample} /></div> : <Sketch kind={k.id} />}
+                      <span className="wg-prev-tag">{t("Preview")}</span>
+                    </div>
+                    <div className="wg-body">
+                      <div className="wg-title"><h3 className="ds-t-section">{t(k.label)}</h3>{n > 0 && <Badge kind="success"><Icon name="check" size={12} />{t("{n} on desktop", { n })}</Badge>}</div>
+                      <p className="ds-t-desc">{t(ABOUT[k.id])}</p>
+                      <Button kind={n ? "default" : "primary"} icon="plus" onClick={() => add(k.id)} disabled={s.busy}>{n ? t("Add another") : t("Add")}</Button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : <EmptyState icon="search" title={t("No widget matches “{q}”.", { q: q.trim() })}><Button kind="subtle" onClick={() => setQ("")}>{t("Clear search")}</Button></EmptyState>}
+        </section>
+      ) : s.widgets.length && current ? (
+        <div className="sh-split">
+          <div className="sh-side">
+            <div className="ds-list" role="listbox" aria-label={t("Widgets on your desktop")}>
+              {s.widgets.map((w) => (
+                <button key={w.id} type="button" role="option" aria-selected={w.id === current.id} className="sh-item" style={{ ["--c" as string]: w.color }} onClick={() => setSel(w.id)}>
+                  <span className="sh-item-ico"><Icon name={w.kind} size={16} /></span>
+                  <span className="sh-item-txt"><span className="sh-item-name">{widgetLabel(w)}</span><span className="ds-t-meta">{t(w.size === "s" ? "Small" : w.size === "m" ? "Medium" : "Large")}</span></span>
+                </button>
+              ))}
+            </div>
+            <Button icon="plus" onClick={() => { setQ(""); setTab("gallery"); }}>{t("Add widget")}</Button>
+          </div>
+          <div className="sh-detail">
+            <div className="sh-detail-head"><span className="sh-item-ico" style={{ ["--c" as string]: current.color }}><Icon name={current.kind} size={20} /></span><h2 className="ds-t-panel ds-grow">{widgetLabel(current)}</h2></div>
+            <div className="wg-live" style={noGlass(current) ? undefined : panelCss(s.styleFor("w:" + current.id), current.color, 1, { w: 360, h: 200 })}>
+              <WidgetFace w={current} weather={current.place && s.weather[weatherKey(current.place)]} />
+            </div>
+            <div className="sh-legacy">
+              <WidgetSettings s={s} w={current} onStyle={() => { write("appearance", "tab", "groups"); write("appearance", "scope", widgetKey(current.id)); nav.go("appearance", "look-groups"); }} onRemoved={() => setSel(null)} />
+            </div>
+          </div>
+        </div>
+      ) : (
+        <EmptyState icon="widget" title={t("No widgets on your desktop yet.")}><Button kind="primary" onClick={() => { setQ(""); setTab("gallery"); }}>{t("Open the gallery")}</Button></EmptyState>
+      )}
+    </div>
+  );
+}

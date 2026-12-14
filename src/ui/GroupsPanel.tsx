@@ -23,7 +23,7 @@ export function membersOf(s: Studio, g: Group): DesktopItem[] {
  * One group, in the side panel: name, colour and icon, icons per row, its icons (drag one onto another group in the
  * preview to move it), sorting rules, its own look, delete.
  */
-export function GroupSettings({ s, g, onStyle, onRemoved }: { s: Studio; g: Group; onStyle: () => void; onRemoved: () => void }) {
+export function GroupSettings({ s, g, onStyle, onRemoved, hideMembers }: { s: Studio; g: Group; onStyle: () => void; onRemoved: () => void; hideMembers?: boolean }) {
   const [sorted, setSorted] = useState<number | null>(null);
   const [over, setOver] = useState(false);
   const fixed = g.id === UNSORTED.id || g.id === DUPES.id;
@@ -68,7 +68,7 @@ export function GroupSettings({ s, g, onStyle, onRemoved }: { s: Studio; g: Grou
           </div>
         </div>
       )}
-      <div className="insp-sec">
+      {!hideMembers && <div className="insp-sec">
         <h3>{t("Icons in this group")} <small>{members.length}</small></h3>
         <div className={`insp-items ${over ? "over" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop(null)}>
           {members.map((it) => (
@@ -79,7 +79,7 @@ export function GroupSettings({ s, g, onStyle, onRemoved }: { s: Studio; g: Grou
           {!members.length && <span className="muted">{t("Drag icons here")}</span>}
         </div>
         <span className="hint">{t("Drag an icon onto another group in the preview to move it there.")}</span>
-      </div>
+      </div>}
       {g.id === DUPES.id && (
         <div className="insp-sec">
           <span className="hint">{t("Copies of icons that are already on your desktop. The icon they repeat stays in its group.")}</span>

@@ -62,6 +62,13 @@ export const installerLanguage = async (): Promise<Lang | null> => {
   return isLang(l) ? l : null;
 };
 
+/** The installed version (About). Null in the browser preview. */
+export const appVersion = async (): Promise<string | null> => {
+  if (!isTauri()) return null;
+  const { getVersion } = await import("@tauri-apps/api/app");
+  return getVersion();
+};
+
 export const updateApi = {
   /** False in the browser and in the Microsoft Store version (the Store updates that one). */
   supported: async () => isTauri() && (await invoke<boolean>("update_supported")),

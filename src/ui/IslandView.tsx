@@ -240,8 +240,9 @@ ${media.artist}` : "";
   const shape = shapeOf(mode, open, media, !!info?.weather, !!coverUrl, extra, badge ? 64 : batKeep ? 62 : 0);
   // The window is cut to the shape (clicks beside it reach the desktop): wider before the animation, tight again after it.
   const win = useRef({ w: 0, h: 0 });
+  const hasInfo = !!info;
   useEffect(() => {
-    if (!info) return;
+    if (!hasInfo) return;
     // Tucked: the window itself shrinks to a thin see-through strip, so nothing of the notch can stay on screen.
     const need = { w: shape.w + EAR * 2, h: tucked ? 4 : shape.h + shape.top + 2 };
     const set = (w: number, h: number) => { win.current = { w, h }; void island.size(w, h); };
@@ -249,7 +250,7 @@ ${media.artist}` : "";
     set(Math.max(need.w, win.current.w), Math.max(need.h, win.current.h));
     timer.current = setTimeout(() => set(need.w, need.h), 420);
     return () => clearTimeout(timer.current);
-  }, [!!info, shape.w, shape.h, shape.top, tucked]);
+  }, [hasInfo, shape.w, shape.h, shape.top, tucked]);
   useEffect(() => { if (hidden) setOpen(false); }, [hidden]);
 
   if (!info) return null;

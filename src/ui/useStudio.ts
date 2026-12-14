@@ -119,7 +119,7 @@ export function useStudio() {
       installerPicked.current = true;
       setLangPref(l);
     }).catch(() => {});
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
   const [profiles, setProfiles] = useState(NO_PROFILES);
   const loaded = useRef(false);
 
@@ -152,6 +152,8 @@ export function useStudio() {
         if (!installerPicked.current && (persisted.prefs.lang === "auto" || isLang(persisted.prefs.lang))) setLangPref(persisted.prefs.lang);
         setProfiles(normalizeProfiles(persisted.prefs.profiles));
       }
+      // Ctrl+Alt+E (edit on desktop) was saved but never read back, so it was always off after a restart.
+      if (first) setShortcut(persisted?.prefs?.shortcut === true);
       if (first) setSearchKeys(persisted?.prefs?.searchShortcut !== false);
       if (first) setSearchApps(persisted?.prefs?.searchApps !== false);
       if (first) setNoteKeys(persisted?.prefs?.noteShortcut !== false);
@@ -273,6 +275,9 @@ export function useStudio() {
   const applied = useRef<Config | null>(null); // the configuration currently on the desktop
   const undoStack = useRef<Config[]>([]);
   const [undoCount, setUndoCount] = useState(0);
+  /** Steps undone, newest last; a new change clears them. */
+  const redoStack = useRef<Config[]>([]);
+  const [redoCount, setRedoCount] = useState(0);
   const [tick, setTick] = useState(0); // re-runs the apply effect after a desktop re-read
   const skipUndoPush = useRef(false);
   const history = useRef<History | null>(null);
@@ -326,6 +331,7 @@ export function useStudio() {
     undoStack.current.push(c);
     if (undoStack.current.length > UNDO_MAX) undoStack.current.shift();
     setUndoCount(undoStack.current.length);
+    if (redoStack.current.length) { redoStack.current = []; setRedoCount(0); }
   };
   /** `key`: see `mark`; false = not an Undo step (undo itself, or the step was already taken). */
   const changed = (key: string | false = "") => {
@@ -356,12 +362,13 @@ export function useStudio() {
   /** Wallpaper Engine is drawing the desktop: the widgets become a transparent layer above it. */
   const weActive = !!wallInfo?.wallpaperEngine;
 
-  const style = normalizeStyle(workspace?.style);
+  // Kept as one object while the saved style is unchanged, so effects and memos that use it run only when it changes.
+  const style = useMemo(() => normalizeStyle(workspace?.style), [workspace?.style]);
   /** Look of a group, or of a widget ("w:<id>"), which always keeps its own colour. */
-  const styleFor = (groupId: string) => {
+  const styleFor = useCallback((groupId: string) => {
     if (!groupId.startsWith("w:")) return groupStyle(style, workspace?.groups.find((g) => g.id === groupId)?.style);
     return { ...groupStyle(style, workspace?.widgets?.find((w) => widgetKey(w.id) === groupId)?.style), perGroupColor: true };
-  };
+  }, [style, workspace]);
 
   // ---------------- widgets (live panels behind the icons) ----------------
   const [widgetError, setWidgetError] = useState<string | null>(null);
@@ -446,18 +453,30 @@ export function useStudio() {
   /** "Arrange" button: bring the desktop in line with the layout (e.g. after new files appeared). */
   const arrange = () => { changed(false); if (consent && plan && !paused) { dirty.current = false; void applyNow(plan); } else if (!consent) setAskConsent(true); };
 
-  const undo = () => {
-    const prev = undoStack.current.pop();
-    setUndoCount(undoStack.current.length);
-    if (!prev) return;
-    // The step before was a profile switch: go back to that profile as it was left.
-    if (prev.profile !== profiles.active) { switchProfile(prev.profile, false); skipUndoPush.current = true; return; }
+  /** Puts a remembered configuration back (undo and redo). */
+  const restoreConfig = (prev: Config) => {
     // Files that appeared since that step keep a group instead of dropping into "Unsorted".
     setWorkspace(state ? mergeNewItems(prev.workspace, state.items).workspace : prev.workspace);
     setOpts({ ...prev.opts, monitorId: opts.monitorId });
     lastMark.current = { key: "", at: 0 };
     changed(false);
     skipUndoPush.current = true; // after changed(): undoing is not itself an Undo step
+  };
+  const undo = () => {
+    const prev = undoStack.current.pop();
+    setUndoCount(undoStack.current.length);
+    if (!prev) return;
+    // The step before was a profile switch: go back to that profile as it was left (not redoable: the switch moves icons).
+    if (prev.profile !== profiles.active) { redoStack.current = []; setRedoCount(0); switchProfile(prev.profile, false); skipUndoPush.current = true; return; }
+    if (latest.current) { redoStack.current.push(latest.current); setRedoCount(redoStack.current.length); }
+    restoreConfig(prev);
+  };
+  const redo = () => {
+    const next = redoStack.current.pop();
+    setRedoCount(redoStack.current.length);
+    if (!next || next.profile !== profiles.active) return;
+    if (latest.current) { undoStack.current.push(latest.current); setUndoCount(undoStack.current.length); }
+    restoreConfig(next);
   };
 
   // ---------------- profiles ----------------
@@ -565,7 +584,7 @@ export function useStudio() {
         .filter(([, c]) => c.col >= f.cells.x && c.col < f.cells.x + f.cells.w && c.row >= f.cells.y && c.row < f.cells.y + f.cells.h)
         .sort(([, a], [, b]) => a.row - b.row || a.col - b.col).map(([id]) => id)])),
     };
-  }, [isLive, state, grid, layout, plan, wallInfo, tolerance, opts.edgeMargin, opts.panelSpacing, avoid, style.boxSpace, style.folder, workspace]);
+  }, [isLive, state, grid, layout, plan, wallInfo, tolerance, opts.edgeMargin, opts.panelSpacing, avoid, style.boxSpace, styleFor]);
 
   /** Widgets are drawn even while icons are out of place. */
   const widgetScene = useMemo(() => {
@@ -598,6 +617,7 @@ export function useStudio() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLive, state, grid, workspace, weather, wallInfo, style.boxSpace, paint, wallpaper, wallScreens]);
   const [sideGen, setSideGen] = useState(0); // Explorer restarted: the other screens' layers are made again
+  const screenCount = state?.monitors.length;
   useEffect(() => {
     if (!desktopLayer.available() || !isLive) return;
     // Wallpapers need the live layer; widgets also their own switch. A screen with neither gets no layer.
@@ -608,10 +628,10 @@ export function useStudio() {
     const playing = (wallMoves(wallpaper) ? 1 : 0) + list.filter((x) => wallMoves(x.scene.custom)).length;
     for (const x of list) {
       const custom = x.scene.custom ?? null;
-      const scene: LayerScene = { ...x.scene, style, transparent: weActive && !custom, custom, playing, side: true, lang: getLang(), screens: state?.monitors.length };
+      const scene: LayerScene = { ...x.scene, style, transparent: weActive && !custom, custom, playing, side: true, lang: getLang(), screens: screenCount };
       void desktopLayer.sideShow(x.key, x.bounds, weActive && !custom).then(() => desktopLayer.sideUpdate(x.key, scene)).catch(() => {});
     }
-  }, [sideScenes, widgetsOn, features.widgets, weActive, style, sideGen, isLive, wallpaper]);
+  }, [sideScenes, widgetsOn, features.widgets, weActive, style, sideGen, isLive, wallpaper, screenCount]);
 
   /** Moving wallpapers playing now, one per screen (they share the graphics card; see sharedRange). */
   const wallsPlaying = (wallMoves(wallpaper) ? 1 : 0) + (widgetsOn ? sideScenes.filter((x) => wallMoves(x.scene.custom)).length : 0);
@@ -781,7 +801,7 @@ export function useStudio() {
       }),
     ];
     return () => { offs.forEach((p) => void p.then((off) => off())); };
-  }, []);
+  }, [setTrayTick]);
 
   // ---------------- keep the desktop in shape ----------------
   useDesktopWatch({ isLive, sourceId, busy, editing, consent, paused, stateRef, syncing, immediate, dirty, setTick, setState, setWorkspace, setProfiles });
@@ -802,6 +822,17 @@ export function useStudio() {
   // Double-clicks on the desktop: open files in folder widgets, edit notes, and open edit mode on a group or widget.
   // Only listened for while there is something of ours on the desktop.
   const portals = !!(workspace?.widgets?.length || workspace?.groups?.length);
+  // The note box (double-click on a note): it asks for the note when it is ready, and sends changes and deletes back.
+  const noteOpen = useRef<string | null>(null);
+  const noteRect = useRef<{ x: number; y: number; w: number; h: number } | null>(null); // where the note is (physical px): the box grows out of it
+  const noteFresh = useRef(false); // made by the shortcut: closed empty, it goes away again
+  const sendNote = useCallback((made?: Widget) => {
+    const w = made ?? ref.current.workspace?.widgets?.find((x) => x.id === noteOpen.current);
+    if (w) void import("@tauri-apps/api/event").then((ev) => ev.emitTo("note", "note-load", {
+      id: w.id, title: w.title ?? "", note: w.note ?? "", list: !!w.list, items: w.items ?? [], lang: w.lang, color: w.color, size: w.size,
+      from: noteRect.current, fresh: noteFresh.current,
+    })).catch(() => {});
+  }, []);
   useEffect(() => {
     if (!isLive || !tools.available()) return;
     void tools.desktopClicks(portals).catch(() => {});
@@ -838,26 +869,15 @@ export function useStudio() {
       void tools.open(hit.path).catch((e) => setError(String(e)));
     }).then((u) => { if (gone) u(); else off = u; });
     return () => { gone = true; off?.(); offPin?.(); };
-  }, [isLive]);
-  // The note box (double-click on a note): it asks for the note when it is ready, and sends changes and deletes back.
-  const noteOpen = useRef<string | null>(null);
-  const noteRect = useRef<{ x: number; y: number; w: number; h: number } | null>(null); // where the note is (physical px): the box grows out of it
-  const noteFresh = useRef(false); // made by the shortcut: closed empty, it goes away again
-  const sendNote = (made?: Widget) => {
-    const w = made ?? ref.current.workspace?.widgets?.find((x) => x.id === noteOpen.current);
-    if (w) void import("@tauri-apps/api/event").then((ev) => ev.emitTo("note", "note-load", {
-      id: w.id, title: w.title ?? "", note: w.note ?? "", list: !!w.list, items: w.items ?? [], lang: w.lang, color: w.color, size: w.size,
-      from: noteRect.current, fresh: noteFresh.current,
-    })).catch(() => {});
-  };
+  }, [isLive, sendNote]);
   /** Ctrl+Alt+N: the box is already open in the middle of the screen (Rust); make the note and fill it. */
-  const quickNote = () => {
+  const quickNote = useCallback(() => {
     const id = ref.current.addWidget("note");
     const w = id ? lastAdded.current : null;
     if (!w) { void tools.noteHide().catch(() => {}); return; }
     noteOpen.current = w.id; noteRect.current = null; noteFresh.current = true;
     sendNote(w);
-  };
+  }, [sendNote, lastAdded]);
   useEffect(() => {
     if (!tools.available()) return;
     const offs = import("@tauri-apps/api/event").then((ev) => Promise.all([
@@ -876,7 +896,7 @@ export function useStudio() {
       ev.listen<{ id: string; dx: number; dy: number; size?: WidgetSize }>("note-drag", ({ payload: p }) => ref.current.noteDrag(p)),
     ]));
     return () => void offs.then((l) => l.forEach((u) => u()));
-  }, []);
+  }, [sendNote, quickNote]);
   const searchSet = useRef(false); // not registered until the saved choice is known
   useEffect(() => {
     if (searchKeys === null || searchSet.current === searchKeys || !tools.available() || !isLive) return;
@@ -951,7 +971,7 @@ export function useStudio() {
     lookText, loadLook, dupes, cleanDupes,
     isLive, state, workspace, opts, monitor, grid, layout, plan, targetPositions, outOfPlace, status, busy, blocker, error: error ?? readError,
     setError: (m: string | null) => { setError(m); if (m === null) setReadError(null); },
-    consent, askConsent, allow, notNow, paused, setPaused, arrange, undo, canUndo: undoCount > 0, restoreOriginal,
+    consent, askConsent, allow, notNow, paused, setPaused, arrange, undo, canUndo: undoCount > 0, redo, canRedo: redoCount > 0, restoreOriginal,
     renameGroup, recolorGroup, setGroupIcon, setGroupRules, sortByRules, addGroup, removeGroup, moveGroup, assignItem, resetGroups, sortLooseIcons, resetSettings,
     setArrange, setIconsPerRow, pinGroup, resizeGroup, tidyUp,
     style, styleFor, setStyle, setGroupStyle, resetGroupStyle, applyPreset,

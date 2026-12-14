@@ -16,8 +16,12 @@ declare global { interface ImportMeta { glob(pattern: string[], o: { query: stri
 const SOURCES = import.meta.glob(["../**/*.ts", "../**/*.tsx", "!../**/*.test.*", "!./locales.ts"], { query: "?raw", import: "default", eager: true });
 
 function usedKeys(out = new Set<string>()) {
-  for (const text of Object.values(SOURCES))
+  for (const [file, text] of Object.entries(SOURCES)) {
     for (const m of text.matchAll(/\b(?:t|tr)\(\s*"((?:[^"\\]|\\.)*)"/g)) out.add(JSON.parse(`"${m[1]}"`));
+    // The new pages keep labels in data (sections, feature entries, widget descriptions), translated when shown.
+    if (/^\.\.\/(features|app)\//.test(file))
+      for (const m of text.matchAll(/\b(?:title|desc|label|section):\s*"((?:[^"\\]|\\.)*)"/g)) if (/[A-Za-z]/.test(m[1])) out.add(JSON.parse(`"${m[1]}"`));
+  }
   return out;
 }
 

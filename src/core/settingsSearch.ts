@@ -95,7 +95,8 @@ export function searchIndex(index: Prepared[], query: string, limit = 30): Searc
         const at = p.title.indexOf(f);
         if (at === 0) best = Math.min(best, syn);
         else if (at > 0) best = Math.min(best, syn + (/\s/.test(p.title[at - 1]) ? 1 : 2));
-        else if (p.text.includes(f)) best = Math.min(best, syn + 6);
+        // Elsewhere (description, terms): a word that starts with it ranks before one that only contains it ("board" is not "keyboard").
+        else if (p.text.includes(f)) best = Math.min(best, syn + ((" " + p.text).includes(" " + f) ? 6 : 7));
       });
       if (best === Infinity) { ok = false; break; }
       score += best;

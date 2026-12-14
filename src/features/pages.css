@@ -1,0 +1,77 @@
+/* Styles of the Groups, Widgets, Notch & Island, Wallpapers, Appearance and Profiles pages (inside .shell). */
+
+/* ---------- Groups ---------- */
+.shell .gp-main { display: grid; gap: 22px; min-width: 0; }
+.shell .gp-mode { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--border-1); color: var(--text-2); }
+.shell .gp-mode.auto { background: var(--accent-softer); border-color: var(--accent-soft); color: var(--text-1); }
+.shell .gp-row { display: flex; align-items: center; gap: 10px; cursor: grab; }
+.shell .gp-row:active { cursor: grabbing; }
+.shell .dk-move { margin-inline-start: auto; max-width: 170px; }
+
+/* ---------- Widgets ---------- */
+.shell .wg-tools { display: flex; gap: 10px; margin-bottom: 14px; max-width: 360px; }
+.shell .wg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+.shell .wg-card { display: grid; grid-template-rows: auto 1fr; border: 1px solid var(--border-1); border-radius: var(--r-panel); background: var(--surface-1); overflow: hidden; transition: border-color var(--dur-fast) var(--ease); }
+.shell .wg-card:hover { border-color: var(--border-2); }
+.shell .wg-prev { position: relative; height: 128px; display: grid; place-items: center; background: linear-gradient(160deg, #2c4a7a, #1a2340 60%, #0f1526); color: #fff; overflow: hidden; }
+.shell .wg-face { transform: scale(.8); transform-origin: center; pointer-events: none; width: 220px; height: 120px; display: grid; place-items: center; }
+.shell .wg-prev-tag { position: absolute; inset-block-start: 8px; inset-inline-end: 8px; font-size: 11px; padding: 2px 8px; border-radius: var(--r-pill); background: rgba(0, 0, 0, .45); color: #fff; }
+.shell .wg-body { display: grid; gap: 8px; padding: 14px 16px 16px; align-content: start; }
+.shell .wg-body .ds-btn { justify-self: start; }
+.shell .wg-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.shell .wg-sketch { display: grid; gap: 10px; justify-items: center; opacity: .9; }
+.shell .wg-lines { display: grid; gap: 6px; width: 140px; }
+.shell .wg-lines i { display: block; height: 6px; border-radius: 3px; width: var(--w); background: rgba(255, 255, 255, .55); }
+.shell .wg-cal { display: grid; grid-template-columns: repeat(7, 10px); gap: 4px; }
+.shell .wg-cal i { width: 10px; height: 8px; border-radius: 2px; background: rgba(255, 255, 255, .35); }
+.shell .wg-live { min-height: 200px; display: grid; place-items: center; border-radius: var(--r-panel); background: linear-gradient(160deg, #2c4a7a, #1a2340 60%, #0f1526); color: #fff; padding: 16px; overflow: hidden; }
+
+/* ---------- Notch & Island ---------- */
+.shell .is-stage { position: relative; height: 240px; border-radius: var(--r-panel); background: linear-gradient(160deg, #3a5f96, #1a2340 60%, #0f1526) center / cover; border: 1px solid var(--border-1); overflow: hidden; display: flex; justify-content: center; }
+.shell .is-off { align-self: center; color: rgba(255, 255, 255, .8); }
+.shell .is-shape { --is-bg: #000; --is-fg: #fff; display: flex; align-items: center; gap: 12px; height: 38px; min-width: 210px; padding: 0 18px; background: var(--is-bg); color: var(--is-fg); font-weight: 600; font-size: 14px; box-shadow: 0 6px 20px rgba(0, 0, 0, .35); transition: min-width .25s var(--ease), height .25s var(--ease); }
+.shell .is-notch .is-shape { margin-top: 0; border-radius: 0 0 18px 18px; }
+.shell .is-island .is-shape { margin-top: 12px; border-radius: 19px; }
+.shell .is-shape.is-glass { backdrop-filter: blur(14px); }
+.shell .is-shape.is-open { min-width: 420px; height: 64px; }
+.shell .is-island .is-shape.is-open { border-radius: 26px; }
+.shell .is-time { font-variant-numeric: tabular-nums; }
+.shell .is-demo { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; opacity: .9; }
+.shell .is-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .55; margin-inline-start: auto; }
+.shell .is-tools { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+.shell[data-motion="off"] .is-shape { transition: none; }
+
+/* ---------- Wallpapers ---------- */
+.shell .wp-hero { position: relative; height: 220px; border-radius: var(--r-panel); border: 1px solid var(--border-1); background: linear-gradient(160deg, #3a5f96, #1a2340 60%, #0f1526) center / cover; display: grid; place-items: center; margin-bottom: 20px; }
+.shell .wp-hero-none { display: grid; justify-items: center; gap: 8px; color: rgba(255, 255, 255, .85); }
+.shell .wp-hero .wg-prev-tag + .wg-prev-tag { inset-inline-end: auto; inset-inline-start: 8px; }
+
+/* ---------- Appearance ---------- */
+.shell .ap-shape { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.shell .ap-grid, .shell .ap-arrange { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.shell .ap-card { display: grid; gap: 8px; justify-items: start; grid-template-columns: 1fr auto; align-items: center; text-align: start; padding: 10px; border-radius: var(--r-md); border: 1px solid var(--border-1); background: var(--surface-1); color: var(--text-1); cursor: pointer; font: inherit; }
+.shell .ap-card:hover { border-color: var(--border-2); background: var(--hover); }
+.shell .ap-card.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.shell .ap-card:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.shell .ap-card svg:first-child { grid-column: 1 / -1; }
+.shell .ap-swatch { grid-column: 1 / -1; width: 100%; height: 64px; border-radius: var(--r-sm); background: linear-gradient(160deg, #3f8df0, #5a3fc0 55%, #16244a); display: grid; place-items: center; }
+.shell .ap-swatch i { width: 62%; height: 60%; border-radius: 8px; border: 1px solid rgba(255, 255, 255, .25); }
+.shell .ap-name { font-weight: 500; }
+.shell .ap-tidy { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+
+/* ---------- Profiles ---------- */
+.shell .pf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin-bottom: 12px; }
+.shell .pf-card { display: grid; gap: 12px; padding: 16px; border-radius: var(--r-panel); border: 1px solid var(--border-1); background: var(--surface-1); }
+.shell .pf-card.is-on { border-color: var(--accent); }
+.shell .pf-top { display: flex; align-items: center; gap: 10px; }
+.shell .pf-top .sh-name { flex: 1; min-width: 0; }
+.shell .pf-time { display: flex; align-items: center; gap: 10px; color: var(--text-2); }
+.shell .pf-time .ds-input { width: auto; }
+.shell .pf-actions { display: flex; gap: 8px; align-items: center; }
+.shell .pf-actions:empty { display: none; }
+.shell .pf-new { display: flex; gap: 10px; max-width: 460px; margin-top: 10px; }
+.shell .pf-new .ds-input { flex: 1; }
+
+@media (max-width: 900px) {
+  .shell .is-shape.is-open { min-width: 300px; }
+}

@@ -26,7 +26,35 @@ const PATHS = {
   group: <><rect x="4" y="4" width="7" height="7" rx="1.8" /><rect x="13" y="4" width="7" height="7" rx="1.8" /><rect x="4" y="13" width="7" height="7" rx="1.8" /><rect x="13" y="13" width="7" height="7" rx="1.8" /></>,
   calendar: <><rect x="4" y="5.5" width="16" height="14.5" rx="2.5" /><path d="M4 10h16M8.5 3.500v4M15.5 3.500v4" /></>,
   weather: <><path d="M8 19h8.500a3.8 3.8 0 0 0 .4-7.600A5.6 5.6 0 0 0 6.2 12.6 3.3 3.3 0 0 0 8 19Z" /><path d="M9.5 4.500v-1M5.2 6.300l-.7-.7M3.5 10.500h-1" /></>,
+  // Studio shell (navigation-first design)
+  monitor: <><rect x="3" y="4.5" width="18" height="12" rx="2" /><path d="M8.5 20h7M12 16.500V20" /></>,
+  widget: <><rect x="4" y="4" width="7" height="9" rx="1.8" /><rect x="13" y="4" width="7" height="5" rx="1.8" /><rect x="13" y="11" width="7" height="9" rx="1.8" /><rect x="4" y="15" width="7" height="5" rx="1.8" /></>,
+  palette: <><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.700 0-1.100-.9-1.400-.9-2.500 0-1 .8-1.800 1.800-1.800H17a3.5 3.5 0 0 0 3.5-3.500C20.5 7 16.700 3.500 12 3.500Z" /><circle cx="7.5" cy="11.5" r="1" /><circle cx="10" cy="7.5" r="1" /><circle cx="14.5" cy="7.5" r="1" /></>,
+  panel: <><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M9.5 4.500v15" /></>,
+  zoomIn: <><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2M8.5 11h5M11 8.500v5" /></>,
+  zoomOut: <><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2M8.5 11h5" /></>,
+  fit: <path d="M4 9V5.500A1.500 1.500 0 0 1 5.500 4H9M15 4h3.500A1.500 1.500 0 0 1 20 5.500V9M20 15v3.500a1.500 1.500 0 0 1-1.500 1.500H15M9 20H5.500A1.500 1.500 0 0 1 4 18.500V15" />,
+  trash: <path d="M4.5 7h15M9.5 7V4.500h5V7M6.5 7l1 12.500h9l1-12.500M10.500 10.500v6M13.500 10.500v6" />,
+  pencil: <path d="M14.500 5.500 18.500 9.500M4.500 19.500l1-4.500L15.800 4.700a1.400 1.400 0 0 1 2 0l1.500 1.500a1.400 1.400 0 0 1 0 2L9 18.500Z" />,
+  arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
+  back: <path d="M19 12H5M11 6l-6 6 6 6" />,
+  info: <><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5.500M12 7.700v.1" /></>,
+  alert: <><path d="M12 4 21 19.500H3Z" /><path d="M12 10v4.500M12 17.200v.1" /></>,
+  keyboard: <><rect x="3" y="6" width="18" height="12" rx="2" /><path d="M7 10h.01M10.500 10h.01M14 10h.01M17 10h.01M8 14.500h8" /></>,
+  gauge: <><path d="M4.500 17a8.500 8.500 0 1 1 15 0" /><path d="m12 13 3.500-4" /></>,
+  download: <path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M5 19.500h14" />,
+  refresh: <path d="M19.500 11A7.500 7.500 0 0 0 6 7.200L4.500 9M4.500 4.500V9H9M4.500 13a7.500 7.500 0 0 0 13.500 3.800L19.500 15M19.500 19.500V15H15" />,
+  activity: <path d="M3.500 12h4l2.500-6 4 12 2.500-6h4" />,
+  lifebuoy: <><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="3.500" /><path d="m6 6 3.500 3.500M18 6l-3.500 3.500M6 18l3.500-3.500M18 18l-3.500-3.500" /></>,
+  grip: <><circle cx="9" cy="7" r=".9" /><circle cx="15" cy="7" r=".9" /><circle cx="9" cy="12" r=".9" /><circle cx="15" cy="12" r=".9" /><circle cx="9" cy="17" r=".9" /><circle cx="15" cy="17" r=".9" /></>,
+  redo: <path d="M15.500 5 19.500 9l-4 4M19 9h-9a5 5 0 0 0 0 10h3.500" />,
+  pointer: <path d="m5 4 5.500 15 2.200-6.300L19 10.500Z" />,
+  copy: <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5.500A1.500 1.500 0 0 0 14.500 4h-9A1.500 1.500 0 0 0 4 5.500v9A1.500 1.500 0 0 0 5.500 16H8" /></>,
+  upload: <path d="M12 15V4M7.500 8.500 12 4l4.500 4.500M5 19.500h14" />,
+  wand: <path d="m4 20 11-11M14 4v3M18.500 5.500l-2 2M20 10h-3M12 6.500 13.500 8" />,
+  hand: <path d="M8 12V6.500a1.500 1.500 0 0 1 3 0V11M11 10V4.500a1.500 1.500 0 0 1 3 0V11M14 10.500V6a1.500 1.500 0 0 1 3 0v7c0 4-2.500 7-6 7-2.500 0-4-1.500-5.500-4l-2-3.500a1.500 1.500 0 0 1 2.500-1.500L8 13" />,
 } satisfies Record<string, ReactNode>;
+export type IconName = keyof typeof PATHS;
 
 export function Icon({ name, size = 18 }: { name: keyof typeof PATHS; size?: number }) {
   return (

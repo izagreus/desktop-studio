@@ -120,6 +120,20 @@ describe("undo", () => {
   });
 });
 
+describe("redo", () => {
+  it("puts back what undo took away; a new change clears it", async () => {
+    await mount(); await run(4000); const was = cur.opts.panelArrange;
+    await act(async () => cur.setArrange({ panelArrange: "board" })); await run(4000);
+    await act(async () => cur.undo()); await run(4000);
+    expect(cur.opts.panelArrange).toBe(was); expect(cur.canRedo).toBe(true);
+    await act(async () => cur.redo()); await run(4000);
+    expect(cur.opts.panelArrange).toBe("board"); expect(cur.canRedo).toBe(false); expect(cur.canUndo).toBe(true); expect(oop()).toBe(0);
+    await act(async () => cur.undo()); await run(4000); expect(cur.canRedo).toBe(true);
+    await act(async () => { cur.addGroup(); }); await run(2000);
+    expect(cur.canRedo).toBe(false);
+  });
+});
+
 describe("undo keeps unrelated changes", () => {
   for (const space of [8, 40]) it(`group, note and note text are separate steps (space ${space} px)`, async () => {
     h.layer = true; await mount(); await run(4000);
@@ -452,6 +466,14 @@ describe("everything is optional", () => {
     const file = h.saved.at(-1); await act(async () => root.unmount()); h.load = async () => file; h.keys = [];
     await mount(); await run(4000);
     expect(cur.features).toEqual({ groups: false, widgets: true }); expect(h.keys).toEqual([]);
+  });
+  it("the Ctrl+Alt+E choice comes back from the settings file", async () => {
+    h.layer = true; h.keys = []; await mount(); await run(4000);
+    await act(async () => { cur.setShortcut(true); }); await run(1000); expect(cur.shortcut).toBe(true);
+    const file = h.saved.at(-1); expect(file.prefs.shortcut).toBe(true);
+    await act(async () => root.unmount()); h.load = async () => file; h.keys = [];
+    await mount(); await run(4000);
+    expect(cur.shortcut).toBe(true); expect(h.keys).toContain(true);
   });
   it("each profile keeps its own", async () => {
     await mount(); await run(4000); await act(async () => cur.addProfile("Gaming")); await act(async () => cur.setFeature({ groups: false })); await run(1000);

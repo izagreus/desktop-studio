@@ -10,9 +10,12 @@ import { iconOf, loadIcons } from "./shellIcons";
 function useMixApps(paused?: () => boolean, every = 1500) {
   const [apps, setApps] = useState<MixApp[] | null>(null);
   const [, redraw] = useState(0);
+  // The latest "paused" check, without restarting the timer when the caller passes a new function.
+  const pausedNow = useRef(paused);
+  useEffect(() => { pausedNow.current = paused; }, [paused]);
   useEffect(() => {
     let gone = false;
-    const read = () => { if (paused?.()) return; void mixer.apps().then((a) => { if (gone) return; setApps(a); void loadIcons(a.map((x) => x.path).filter(Boolean)).then((n) => n && !gone && redraw((k) => k + 1)); }).catch(() => {}); };
+    const read = () => { if (pausedNow.current?.()) return; void mixer.apps().then((a) => { if (gone) return; setApps(a); void loadIcons(a.map((x) => x.path).filter(Boolean)).then((n) => n && !gone && redraw((k) => k + 1)); }).catch(() => {}); };
     read();
     const id = setInterval(read, every);
     return () => { gone = true; clearInterval(id); };
