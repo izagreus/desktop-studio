@@ -9,7 +9,7 @@ import { PageHead, useJumpTarget } from "../../shared/ui/page";
 import { Icon, type IconName } from "../../ui/icons";
 import { DEMOS, type Demo } from "./demos";
 import { NotchPanel } from "../../ui/NotchPanel";
-import { wallShot } from "../wallpapers/wallShot";
+import { useHeroShot } from "../wallpapers/useHeroShot";
 import "../pages.css";
 
 function useClock() {
@@ -24,6 +24,8 @@ function DemoBody({ demo }: { demo: Demo }) {
   const bar = (pct: number) => <span className="is-bar"><i style={{ width: `${pct}%` }} /></span>;
   switch (demo) {
     case "music": return <><span className="is-art" /><span className="is-txt">{t("A song that is playing shows here")}</span><span className="is-eq" aria-hidden><i /><i /><i /><i /></span></>;
+    case "media": return <><span className="is-art big" /><span className="is-media"><span className="is-txt">{t("A song that is playing shows here")}</span>{bar(40)}</span>
+      <span className="is-ctl" aria-hidden><span className="is-skip" /><span className="is-play" /><span className="is-skip next" /></span></>;
     case "volume": return <><Icon name="mixer" size={16} />{bar(60)}<span className="is-txt">60</span></>;
     case "mic": return <><span className="is-live orange" /><span className="is-txt">{t("Microphone in use")}</span></>;
     case "camera": return <><span className="is-live green" /><span className="is-txt">{t("Camera in use")}</span></>;
@@ -46,14 +48,16 @@ export default function IslandPage() {
   // The app's language, not the browser's (Arabic digits in Arabic).
   const time = now.toLocaleTimeString(document.documentElement.lang || undefined, { hour: "2-digit", minute: "2-digit" });
   const big = demo !== "idle";
+  const shot = useHeroShot(s.wallpaper, s.weActive);
   return (
     <div className="sh-page">
       <PageHead title={t("Notch & Island")} desc={t("Time, weather and the song that is playing, at the top of your screen.")}
         actions={mode !== "off" ? <Badge kind="success">{t(mode === "notch" ? "Notch" : "Island")}</Badge> : <Badge>{t("Off")}</Badge>} />
       <section className="ds-section" data-section="island-shape">
-        <div className={`is-stage is-${mode}`} style={wallShot(s.wallpaper)} aria-label={t("Preview")}>
+        <div className={`is-stage is-${mode}`} style={shot?.kind === "image" ? { backgroundImage: `url("${shot.url}")` } : undefined} aria-label={t("Preview")}>
+          {shot?.kind === "video" && <video className="is-stage-video" src={`${shot.url}#t=0.5`} muted preload="metadata" aria-hidden />}
           {mode === "off" ? <p className="is-off">{t("Nothing at the top")}</p> : (
-            <div className={`is-shape ${big ? "is-open" : ""} ${look.glass ? "is-glass" : ""}`} style={{ ["--is-bg" as string]: bg, ["--is-fg" as string]: look.text }} data-demo={demo}>
+            <div className={`is-shape ${big ? "is-open" : ""} ${demo === "media" ? "is-tall" : ""} ${look.glass ? "is-glass" : ""}`} style={{ ["--is-bg" as string]: bg, ["--is-fg" as string]: look.text }} data-demo={demo}>
               {demo === "idle" ? <><span className="is-time">{time}</span><span className="is-dot" /></> : <DemoBody demo={demo} />}
             </div>
           )}

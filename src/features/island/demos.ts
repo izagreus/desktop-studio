@@ -2,6 +2,7 @@
 export const DEMOS = [
   { id: "idle", label: "Idle", icon: "clock" },
   { id: "music", label: "Music playing", icon: "mixer" },
+  { id: "media", label: "Media controls", icon: "mixer" },
   { id: "volume", label: "Volume", icon: "mixer" },
   { id: "mic", label: "Microphone in use", icon: "activity" },
   { id: "camera", label: "Camera in use", icon: "monitor" },

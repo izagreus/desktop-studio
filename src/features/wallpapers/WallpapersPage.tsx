@@ -1,6 +1,5 @@
 // Wallpapers page: the current wallpaper large at the top, then every source (built-in scenes, your pictures and
 // videos, Wallpaper Engine, the Windows one), the screens and the change-every setting, all from the real panel.
-import { useEffect, useState } from "react";
 import { useApp } from "../../app/context";
 import { t } from "../../core/i18n";
 import { wallMoves } from "../../core/wallpapers";
@@ -8,24 +7,15 @@ import { Badge } from "../../shared/ui";
 import { PageHead, useJumpTarget } from "../../shared/ui/page";
 import { Icon } from "../../ui/icons";
 import { WallpaperPanel } from "../../ui/WallpaperPanel";
-import { wallpaperApi } from "../../platform/api";
-import { heroShot, wallState } from "./wallShot";
+import { wallState } from "./wallShot";
+import { useHeroShot } from "./useHeroShot";
 import "../pages.css";
 
 export default function WallpapersPage() {
   const { s } = useApp();
   useJumpTarget();
   const w = s.wallpaper;
-  // Wallpaper Engine's own wallpaper has no picture of ours: ask it for its preview (read once per change, no polling).
-  const [we, setWe] = useState<{ path: string; video: boolean } | null>(null);
-  const askWe = s.weActive && !w && wallpaperApi.available();
-  useEffect(() => {
-    if (!askWe) { setWe(null); return; }
-    let live = true;
-    void wallpaperApi.weBackdrop(0).then((b) => { if (live) setWe(b); }).catch(() => {});
-    return () => { live = false; };
-  }, [askWe]);
-  const shot = heroShot(w, askWe ? we : null);
+  const shot = useHeroShot(w, s.weActive);
   return (
     <div className="sh-page">
       <PageHead title={t("Wallpapers")} desc={t("Built-in scenes, your own pictures and videos, or Wallpaper Engine. Groups follow the colours of the wallpaper.")}
