@@ -1,15 +1,15 @@
 {
-  "version": "0.1.34",
+  "version": "0.1.35",
   "date": "2026-12-14",
-  "notes": "https://github.com/izagreus/desktop-studio/releases/tag/v0.1.34",
+  "notes": "https://github.com/izagreus/desktop-studio/releases/tag/v0.1.35",
   "exe": {
-    "url": "https://github.com/izagreus/desktop-studio/releases/download/v0.1.34/Desktop.Studio_0.1.34_x64-setup.exe",
-    "name": "Desktop.Studio_0.1.34_x64-setup.exe",
-    "size": 4189635
+    "url": "https://github.com/izagreus/desktop-studio/releases/download/v0.1.35/Desktop.Studio_0.1.35_x64-setup.exe",
+    "name": "Desktop.Studio_0.1.35_x64-setup.exe",
+    "size": 4191216
   },
-  "downloads": 139,
+  "downloads": 143,
   "highlights": {
-    "version": "0.1.34",
+    "version": "0.1.35",
     "ar": [
       "واجهة جديدة: قائمة جانبية وصفحة لكل قسم",
       "بحث في الإعدادات يفهم العربية والإنجليزية",
