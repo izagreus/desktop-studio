@@ -721,4 +721,6 @@ export const TEXTS: Record<string, [ar: string, zh: string, fr: string, es: stri
   "Media controls": ["عناصر التحكم بالوسائط", "媒体控制", "Commandes média", "Controles multimedia"],
   "Icon by the clock": ["الأيقونة بجانب الساعة", "时钟旁的图标", "Icône près de l'horloge", "Icono junto al reloj"],
   "Closing this window keeps Desktop Studio running there. Right-click the icon to switch profile, edit the desktop or quit.": ["إغلاق هذه النافذة يُبقي Desktop Studio يعمل هناك. انقر بزر الماوس الأيمن على الأيقونة لتبديل الملف الشخصي أو تعديل سطح المكتب أو الخروج.", "关闭此窗口后 Desktop Studio 会继续在那里运行。右键单击图标可切换配置文件、编辑桌面或退出。", "Fermer cette fenêtre laisse Desktop Studio tourner là. Clic droit sur l'icône pour changer de profil, modifier le bureau ou quitter.", "Cerrar esta ventana mantiene Desktop Studio en ejecución allí. Haz clic derecho en el icono para cambiar de perfil, editar el escritorio o salir."],
+  "Find in this group": ["البحث في هذه المجموعة", "在此分组中查找", "Chercher dans ce groupe", "Buscar en este grupo"],
+  "No icon in this group has that name.": ["لا توجد أيقونة بهذا الاسم في هذه المجموعة.", "此分组中没有该名称的图标。", "Aucune icône de ce groupe ne porte ce nom.", "Ningún icono de este grupo tiene ese nombre."],
 };

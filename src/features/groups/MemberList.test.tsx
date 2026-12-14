@@ -86,4 +86,20 @@ describe("Groups: icons list with ticks", () => {
     expect(r.el.querySelector('[data-test="bulk-remove"]')).toBeNull();
     r.done();
   });
+  it("a long list can be filtered, and Select all ticks only what is shown", () => {
+    const many = ["Chrome", "Edge", "Firefox", "Steam", "Discord", "Spotify", "Word", "Excel", "Chromium"].map((n, i) => item(String(i), n));
+    const r = setup({ items: many });
+    const find = r.el.querySelector<HTMLInputElement>("[data-test=member-search]")!;
+    act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(find, "chrom"); find.dispatchEvent(new Event("input", { bubbles: true })); });
+    expect([...r.el.querySelectorAll(".gp-row .name")].map((x) => x.textContent)).toEqual(["Chrome", "Chromium"]);
+    act(() => r.el.querySelector<HTMLInputElement>("input[aria-label=\"Select all\"]")!.click());
+    r.choose(r.bulkTo()!, "games");
+    expect(r.onMove).toHaveBeenCalledWith(["0", "8"], "games");
+    r.done();
+  });
+  it("short lists have no search box", () => {
+    const r = setup();
+    expect(r.el.querySelector("[data-test=member-search]")).toBeNull();
+    r.done();
+  });
 });
