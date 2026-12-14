@@ -24,7 +24,7 @@
 .shell .wg-lines i { display: block; height: 6px; border-radius: 3px; width: var(--w); background: rgba(255, 255, 255, .55); }
 .shell .wg-cal { display: grid; grid-template-columns: repeat(7, 10px); gap: 4px; }
 .shell .wg-cal i { width: 10px; height: 8px; border-radius: 2px; background: rgba(255, 255, 255, .35); }
-.shell .wg-live { min-height: 200px; display: grid; place-items: center; border-radius: var(--r-panel); background: linear-gradient(160deg, #2c4a7a, #1a2340 60%, #0f1526); color: #fff; padding: 16px; overflow: hidden; }
+.shell .wg-live { position: relative; min-height: 200px; display: grid; place-items: center; border-radius: var(--r-panel); background: linear-gradient(160deg, #2c4a7a, #1a2340 60%, #0f1526); color: #fff; padding: 16px; overflow: hidden; }
 
 /* ---------- Notch & Island ---------- */
 .shell .is-stage { position: relative; height: 240px; border-radius: var(--r-panel); background: linear-gradient(160deg, #3a5f96, #1a2340 60%, #0f1526) center / cover; border: 1px solid var(--border-1); overflow: hidden; display: flex; justify-content: center; }
