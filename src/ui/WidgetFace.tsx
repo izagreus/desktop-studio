@@ -2,6 +2,7 @@
 // sizes are relative to the box (container units), so both match.
 import { useEffect, useState } from "react";
 import { getLang, t as tr } from "../core/i18n";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { degrees, hijriDate, inZone, monthGrid, skyOf, skyText, timeInWords, type Sky, type Weather, type Widget } from "../core/widgets";
 import { FolderFace } from "./FolderFace";
 import { NoteFace } from "./NoteFace";
@@ -163,7 +164,9 @@ export function WidgetFace({ w: own, weather, paused, pinned }: { w: Widget; wea
   if (pinned) return <div className="w-face" />;
   return (
     <div className={`w-face ${w.plain ? "plain" : ""}`} style={{ color: w.text }}>
-      {w.kind === "clock" ? <Clock w={w} now={now} /> : w.kind === "calendar" ? <Calendar w={w} now={now} /> : w.kind === "folder" ? <FolderFace w={w} paused={paused} /> : w.kind === "note" ? <NoteFace w={w} /> : w.kind === "usage" ? <UsageFace w={w} paused={paused} /> : w.kind === "specs" ? <SpecsFace w={w} /> : w.kind === "mixer" ? <MixerFace w={w} paused={paused} /> : <WeatherFace w={w} data={weather} now={now} />}
+      <ErrorBoundary name={`widget:${w.kind}`} resetKey={own}>
+        {w.kind === "clock" ? <Clock w={w} now={now} /> : w.kind === "calendar" ? <Calendar w={w} now={now} /> : w.kind === "folder" ? <FolderFace w={w} paused={paused} /> : w.kind === "note" ? <NoteFace w={w} /> : w.kind === "usage" ? <UsageFace w={w} paused={paused} /> : w.kind === "specs" ? <SpecsFace w={w} /> : w.kind === "mixer" ? <MixerFace w={w} paused={paused} /> : <WeatherFace w={w} data={weather} now={now} />}
+      </ErrorBoundary>
     </div>
   );
 }

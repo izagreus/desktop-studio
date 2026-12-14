@@ -10,6 +10,7 @@ import { WallpaperView } from "./WallpaperView";
 import { WidgetFace } from "./WidgetFace";
 import { GroupGlyph } from "./icons";
 import { iconOf, loadIcons } from "./shellIcons";
+import { ErrorBoundary } from "./ErrorBoundary";
 
 const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -243,8 +244,8 @@ export function LayerView() {
       backgroundRepeat: mode === 1 ? "repeat" : "no-repeat",
       backgroundPosition: "center",
     }}>
-      {scene.custom && <WallpaperView wall={scene.custom} screen={scene.monitor} playing={scene.playing} side={scene.side} />}
-      <Panels scene={scene} k={k} live={live} />
+      {scene.custom && <ErrorBoundary name="layer:wallpaper"><WallpaperView wall={scene.custom} screen={scene.monitor} playing={scene.playing} side={scene.side} /></ErrorBoundary>}
+      <ErrorBoundary name="layer:groups-and-widgets"><Panels scene={scene} k={k} live={live} /></ErrorBoundary>
     </div>
   );
 }

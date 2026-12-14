@@ -11,6 +11,7 @@ import { Toggle } from "./Toggle";
 import { useStudio, type Studio } from "./useStudio";
 import { useUpdate, type Updates } from "./useUpdate";
 import { THEMES, isBlack } from "./theme";
+import { ErrorBoundary } from "./ErrorBoundary";
 
 /** Arranging on or off, as one switch; other states (reading, icons out of place) show as a small note. */
 function ArrangeSwitch({ s }: { s: Studio }) {
@@ -322,13 +323,13 @@ export function App() {
 
       <main className="main">
         <section className="stage">
-          <Canvas s={s} selected={picked} onSelect={onPick} />
+          <ErrorBoundary name="studio:preview"><Canvas s={s} selected={picked} onSelect={onPick} /></ErrorBoundary>
           <p className="stage-hint">
             {t("Click a group or widget to change it, drag it to move it.")}
             {s.isLive && <> {t("On your desktop, double-click one to move it there.")} {!s.editing && <button className="link" onClick={() => void s.openEdit()}>{t("Edit on desktop")}</button>}</>}
           </p>
         </section>
-        <Inspector s={s} pick={pick} setPick={setPick} />
+        <ErrorBoundary name="studio:settings" resetKey={pick}><Inspector s={s} pick={pick} setPick={setPick} /></ErrorBoundary>
       </main>
 
       {s.askConsent && <ConsentDialog s={s} />}

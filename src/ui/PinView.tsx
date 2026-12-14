@@ -7,6 +7,7 @@ import { pins, type Spot } from "../platform/pins";
 import { MixerFace } from "./MixerFace";
 import { SpecsFace } from "./SpecsFace";
 import { FolderFace } from "./FolderFace";
+import { ErrorBoundary } from "./ErrorBoundary";
 
 export function PinView() {
   const [spot, setSpot] = useState<Spot | null>(null);
@@ -28,7 +29,9 @@ export function PinView() {
   };
   return (
     <div className={`w-face pin ${w.plain ? "plain" : ""}`} style={{ color: w.text }} onClick={w.kind === "specs" ? copy : undefined} onDoubleClick={edit}>
-      {w.kind === "mixer" ? <MixerFace w={own} /> : w.kind === "specs" ? <SpecsFace w={own} /> : w.kind === "folder" ? <FolderFace w={own} live drop={spot?.drop} /> : null}
+      <ErrorBoundary name={`pin:${w.kind}`} resetKey={own}>
+        {w.kind === "mixer" ? <MixerFace w={own} /> : w.kind === "specs" ? <SpecsFace w={own} /> : w.kind === "folder" ? <FolderFace w={own} live drop={spot?.drop} /> : null}
+      </ErrorBoundary>
     </div>
   );
 }

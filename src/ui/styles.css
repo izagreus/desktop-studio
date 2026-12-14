@@ -557,3 +557,9 @@ html.lite .edit-banner { background: rgba(22, 26, 36, .94); }
 .pv-notch.island { top: 3px; height: 6px; border-radius: 4px; width: 12%; }
 .insp-range { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin-top: 8px; }
 .insp-range input { flex: 1 1 100%; accent-color: var(--accent); }
+
+/* ErrorBoundary: a broken part shows this in its own box; the rest keeps working. */
+.ds-fail { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; width: 100%; height: 100%; min-height: 48px; padding: 10px; text-align: center; font: 12px/1.35 "Segoe UI", system-ui, sans-serif; color: rgba(255, 255, 255, .85); background: rgba(20, 22, 28, .55); border-radius: 10px; pointer-events: auto; }
+.ds-fail.window { position: fixed; inset: 0; border-radius: 0; background: transparent; }
+.ds-fail button { font: inherit; color: #fff; background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .22); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+.ds-fail button:hover { background: rgba(255, 255, 255, .24); }
