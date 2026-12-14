@@ -86,7 +86,8 @@ export default function SettingsPage() {
     { id: "motion", sec: "app", title: "Animations", desc: "Off = no movement in this window. Windows' own setting is followed too.", terms: ["reduce motion", "animation", "accessibility"], control: sw(storedMotion(), setMotion, "Animations") },
     ...(s.isLive ? [
       { id: "key-search", sec: "keys" as const, title: "Quick search shortcut", desc: "Ctrl+Alt+F finds anything on your desktop and opens it", terms: ["find", "Ctrl+Alt+F"], control: <span className="sh-key-row"><Kbd>Ctrl+Alt+F</Kbd>{sw(s.searchKeys, s.setSearchKeys, "Quick search shortcut")}</span> },
-      ...(s.searchKeys ? [{ id: "search-apps", sec: "keys" as const, title: "Also find apps", desc: "Apps from the Start menu show up after your desktop", control: sw(s.searchApps, s.setSearchApps, "Also find apps") }] : []),
+      ...(s.searchKeys ? [{ id: "search-apps", sec: "keys" as const, title: "Also find apps", desc: "Apps from the Start menu show up after your desktop", control: sw(s.searchApps, s.setSearchApps, "Also find apps") },
+        { id: "search-now", sec: "keys" as const, title: "Search your desktop", terms: ["find", "open"], control: <Button icon="search" onClick={s.openSearch}>{t("Search your desktop")}</Button> }] : []),
       { id: "key-note", sec: "keys" as const, title: "Quick note shortcut", desc: "Ctrl+Alt+N opens a new note from anywhere", terms: ["note", "Ctrl+Alt+N"], control: <span className="sh-key-row"><Kbd>Ctrl+Alt+N</Kbd>{sw(s.noteKeys, s.setNoteKeys, "Quick note shortcut")}</span> },
       { id: "key-clean", sec: "keys" as const, title: "Clean screen shortcut", desc: "Ctrl+Alt+H hides icons, taskbar, groups, widgets and the island. Press it again to bring them back.", terms: ["hide", "focus", "Ctrl+Alt+H"],
         control: <span className="sh-key-row"><Kbd>Ctrl+Alt+H</Kbd>{sw(s.cleanKeys, s.setCleanKeys, "Clean screen shortcut")}</span> },

@@ -62,11 +62,13 @@ export default function DesktopPage() {
   const arrangeMenu = (el: Element) => {
     const cur = arrangeId(s.opts);
     const moved = groups.filter((g) => g.pin || g.width).length;
+    const loose = ws ? membersOf(s, UNSORTED).length : 0;
     ui.menuUnder(el, [
       { title: t("Layout") },
       ...ARRANGE.map((a) => ({ label: t(a.label), icon: cur === a.id ? "check" as const : undefined, disabled: s.busy || s.editing, onSelect: () => s.setArrange({ ...a.patch, panelSpacing: "compact" }) })),
       "-",
       { label: t("Put groups back in rows"), icon: "tidy", disabled: !moved || s.busy || s.editing, onSelect: () => ui.confirm({ title: t("Put groups back in rows"), body: t("Put {n} groups back in rows? Their icons move on the desktop. Undo puts them back.", { n: moved }), yes: t("Put back"), onYes: s.tidyUp }) },
+      ...(loose ? [{ label: t("Sort into groups by type"), icon: "wand" as const, disabled: s.busy || s.editing, onSelect: () => ui.confirm({ title: t("Sort into groups by type"), body: t("Sort {n} icons into groups? They move on the desktop. Undo puts them back.", { n: loose }), yes: t("Sort"), onYes: () => s.sortLooseIcons() }) }] : []),
       { label: t("Spacing and more…"), icon: "sliders", onSelect: () => nav.go("appearance", "look-layout") },
     ], t("Layout"));
   };

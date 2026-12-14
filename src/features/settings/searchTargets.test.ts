@@ -23,3 +23,14 @@ describe("settings search → feature pages", () => {
     expect(searchIndex(index, "gaming")[0]?.id).toBe("profiles-list");
   });
 });
+
+describe("ranking", () => {
+  it("a word that starts with the query beats one that only contains it", () => {
+    const index = buildIndex([
+      { id: "keys", page: "settings", section: "keys", sectionLabel: "Settings", title: "Keyboard Shortcuts" },
+      { id: "look-layout", page: "appearance", section: "Appearance", sectionLabel: "Appearance", title: "Layout and spacing", terms: ["board", "edges"] },
+    ]);
+    expect(searchIndex(index, "board").map((e) => e.id)).toEqual(["look-layout", "keys"]);
+    expect(searchIndex(index, "key")[0].id).toBe("keys");
+  });
+});

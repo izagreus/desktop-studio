@@ -122,6 +122,12 @@ export default function GroupsPage() {
                 </div> : <p className="ds-t-desc">{t("No icons yet. Move icons here with “Move to”, or drag them onto this group on the Desktop page.")}</p>}
                 <p className="ds-t-meta">{t("Tip: drag a row onto a group in the list to move it there.")}</p>
               </section>
+              {g.id === UNSORTED.id && gm.length > 0 && (
+                <section className="ds-section" data-section="sort-loose">
+                  <p className="ds-t-desc">{t("{n} icons without a group go into groups like Games, Work and Media. Your groups stay.", { n: gm.length })}</p>
+                  <Button kind="primary" icon="wand" disabled={s.busy || s.editing} onClick={() => ui.confirm({ title: t("Sort into groups by type"), body: t("Sort {n} icons into groups? They move on the desktop. Undo puts them back.", { n: gm.length }), yes: t("Sort"), onYes: () => s.sortLooseIcons() })}>{t("Sort into groups by type")}</Button>
+                </section>
+              )}
               <div className="sh-legacy">
                 <GroupSettings s={s} g={g} hideMembers onStyle={() => { write("appearance", "tab", "groups"); write("appearance", "scope", g.id); nav.go("appearance", "look-groups"); }} onRemoved={() => setSel(null)} />
               </div>

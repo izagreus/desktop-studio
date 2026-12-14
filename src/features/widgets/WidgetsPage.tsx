@@ -8,7 +8,7 @@ import { t } from "../../core/i18n";
 import { fold } from "../../core/search";
 import { weatherKey, type WidgetKind } from "../../core/widgets";
 import { Badge, Button, EmptyState, SearchBox, Seg } from "../../shared/ui";
-import { PageHead, useJumpTarget } from "../../shared/ui/page";
+import { PageHead, toTop, useJumpTarget } from "../../shared/ui/page";
 import { Icon } from "../../ui/icons";
 import { WidgetFace } from "../../ui/WidgetFace";
 import { KINDS, widgetLabel, WidgetSettings } from "../../ui/WidgetsPanel";
@@ -61,14 +61,14 @@ export default function WidgetsPage() {
   const add = (kind: WidgetKind) => {
     const id = s.addWidget(kind);
     if (!id) return;
-    setSel(id); setTab("active");
+    setSel(id); setTab("active"); toTop();
     ui.note(t("{w} added to your desktop. Ctrl+Z undoes it.", { w: t(KINDS.find((k) => k.id === kind)!.label) }));
   };
 
   return (
     <div className="sh-page">
       <PageHead title={t("Widgets")} desc={t("Add widgets to your desktop, then change or remove them here. Move them on the Desktop page.")}
-        actions={<Seg tabs value={tab} label={t("Widgets view")} onChange={setTab} options={[{ id: "gallery", label: t("Gallery") }, { id: "active", label: `${t("On your desktop")} (${s.widgets.length})` }]} />} />
+        actions={<Seg tabs value={tab} label={t("Widgets view")} onChange={(v) => { setTab(v); toTop(); }} options={[{ id: "gallery", label: t("Gallery") }, { id: "active", label: `${t("On your desktop")} (${s.widgets.length})` }]} />} />
       {tab === "gallery" ? (
         <section className="ds-section" data-section="widgets-gallery" aria-label={t("Gallery")}>
           <div className="wg-tools"><SearchBox value={q} onChange={setQ} label={t("Search widgets")} /></div>

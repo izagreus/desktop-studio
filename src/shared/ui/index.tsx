@@ -157,8 +157,8 @@ export function TipLayer() {
       }, e.type === "focusin" ? 0 : 450);
     };
     document.addEventListener("pointerover", show); document.addEventListener("focusin", show);
-    document.addEventListener("pointerdown", hide); document.addEventListener("keydown", hide); document.addEventListener("scroll", hide, true);
-    return () => { clearTimeout(timer); document.removeEventListener("pointerover", show); document.removeEventListener("focusin", show); document.removeEventListener("pointerdown", hide); document.removeEventListener("keydown", hide); document.removeEventListener("scroll", hide, true); };
+    document.addEventListener("pointerdown", hide); document.addEventListener("click", hide, true); document.addEventListener("keydown", hide); document.addEventListener("scroll", hide, true);
+    return () => { clearTimeout(timer); document.removeEventListener("pointerover", show); document.removeEventListener("focusin", show); document.removeEventListener("pointerdown", hide); document.removeEventListener("click", hide, true); document.removeEventListener("keydown", hide); document.removeEventListener("scroll", hide, true); };
   }, []);
   return <div ref={tip} className="ds-tip" role="tooltip" hidden />;
 }

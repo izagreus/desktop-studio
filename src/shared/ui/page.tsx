@@ -27,6 +27,9 @@ export function flashAnchor(target: string) {
   return true;
 }
 
+/** Back to the top of the page (after switching a tab inside it, so its header is in view). */
+export const toTop = () => document.getElementById("studio-main")?.scrollTo({ top: 0 });
+
 /** Call in a page: when the shell has a jump target, show it once the page has drawn it. */
 export function useJumpTarget(ready = true) {
   const { nav } = useApp();

@@ -6,7 +6,7 @@ import { usePageState } from "../../app/pageState";
 import { t } from "../../core/i18n";
 import { BOX_SPACE_MAX, BOX_SPACE_MIN, presetOf, STYLE_PRESETS } from "../../core/style";
 import { Button, Seg, Slider } from "../../shared/ui";
-import { PageHead, useJumpTarget } from "../../shared/ui/page";
+import { PageHead, toTop, useJumpTarget } from "../../shared/ui/page";
 import { Icon, Mini } from "../../ui/icons";
 import { StylePanel } from "../../ui/StylePanel";
 import { ARRANGE, arrangeId } from "../desktop/DesktopPage";
@@ -15,10 +15,18 @@ import "../pages.css";
 type Tab = "themes" | "groups" | "layout";
 const TAB_OF: Record<string, Tab> = { "look-themes": "themes", "look-groups": "groups", "look-layout": "layout" };
 
-/** The swatch of each preset: its own tint over a neutral sky, so they compare side by side. */
+/** The swatch of each preset (as in the old side panel), over the same sky so they compare side by side. */
 const SWATCH: Record<string, string> = {
-  glass: "rgba(255,255,255,.22)", frosted: "rgba(240,244,255,.5)", dark: "rgba(12,16,28,.78)", neon: "rgba(30,10,60,.7)",
-  pastel: "rgba(255,226,240,.6)", solid: "rgba(40,48,70,.96)", clear: "rgba(255,255,255,.06)",
+  glass: "linear-gradient(140deg, rgba(255,255,255,.55), rgba(120,160,255,.25))",
+  clear: "linear-gradient(140deg, rgba(255,255,255,.25), rgba(255,255,255,.05))",
+  see: "linear-gradient(140deg, rgba(255,255,255,.12), rgba(255,255,255,.02))",
+  frosted: "linear-gradient(140deg, rgba(255,255,255,.85), rgba(200,215,240,.6))",
+  dark: "linear-gradient(140deg, #2a2f3a, #0e1016)",
+  color: "linear-gradient(140deg, #3d8bff, #c678dd)",
+  mono: "linear-gradient(140deg, rgba(160,170,190,.6), rgba(70,78,96,.5))",
+  pastel: "linear-gradient(140deg, #ffb3ba, #bae1ff 55%, #d7baff)",
+  neon: "linear-gradient(140deg, #00e5ff, #ff2bd6 60%, #a6ff00)",
+  sunset: "linear-gradient(140deg, #ff7e5f, #feb47b 50%, #c471ed)",
 };
 
 export default function AppearancePage() {
@@ -35,7 +43,7 @@ export default function AppearancePage() {
   return (
     <div className="sh-page">
       <PageHead title={t("Appearance")} desc={t("How your groups and widgets look on the desktop. The app's own colours are in Settings.")}
-        actions={<Seg tabs value={tab} label={t("Appearance")} onChange={setTab} options={[{ id: "themes", label: t("Desktop themes") }, { id: "groups", label: t("Per-group looks") }, { id: "layout", label: t("Layout and spacing") }]} />} />
+        actions={<Seg tabs value={tab} label={t("Appearance")} onChange={(v) => { setTab(v); toTop(); }} options={[{ id: "themes", label: t("Desktop themes") }, { id: "groups", label: t("Per-group looks") }, { id: "layout", label: t("Layout and spacing") }]} />} />
       {tab === "themes" && (
         <section className="ds-section" data-section="look-themes">
           <div className="ap-shape">
