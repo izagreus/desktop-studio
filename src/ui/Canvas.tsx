@@ -81,8 +81,11 @@ export function Canvas({ s, selected, onSelect, editor }: { s: Studio; selected:
   const sp = cur.view.spacing;
   const tileW = sp.x * scale;
   const tileH = sp.y * scale;
-  const showLabels = tileW >= 44;
-  const glyph = Math.max(8, Math.min(tileW * 0.5, 34));
+  // The Desktop page editor is read at a small scale: bigger pictures, names from a smaller cell, readable group titles.
+  // The desktop edit mode (no editor) keeps the real sizes.
+  const showLabels = tileW >= (editor ? 34 : 44);
+  const glyph = editor ? Math.max(10, Math.min(tileW * 0.7, 40)) : Math.max(8, Math.min(tileW * 0.5, 34));
+  const tag = editor ? Math.max(18, Math.min(tileH * 0.42, 24)) : Math.min(tileH * 0.42, 22);
   const groupOf = (id: string) => s.workspace!.groups.find((g) => g.id === s.workspace!.assignments[id]) ?? UNSORTED;
   // Icons not arranged (or groups off): the preview shows the desktop as it really is, without the planned groups.
   const arranging = s.panelsOn; // off: the preview is the desktop as it really is, without the planned groups
@@ -175,7 +178,7 @@ export function Canvas({ s, selected, onSelect, editor }: { s: Studio; selected:
               else s.pinGroup(f.groupId, { col: f.cells.x + d, row: f.cells.y - 1 + v });
             }}
             style={{ ...(s.features.groups ? panelCss(s.styleFor(f.groupId), f.color, Math.max(0.2, scale * (s.monitor?.dpi ?? 96) / 96), { w: box.width, h: box.height }) : {}), ...box, ["--c" as string]: panelColor(s.styleFor(f.groupId), f.color),
-              ["--tag" as string]: `${Math.round(Math.min(tileH * 0.42, 22))}px` }}>
+              ["--tag" as string]: `${Math.round(tag)}px` }}>
             {(folder || bare) && <span className="frame-grip" title={t("Drag to move")} />}
             {<span className={`frame-label ${f.icon ? "with-icon" : ""} ${!panelsMode || folder ? "" : "ghost"}`}><GroupGlyph icon={f.icon} />{f.name}</span>}
             {panelsMode && (

@@ -27,3 +27,8 @@
 .dk-selbar { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 14px; border-top: 1px solid var(--border-1); background: var(--surface-1); flex-wrap: wrap; }
 .dk-sel-name { font-weight: var(--fw-semibold); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dk-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+/* Readable at the editor's scale (Prototype B): group titles at least 11px, names on one line under small icons. */
+.canvas-wrap.is-editor .frame.panel .frame-label { font-size: max(11px, calc(var(--tag) * .58)); }
+.canvas-wrap.is-editor .tile-name { font-size: 9.5px; -webkit-line-clamp: 1; }
+.canvas-wrap.is-editor .tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.canvas-wrap.is-editor .frame.panel .frame-label { max-width: max(calc(100% - 4px), 104px); z-index: 2; }
