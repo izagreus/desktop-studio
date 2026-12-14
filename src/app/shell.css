@@ -107,3 +107,55 @@
 .sh-saved.saved > svg { color: var(--success); }
 .sh-saved.failed { color: var(--warning); }
 @media (max-width: 900px) { .sh-saved span { display: none; } }
+
+/* ---- The five older panels inside the new pages (group, widget, look, notch and wallpaper settings) ----
+   Same controls and behaviour, drawn with the Prototype B design system: sentence-case section titles instead of
+   small capitals, B switches instead of check boxes, B segments, buttons, fields and callouts. */
+.shell .sh-legacy { gap: var(--sp-4); font-size: var(--fs-body); color: var(--text-1); }
+.shell .sh-legacy .insp-sec { gap: var(--sp-3); padding-block: var(--sp-2); }
+.shell .sh-legacy .insp-sec + .insp-sec { border-top: 1px solid var(--border-1); padding-top: var(--sp-4); }
+.shell .sh-legacy .insp-sec h3, .shell .sh-legacy h3, .shell .sh-legacy h4 { font-size: var(--fs-section); font-weight: var(--fw-semibold); color: var(--text-1); text-transform: none; letter-spacing: 0; margin: 0; }
+.shell .sh-legacy .insp-sec h3 small { font-size: var(--fs-min); font-weight: 400; color: var(--text-3); }
+.shell .sh-legacy .hint, .shell .sh-legacy small { color: var(--text-3); font-size: var(--fs-desc); }
+.shell .sh-legacy .field, .shell .sh-legacy .slider { color: var(--text-2); font-size: var(--fs-desc); }
+/* Notes: a B callout (the brown box is gone). */
+.shell .sh-legacy .note { margin: 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--accent-softer); border: 1px solid var(--accent-soft); color: var(--text-2); font-size: var(--fs-desc); }
+/* Check boxes become B switches (same input, same label, same keyboard). */
+.shell .sh-legacy .check { gap: var(--sp-3); font-size: var(--fs-body); color: var(--text-1); min-height: 32px; }
+.shell .sh-legacy .check input[type="checkbox"] { appearance: none; position: relative; width: 40px; height: 22px; flex: none; margin: 0; border-radius: var(--r-pill); border: 1px solid var(--border-3); background: var(--surface-2); cursor: pointer; transition: background var(--dur-fast); }
+.shell .sh-legacy .check input[type="checkbox"]::after { content: ""; position: absolute; top: 3px; inset-inline-start: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-2); transition: inset-inline-start var(--dur-fast); }
+.shell .sh-legacy .check input[type="checkbox"]:checked { background: var(--accent-strong); border-color: transparent; }
+.shell .sh-legacy .check input[type="checkbox"]:checked::after { inset-inline-start: 21px; background: #fff; }
+.shell .sh-legacy .check input[type="checkbox"]:focus-visible { box-shadow: var(--focus-ring); outline: none; }
+.shell .sh-legacy .toggle { padding: var(--sp-2) 0; border-radius: 0; }
+.shell .sh-legacy .toggle:hover { background: transparent; }
+.shell .sh-legacy .toggle-text b { font-weight: var(--fw-medium); }
+.shell .sh-legacy .toggle-text small { font-size: var(--fs-desc); }
+.shell .sh-legacy .switch { width: 40px; height: 22px; border: 1px solid var(--border-3); background: var(--surface-2); }
+.shell .sh-legacy .switch::after { background: var(--text-2); box-shadow: none; }
+.shell .sh-legacy .toggle input:checked + .switch { background: var(--accent-strong); border-color: transparent; }
+.shell .sh-legacy .toggle input:checked + .switch::after { background: #fff; transform: translateX(18px); }
+.shell .sh-legacy .toggle input:focus-visible + .switch { box-shadow: var(--focus-ring); }
+/* Segments, buttons, fields, links. */
+.shell .sh-legacy .seg { padding: 3px; gap: 2px; border-radius: calc(var(--r-btn) + 2px); background: var(--surface-2); border: 1px solid var(--border-1); }
+.shell .sh-legacy .seg button { min-height: 30px; height: auto; border-radius: var(--r-sm); color: var(--text-2); font-size: var(--fs-desc); }
+.shell .sh-legacy .seg button:hover { background: var(--hover-1); color: var(--text-1); }
+.shell .sh-legacy .seg button.on { background: var(--surface-3); color: var(--text-1); font-weight: var(--fw-medium); box-shadow: var(--shadow-1), inset 0 0 0 1px var(--border-2); }
+.shell .sh-legacy .btn { height: var(--control-h); border-radius: var(--r-btn); border: 1px solid var(--border-2); background: var(--surface-2); color: var(--text-1); font-size: var(--fs-body); font-weight: var(--fw-medium); }
+.shell .sh-legacy .btn:hover:not(:disabled) { background: var(--surface-3); }
+.shell .sh-legacy .btn.primary { background: var(--accent-strong); border-color: transparent; color: var(--text-on-accent); }
+.shell .sh-legacy .btn.primary:hover:not(:disabled) { background: var(--accent); }
+.shell .sh-legacy .btn.small { height: var(--control-h-sm); font-size: var(--fs-desc); }
+.shell .sh-legacy .insp-input, .shell .sh-legacy input[type="text"], .shell .sh-legacy input[type="search"], .shell .sh-legacy input[type="time"], .shell .sh-legacy select {
+  height: var(--control-h); padding: 0 12px; border-radius: var(--r-btn); border: 1px solid var(--border-2); background: var(--surface-2); color: var(--text-1); font: inherit; }
+.shell .sh-legacy input[type="range"] { accent-color: var(--accent-strong); }
+.shell .sh-legacy .link { color: var(--accent); font-weight: var(--fw-medium); }
+.shell .sh-legacy .insp-row { min-height: 44px; border-radius: var(--r-md); border-color: var(--border-1); background: var(--surface-1); }
+.shell .sh-legacy .insp-row:hover { background: var(--surface-2); }
+/* Picture tiles (notch shapes, wallpapers, looks): B cards with the accent ring when chosen. */
+.shell .sh-legacy .notch-card, .shell .sh-legacy .look-tile { border-radius: var(--r-md); border: 1px solid var(--border-1); background: var(--surface-1); }
+.shell .sh-legacy .wp-tile { border-radius: var(--r-md); }
+.shell .sh-legacy .notch-card.on, .shell .sh-legacy .look-tile.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-softer); }
+.shell .sh-legacy .wp-tile.on { outline-color: var(--accent); }
+/* Wallpaper pictures: a fixed column size so built-in scenes no longer stretch to half the page. */
+.shell .sh-legacy .wp-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
