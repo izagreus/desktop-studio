@@ -15,6 +15,7 @@ import { GroupGlyph, Icon } from "../../ui/icons";
 import { keepSelection, matchGroups } from "./groupSearch";
 import { openOwnLook } from "../appearance/openLook";
 import { MemberList } from "./MemberList";
+import { GroupLive } from "./GroupPreview";
 import "../pages.css";
 
 export default function GroupsPage() {
@@ -82,7 +83,7 @@ export default function GroupsPage() {
                   onDragOver={isFixed ? undefined : (e) => { if (e.dataTransfer.types.includes("text/item-id")) { e.preventDefault(); setDropOn(x.id); } }}
                   onDragLeave={() => setDropOn((d) => (d === x.id ? null : d))}
                   onDrop={isFixed ? undefined : (e) => { e.preventDefault(); setDropOn(null); const id = e.dataTransfer.getData("text/item-id"); if (id) move([id], x.id); }}>
-                  <span className="sh-item-ico">{isFixed ? <Icon name={x.id === DUPES.id ? "copy" : "folder"} size={16} /> : groupIconOf(x) ? <GroupGlyph icon={groupIconOf(x)} size={16} /> : <Icon name="group" size={16} />}</span>
+                  <span className="sh-item-ico" style={!isFixed && x.iconColor ? { color: x.iconColor } : undefined}>{isFixed ? <Icon name={x.id === DUPES.id ? "copy" : "folder"} size={16} /> : groupIconOf(x) ? <GroupGlyph icon={groupIconOf(x)} size={16} /> : <Icon name="group" size={16} />}</span>
                   <span className="sh-item-txt">
                     <span className="sh-item-name" dir="auto">{x.name}</span>
                     <span className="sh-item-prev">{m.slice(0, 5).map((it) => <AppIcon key={it.id} item={it} size={16} />)}{m.length > 5 && <span className="ds-t-meta">+{m.length - 5}</span>}</span>
@@ -114,11 +115,14 @@ export default function GroupsPage() {
           : (
             <div className="sh-detail" style={{ ["--c" as string]: g.color }}>
               <div className="sh-detail-head">
-                <span className="sh-item-ico">{fixed ? <Icon name={g.id === DUPES.id ? "copy" : "folder"} size={20} /> : <GroupGlyph icon={groupIconOf(g)} size={20} />}</span>
+                <span className="sh-item-ico" style={!fixed && g.iconColor ? { color: g.iconColor } : undefined}>{fixed ? <Icon name={g.id === DUPES.id ? "copy" : "folder"} size={20} /> : <GroupGlyph icon={groupIconOf(g)} size={20} />}</span>
                 {fixed ? <h2 className="ds-t-panel ds-grow">{g.name}</h2> : <input className="sh-name-input" key={g.id} dir="auto" defaultValue={g.name} aria-label={t("Group name")} maxLength={40}
                   onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== g.name) s.renameGroup(g.id, v); else e.target.value = g.name; }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = g.name; e.currentTarget.blur(); } }} />}
                 <Button kind="subtle" icon="monitor" onClick={() => { write("desktop", "sel", { kind: "group", id: g.id }); nav.go("desktop"); }}>{t("Show on desktop")}</Button>
               </div>
+              <div className="sh-work"><div className="sh-work-in">
+              {!fixed && <GroupLive g={g} members={gm} />}
+              <div className="sh-edit">
               {!fixed && <div className={`gp-mode ${g.rules?.length ? "auto" : ""}`}><Icon name={g.rules?.length ? "wand" : "hand"} size={18} />
                 <span>{g.rules?.length ? t("Automatic: new icons that fit this group’s sorting rules come here. Icons you move by hand stay where you put them.") : t("Manual: icons only come here when you move them.")}</span></div>}
               <section className="ds-section">
@@ -136,6 +140,8 @@ export default function GroupsPage() {
               <div className="sh-legacy">
                 <GroupSettings s={s} g={g} hideMembers onStyle={() => openOwnLook(write, nav.go, g.id)} onRemoved={() => setSel(null)} />
               </div>
+              </div>
+              </div></div>
             </div>
           )}
         </div>

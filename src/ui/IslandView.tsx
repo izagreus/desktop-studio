@@ -1,5 +1,5 @@
 // The notch / floating island: time and weather, and the playing song with its buttons while the mouse is on it.
-import { useEffect, useRef, useState, type WheelEvent } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type WheelEvent } from "react";
 import { degrees, inZone, skyOf } from "../core/widgets";
 import { t as tr, type Lang } from "../core/i18n";
 import { island, isTauri, showOf, type Art, type Keys, type IslandInfo, type IslandStatus, type IslandVolume, type Media } from "../platform/island";
@@ -8,8 +8,15 @@ import { IslandGlass } from "./IslandGlass";
 import { clockParts, SkyIcon, useNow } from "./WidgetFace";
 import "./widgets.css"; // the island's .isl-* styles live here: imported directly, not by way of WidgetFace
 
+/** Where the notch reads and sends everything. The real window uses the PC (platform/island); the Studio's preview
+ *  passes sample readings and commands that do nothing, so the same component draws both without touching the PC. */
+export type IslandApi = typeof island;
+export const IslandApiCtx = createContext<IslandApi>(island);
+
 /** Room beside the shape for the notch's curved shoulders. */
 const EAR = 14;
+/** Height of the song's seek row (see .isl-seek). */
+const SEEK_H = 18;
 /** Notch: a wide black piece hanging from the screen edge, empty in the middle. Island: a small pill floating below it. */
 /** extra: height of the rows under the song while open (tools). wide: something extra shows while closed. */
 function shapeOf(mode: "notch" | "island", open: boolean, media: Media | null, weather: boolean, cover: boolean, extra = 0, wide = 0) {
@@ -32,13 +39,14 @@ const Icon = ({ d }: { d: keyof typeof ICON }) => <svg viewBox="0 0 24 24" aria-
 
 /** Moves with the sound the PC is playing. Set directly on the elements: 30 times a second is too often for React. */
 function Bars() {
+  const api = useContext(IslandApiCtx);
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    const off = island.onLevels((v) => v.forEach((x, i) => { const el = box.current?.children[i] as HTMLElement | undefined; if (el) el.style.transform = `scaleY(${0.16 + 0.84 * x})`; }));
+    const off = api.onLevels((v) => v.forEach((x, i) => { const el = box.current?.children[i] as HTMLElement | undefined; if (el) el.style.transform = `scaleY(${0.16 + 0.84 * x})`; }));
     let gone = false;
-    void off.then(() => { if (!gone) return island.levels(true); }).catch(() => {});
-    return () => { gone = true; void off.then((f) => f()); void island.levels(false); };
-  }, []);
+    void off.then(() => { if (!gone) return api.levels(true); }).catch(() => {});
+    return () => { gone = true; void off.then((f) => f()); void api.levels(false); };
+  }, [api]);
   return <span className="isl-bars" ref={box} aria-hidden><i /><i /><i /><i /></span>;
 }
 
@@ -62,15 +70,16 @@ function Speaker({ level, muted }: { level: number; muted: boolean }) {
 /** The PC's volume: a thin line that grows thicker under the mouse, dragged or clicked anywhere along it. Changes go
  *  to Windows as you drag (one at a time, the newest wins), so it follows the finger without flooding. */
 function VolumeRow({ vol, setVol, lang }: { vol: IslandVolume; setVol: (v: IslandVolume) => void; lang: Lang }) {
+  const api = useContext(IslandApiCtx);
   const track = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState(false);
   const level = vol.muted ? 0 : vol.level;
   const at = (x: number) => { const r = track.current!.getBoundingClientRect(); return Math.min(1, Math.max(0, (x - r.left) / r.width)); };
-  const change = (l: number) => { const v = { level: Math.round(l * 100) / 100, muted: false }; setVol(v); sendVolume(v.level); };
+  const change = (l: number) => { const v = { level: Math.round(l * 100) / 100, muted: false }; setVol(v); sendVolume(v.level, api); };
   return (
     <div className={`isl-vol ${drag ? "drag" : ""} ${vol.muted ? "muted" : ""}`}>
       <button className="isl-vol-btn" aria-label={vol.muted ? tr("Unmute sound", undefined, lang) : tr("Mute sound", undefined, lang)}
-        onClick={() => { const v = { ...vol, muted: !vol.muted }; setVol(v); void island.setVolume(null, v.muted); }}>
+        onClick={() => { const v = { ...vol, muted: !vol.muted }; setVol(v); void api.setVolume(null, v.muted); }}>
         <Speaker level={vol.level} muted={vol.muted} />
       </button>
       <div ref={track} className="isl-vol-track" dir="ltr" role="slider" tabIndex={0} aria-label={tr("Volume", undefined, lang)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)}
@@ -85,28 +94,66 @@ function VolumeRow({ vol, setVol, lang }: { vol: IslandVolume; setVol: (v: Islan
     </div>
   );
 }
-let volBusy = false, volNext: number | null = null;
-function sendVolume(level: number) {
-  if (volBusy) { volNext = level; return; }
-  volBusy = true;
-  void island.setVolume(level).catch(() => {}).finally(() => { volBusy = false; if (volNext !== null) { const n = volNext; volNext = null; sendVolume(n); } });
+/** 3:07, or 1:02:07 for an hour or more. */
+export function songTime(secs: number) {
+  const s = Math.max(0, Math.floor(secs)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
+  return `${h ? `${h}:${String(m).padStart(2, "0")}` : m}:${String(x).padStart(2, "0")}`;
 }
 
-export function IslandView() {
+/** Where the song is: elapsed and total time at the ends of a thin solid line with a small upright handle (unlike the
+ *  volume's glowing line and round knob). Dragged or clicked when the app allows it; the song moves on release. */
+function SeekRow({ at, length, seekable, onSeek, lang }: { at: number; length: number; seekable: boolean; onSeek: (secs: number) => void; lang: Lang }) {
+  const track = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<number | null>(null);
+  const shown = drag ?? at;
+  const part = length ? Math.min(1, Math.max(0, shown / length)) : 0;
+  const pick = (x: number) => { const r = track.current!.getBoundingClientRect(); return Math.min(1, Math.max(0, (x - r.left) / r.width)) * length; };
+  return (
+    <div className={`isl-seek ${seekable ? "can" : ""} ${drag !== null ? "drag" : ""}`} dir="ltr">
+      <bdi className="isl-seek-time">{songTime(shown)}</bdi>
+      <div ref={track} className="isl-seek-track" role="slider" tabIndex={seekable ? 0 : -1} aria-label={tr("Song position", undefined, lang)} aria-valuemin={0} aria-valuemax={Math.round(length)} aria-valuenow={Math.round(shown)} aria-valuetext={songTime(shown)} aria-disabled={!seekable}
+        style={{ ["--p" as string]: `${part * 100}%` }}
+        onPointerDown={(e) => { if (!seekable || e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); setDrag(pick(e.clientX)); }}
+        onPointerMove={(e) => { if (drag !== null) setDrag(pick(e.clientX)); }}
+        onPointerUp={() => { if (drag !== null) { onSeek(drag); setDrag(null); } }} onPointerCancel={() => setDrag(null)}
+        onKeyDown={(e) => { if (!seekable) return; const d = e.key === "ArrowRight" ? 5 : e.key === "ArrowLeft" ? -5 : 0; if (d) { e.preventDefault(); onSeek(Math.min(length, Math.max(0, at + d))); } }}>
+        <i className="done" /><i className="hand" />
+      </div>
+      <bdi className="isl-seek-time end">{songTime(length)}</bdi>
+    </div>
+  );
+}
+
+let volBusy = false, volNext: number | null = null;
+function sendVolume(level: number, api: IslandApi) {
+  if (volBusy) { volNext = level; return; }
+  volBusy = true;
+  void api.setVolume(level).catch(() => {}).finally(() => { volBusy = false; if (volNext !== null) { const n = volNext; volNext = null; sendVolume(n, api); } });
+}
+
+/** One example state the Studio's preview asks for (the notch's own window never passes this). */
+export interface IslandPreview { open: boolean; pop?: { kind: "lang"; lang: string } | { kind: "caps"; on: boolean } | { kind: "vol"; level: number; muted: boolean }; timerEnd?: number | null }
+
+export function IslandView({ preview }: { preview?: IslandPreview } = {}) {
+  const api = useContext(IslandApiCtx);
   const [info, setInfo] = useState<IslandInfo | null>(null);
   const [media, setMedia] = useState<Media | null>(null);
-  const [open, setOpen] = useState(false);
+  const [openHere, setOpenHere] = useState(false);
+  // In the preview, open or closed is the example's, not the mouse's.
+  const open = preview ? preview.open : openHere;
+  const setOpen = (v: boolean) => { if (!preview) setOpenHere(v); };
   const [hidden, setHidden] = useState(false);
   const [over, setOver] = useState(false); // an app window is under the notch: solid (glass would show the desktop), may tuck away
   const [tucked, setTucked] = useState(false);
   const [wake, setWake] = useState(0); // the mouse touched the top edge: come back, tuck again later if not used
   const [status, setStatus] = useState<IslandStatus | null>(null);
-  const [timerEnd, setTimerEnd] = useState<number | null>(() => { const v = Number(localStorage.getItem(TIMER_KEY)); return v > Date.now() ? v : null; });
+  const [timerEnd, setTimerEnd] = useState<number | null>(() => { if (preview) return preview.timerEnd ?? null; const v = Number(localStorage.getItem(TIMER_KEY)); return v > Date.now() ? v : null; });
   const [ring, setRing] = useState(false); // the timer just ended
   const [plugFlash, setPlugFlash] = useState(false);
   // A moment in the closed notch when the keyboard language, Caps Lock or the volume changes.
   type Pop = { kind: "lang"; lang: string } | { kind: "caps"; on: boolean } | { kind: "vol"; level: number; muted: boolean };
-  const [pop, setPop] = useState<(Pop & { n: number }) | null>(null);
+  const [popHere, setPop] = useState<(Pop & { n: number }) | null>(null);
+  const pop = preview ? (preview.pop ? { ...preview.pop, n: 1 } : null) : popHere;
   const popTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const flash = (p: Pop) => { clearTimeout(popTimer.current); setPop((o) => ({ ...p, n: (o?.n ?? 0) + 1 })); popTimer.current = setTimeout(() => setPop(null), 1500); };
   const [vol, setVol] = useState<IslandVolume | null>(null);
@@ -115,10 +162,11 @@ export function IslandView() {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
-    document.documentElement.classList.add("desktop-view");
-    const offs = [island.onInfo(setInfo), island.onHidden(setHidden), island.onOver(setOver), island.onLeave(() => setOpen(false))];
-    void island.info().then(setInfo);
+    if (!preview) document.documentElement.classList.add("desktop-view");
+    const offs = [api.onInfo(setInfo), api.onHidden(setHidden), api.onOver(setOver), api.onLeave(() => setOpen(false))];
+    void api.info().then(setInfo);
     return () => offs.forEach((o) => void o.then((f) => f()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount (the preview remounts it for a new example)
   }, []);
 
   // Tucked away over apps after a few quiet seconds; the mouse at the top edge brings it back (a thin strip stays).
@@ -131,7 +179,7 @@ export function IslandView() {
   }, [autoHide, wake]);
   const show = info ? showOf(info.look) : null;
   const wantStatus = !!show && (show.battery || show.privacy);
-  const askStatus = () => void island.status(!!show?.battery, !!show?.privacy).then((v) => setStatus((old) => {
+  const askStatus = () => void api.status(!!show?.battery, !!show?.privacy).then((v) => setStatus((old) => {
     if (v.battery?.plugged && old?.battery && !old.battery.plugged) { setPlugFlash(true); setTimeout(() => setPlugFlash(false), 4000); }
     return v;
   })).catch(() => {});
@@ -159,11 +207,11 @@ export function IslandView() {
   const setVolHere = (v: IslandVolume) => { volHeld.current = Date.now(); setVol(v); };
   useEffect(() => {
     if (!open || hidden) return;
-    const get = () => { if (Date.now() - volHeld.current > 1200) void island.volume().then(setVol).catch(() => {}); };
+    const get = () => { if (Date.now() - volHeld.current > 1200) void api.volume().then(setVol).catch(() => {}); };
     get();
     const t = setInterval(get, 700);
     return () => clearInterval(t);
-  }, [open, hidden]);
+  }, [open, hidden, api]);
   // Keyboard language, Caps Lock and the volume: one light Rust thread watches them and says when one changes; the
   // closed notch shows a moment. A volume change made here (slider, wheel) is not shown again.
   const wantKeys = !!show?.keys, wantVol = !!show?.volumePop;
@@ -188,26 +236,37 @@ export function IslandView() {
       if (wantVol && moved && !openRef.current && Date.now() - volHeld.current > 1200) flash({ kind: "vol", level: vol.level, muted: vol.muted });
       lastVol = vol;
     };
-    const offs = [island.onKeys(seen), island.onVolume(heard)];
+    const offs = [api.onKeys(seen), api.onVolume(heard)];
     let stop = false;
-    if (isTauri()) void island.keysWatch(true, wantVol);
+    if (isTauri()) void api.keysWatch(true, wantVol);
     else {
       // Browser preview: sample readings from the address.
-      const get = () => { if (stop) return; void island.keys().then(seen).catch(() => {}); if (wantVol) void island.volume().then((x) => x && heard(x)).catch(() => {}); };
+      const get = () => { if (stop) return; void api.keys().then(seen).catch(() => {}); if (wantVol) void api.volume().then((x) => x && heard(x)).catch(() => {}); };
       get();
       const t = setInterval(get, 250);
       return () => { stop = true; clearInterval(t); offs.forEach((o) => void o.then((f) => f())); };
     }
-    return () => { stop = true; void island.keysWatch(false); offs.forEach((o) => void o.then((f) => f())); };
+    return () => { stop = true; void api.keysWatch(false); offs.forEach((o) => void o.then((f) => f())); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hidden, wantKeys, wantVol]);
   useEffect(() => () => clearTimeout(popTimer.current), []);
-  const ask = () => void island.media().then(setMedia).catch(() => setMedia(null));
+  // When the song's position was read, so it moves on between readings (and a seek shows at once).
+  const mediaAt = useRef(0);
+  const seekHeld = useRef<{ secs: number; at: number } | null>(null);
+  const ask = () => void api.media().then((m) => { mediaAt.current = Date.now(); setMedia(m); }).catch(() => setMedia(null));
+  const [, tick] = useState(0);
+  const moving = open && !!media?.playing && (media?.duration ?? 0) > 0;
+  useEffect(() => {
+    if (!moving) return;
+    const t = setInterval(() => tick((n) => n + 1), 500);
+    return () => clearInterval(t);
+  }, [moving]);
   useEffect(() => {
     if (hidden) return; // a game is running: no polling
     ask();
     const t = setInterval(ask, open ? 1000 : 4000);
     return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ask reads through api, fixed per mount
   }, [hidden, open]);
 
   // The cover often arrives a moment after the title, so it is asked for again. It is shown only for its own song.
@@ -217,11 +276,11 @@ ${media.artist}` : "";
   useEffect(() => {
     if (!track || hidden) return;
     let stop = false;
-    const get = () => void island.art().then((a) => { if (!stop) setArt((old) => (a && a.url === old?.url && a.title === old.title && a.artist === old.artist ? old : a)); }).catch(() => {});
+    const get = () => void api.art().then((a) => { if (!stop) setArt((old) => (a && a.url === old?.url && a.title === old.title && a.artist === old.artist ? old : a)); }).catch(() => {});
     get();
     const ts = [1000, 3000, 8000].map((t) => setTimeout(get, t));
     return () => { stop = true; ts.forEach(clearTimeout); };
-  }, [track, hidden]);
+  }, [track, hidden, api]);
   const coverUrl = art && media && art.title === media.title && art.artist === media.artist ? art.url : null;
 
   const mode = info?.mode ?? "island";
@@ -237,8 +296,10 @@ ${media.artist}` : "";
   const batKeep = !open && !badge && !!show?.batteryAlways && bat ? bat : null;
   const tools = timerOn || micKnown || !!bat;
   // The notch's grid puts an 8 px gap before the row, the island's column does not: measured row height.
-  const extra = (open && tools ? (mode === "notch" ? 46 : 40) : 0) + (open && vol ? 34 : 0);
-  const shape = shapeOf(mode, open, media, !!info?.weather, !!coverUrl, extra, badge ? 64 : batKeep ? 62 : 0);
+  const extra = (open && tools ? (mode === "notch" ? 46 : 40) : 0) + (open && vol ? 34 : 0) + (open && media && media.duration > 0 ? (mode === "notch" ? SEEK_H + 8 : SEEK_H + 6) : 0);
+  // Closed notch, something playing: its title in the middle, as the island shows it (the notch grows to make room).
+  const notchSong = mode === "notch" && !open && !badge && !!media?.playing && !!media.title;
+  const shape = shapeOf(mode, open, media, !!info?.weather, !!coverUrl, extra, (badge ? 64 : batKeep ? 62 : 0) + (notchSong ? 150 : 0));
   // The window is cut to the shape (clicks beside it reach the desktop): wider before the animation, tight again after it.
   const win = useRef({ w: 0, h: 0 });
   const hasInfo = !!info;
@@ -246,19 +307,19 @@ ${media.artist}` : "";
     if (!hasInfo) return;
     // Tucked: the window itself shrinks to a thin see-through strip, so nothing of the notch can stay on screen.
     const need = { w: shape.w + EAR * 2, h: tucked ? 4 : shape.h + shape.top + 2 };
-    const set = (w: number, h: number) => { win.current = { w, h }; void island.size(w, h); };
+    const set = (w: number, h: number) => { win.current = { w, h }; void api.size(w, h); };
     clearTimeout(timer.current);
     set(Math.max(need.w, win.current.w), Math.max(need.h, win.current.h));
     timer.current = setTimeout(() => set(need.w, need.h), 420);
     return () => clearTimeout(timer.current);
-  }, [hasInfo, shape.w, shape.h, shape.top, tucked]);
-  useEffect(() => { if (hidden) setOpen(false); }, [hidden]);
+  }, [hasInfo, shape.w, shape.h, shape.top, tucked, api]);
+  useEffect(() => { if (hidden) setOpen(false); }, [hidden]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!info) return null;
   const here = inZone(now, info.tz); // the picked clock's city, else this PC's time
   const t = clockParts(here, info.hour12);
   const w = info.weather;
-  const press = (k: "prev" | "toggle" | "next") => void island.press(k).then(() => setTimeout(ask, 300));
+  const press = (k: "prev" | "toggle" | "next") => void api.press(k).then(() => setTimeout(ask, 300));
   const time = <b dir="ltr">{t.h}:{t.m}</b>;
   const sky = w && <span className="isl-sky"><SkyIcon sky={skyOf(w.code)} day={w.day} />{degrees(w.temp, info.fahrenheit)}</span>;
   const bars = media?.playing && !hidden && <Bars />;
@@ -291,15 +352,22 @@ ${media.artist}` : "";
       {bat && batView(bat)}
       {micKnown && <button className={`isl-tool ${status!.micMuted ? "off" : ""} ${mic.length ? "live" : ""}`} title={mic.length ? mic.join(", ") : ""}
         aria-label={status!.micMuted ? tr("Unmute microphone", undefined, info.lang) : tr("Mute microphone", undefined, info.lang)}
-        onClick={() => void island.micMute(!status!.micMuted).then(() => askStatus())}><Icon d={status!.micMuted ? "micOff" : "mic"} /></button>}
+        onClick={() => void api.micMute(!status!.micMuted).then(() => askStatus())}><Icon d={status!.micMuted ? "micOff" : "mic"} /></button>}
       {timerOn && (timerEnd
         ? <button className="isl-tool wide" aria-label={tr("Stop timer", undefined, info.lang)} onClick={() => startTimer(null)}><Icon d="stop" /><bdi dir="ltr">{left(timerEnd - now.getTime())}</bdi></button>
         : <span className="isl-timers"><Icon d="timer" />{[5, 15, 25].map((m) => <button key={m} className="isl-tool" onClick={() => startTimer(m)}><bdi dir="ltr">{m}</bdi></button>)}</span>)}
     </div>
   );
   const volRow = open && vol && <VolumeRow vol={vol} setVol={setVolHere} lang={info.lang} />;
+  // The song's position: as last read plus the time since while playing; right after a seek, the new point (the app
+  // reports it a moment later).
+  const sincePlay = (from: number) => (media?.playing ? (Date.now() - from) / 1000 : 0);
+  const held = seekHeld.current && Date.now() - seekHeld.current.at < 2500 ? seekHeld.current : null;
+  const songAt = media ? Math.min(media.duration, held ? held.secs + sincePlay(held.at) : media.position + sincePlay(mediaAt.current)) : 0;
+  const seek = (secs: number) => { seekHeld.current = { secs, at: Date.now() }; tick((n) => n + 1); void api.seek(secs).then(() => setTimeout(ask, 400)).catch(() => {}); };
+  const seekRow = open && media && media.duration > 0 && <SeekRow at={songAt} length={media.duration} seekable={media.seekable} onSeek={seek} lang={info.lang} />;
   // The mouse wheel over the open notch / island turns the sound up or down.
-  const onWheel = (e: WheelEvent) => { if (!open || !vol) return; const l = Math.min(1, Math.max(0, (vol.muted ? 0 : vol.level) - Math.sign(e.deltaY) * 0.02)); setVolHere({ level: l, muted: false }); sendVolume(l); };
+  const onWheel = (e: WheelEvent) => { if (!open || !vol) return; const l = Math.min(1, Math.max(0, (vol.muted ? 0 : vol.level) - Math.sign(e.deltaY) * 0.02)); setVolHere({ level: l, muted: false }); sendVolume(l, api); };
   const glass = info.look.glass && !over;
   const clear = !!info.look.clear && !over; // over an app, no background would lose the text: solid instead // over an app, glass would show the desktop behind it: solid instead
   const quiet = !w && !media && <div className="isl-place" dir="auto">{tr("Nothing playing", undefined, info.lang)}</div>;
@@ -308,13 +376,14 @@ ${media.artist}` : "";
     <div className={`isl ${mode} ${open ? "open" : ""} ${glass ? "glass" : ""} ${clear ? "clear" : ""} ${ring ? "ringing" : ""} ${tucked ? "tucked" : ""} ${charging ? "charging" : ""}`} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} onWheel={onWheel}
       // Glass over an app turns solid: its colour then covers fully (its own opacity is only the tint strength).
       style={{ ["--isl" as string]: clear ? "transparent" : rgba(info.look.color, (info.look.glass || info.look.clear) && !glass ? 1 : info.look.opacity), ["--t" as string]: glass ? info.look.opacity : 1, ["--top" as string]: `${-shape.top}px`, color: info.look.text, width: shape.w, height: shape.h, marginTop: shape.top }}>
+      {mode === "island" && <i className="isl-gap" aria-hidden />}
       {glass && <IslandGlass backdrop={info.backdrop ?? null} />}
       {charging && <span className="isl-charge" aria-hidden />}
       <div className="isl-in" key={mode + open}>
-        {!open && mode === "notch" && <><span className="isl-side">{dots}{time}</span><span className="isl-side end">{badgeEl}{batKeep && batView(batKeep)}{bars}{bars && cover}{!badgeEl && (sky || (!bars && day))}</span></>}
+        {!open && mode === "notch" && <><span className="isl-side">{dots}{time}</span>{notchSong && <span className="isl-song mid"><em dir="auto">{media!.title}</em></span>}<span className="isl-side end">{badgeEl}{batKeep && batView(batKeep)}{bars}{bars && cover}{!badgeEl && (sky || (!bars && day))}</span></>}
         {!open && mode === "island" && <>{dots}{media?.playing && cover}{time}{batKeep && batView(batKeep)}{badgeEl ?? (media?.playing ? <span className="isl-song"><em dir="auto">{media.title}</em></span> : sky)}{bars}</>}
-        {open && mode === "notch" && <><div className="isl-col">{time}{date}</div><div className="isl-col end">{sky}{place}{quiet}</div>{song}{volRow}{toolRow}</>}
-        {open && mode === "island" && <><div className="isl-row">{dots}{time}{date}{sky}</div>{place}{quiet}{song}{volRow}{toolRow}</>}
+        {open && mode === "notch" && <><div className="isl-col">{time}{date}</div><div className="isl-col end">{sky}{place}{quiet}</div>{song}{seekRow}{volRow}{toolRow}</>}
+        {open && mode === "island" && <><div className="isl-row">{dots}{time}{date}{sky}</div>{place}{quiet}{song}{seekRow}{volRow}{toolRow}</>}
       </div>
     </div>
   </>);

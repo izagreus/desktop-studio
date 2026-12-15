@@ -13,10 +13,12 @@ import { Icon } from "../../ui/icons";
 import { WidgetFace } from "../../ui/WidgetFace";
 import { KINDS, widgetLabel, WidgetSettings } from "../../ui/WidgetsPanel";
 import { panelCss } from "../../core/style";
-import { noGlass } from "../../core/widgets";
+import { noGlass, previewBox } from "../../core/widgets";
 import "../pages.css";
 import { openOwnLook } from "../appearance/openLook";
 import { CAT_OF, CATS, type Cat } from "./widgetCats";
+import { LivePreview, useRevealOnChange } from "../../shared/ui/preview";
+import { useHeroShot } from "../wallpapers/useHeroShot";
 
 /** What each widget does, for the Gallery. */
 const ABOUT: Record<WidgetKind, string> = {
@@ -60,6 +62,10 @@ export default function WidgetsPage() {
   const words = fold(q).split(/\s+/).filter(Boolean);
   const kinds = KINDS.filter((k) => cat === "all" || CAT_OF[k.id] === cat).filter((k) => !words.length || words.every((w) => fold(`${t(k.label)} ${k.label} ${t(ABOUT[k.id])} ${ABOUT[k.id]}`).includes(w)));
   const current = s.widgets.find((w) => w.id === sel) ?? s.widgets[0] ?? null;
+  // At the size it has on the desktop (the preview zooms it to fit; "1:1" shows it at that size).
+  const live = current ? previewBox(current, { w: 4000, h: 4000 }) : { w: 0, h: 0 };
+  const shot = useHeroShot(s.wallpaper, s.weActive);
+  useRevealOnChange(tab === "active" ? current?.id : null, () => document.querySelector("[data-list='widgets'] [aria-selected='true']"));
   useEffect(() => { if (tab === "active" && current && current.id !== sel) setSel(current.id); }, [tab, current, sel, setSel]);
 
   const add = (kind: WidgetKind) => {
@@ -106,7 +112,7 @@ export default function WidgetsPage() {
       ) : s.widgets.length && current ? (
         <div className="sh-split">
           <div className="sh-side">
-            <div className="ds-list" role="listbox" aria-label={t("Widgets on your desktop")}>
+            <div className="ds-list" data-list="widgets" role="listbox" aria-label={t("Widgets on your desktop")}>
               {s.widgets.map((w) => (
                 <button key={w.id} type="button" role="option" aria-selected={w.id === current.id} className="sh-item" style={{ ["--c" as string]: w.color }} onClick={() => setSel(w.id)}>
                   <span className="sh-item-ico"><Icon name={w.kind} size={16} /></span>
@@ -118,12 +124,19 @@ export default function WidgetsPage() {
           </div>
           <div className="sh-detail">
             <div className="sh-detail-head"><span className="sh-item-ico" style={{ ["--c" as string]: current.color }}><Icon name={current.kind} size={20} /></span><h2 className="ds-t-panel ds-grow">{widgetLabel(current)}</h2></div>
-            <div className="wg-live" style={noGlass(current) ? undefined : panelCss(s.styleFor("w:" + current.id), current.color, 1, { w: 360, h: 200 })}>
-              <WidgetFace w={current} weather={current.place && s.weather[weatherKey(current.place)]} />
-            </div>
-            <div className="sh-legacy">
-              <WidgetSettings s={s} w={current} onStyle={() => openOwnLook(write, nav.go, widgetKey(current.id))} onRemoved={() => setSel(null)} />
-            </div>
+            <div className="sh-work"><div className="sh-work-in">
+              {/* The face at its desktop proportions (a folded folder is one row), with the widget's own look. key: a
+                  new widget never shows the last one's face for a moment. */}
+              <LivePreview page="widgets" natural={live} background={shot?.kind === "image" ? { backgroundImage: `url("${shot.url}")` } : undefined} video={shot?.kind === "video" ? shot.url : undefined}>
+                {/* inert: a picture only. Its sliders, rows and buttons never change the sound or open a file. */}
+                <div key={current.id} className="wg-live-box" {...{ inert: "" }} style={{ width: live.w, height: live.h, ...(noGlass(current) ? {} : panelCss(s.styleFor("w:" + current.id), current.color, 1, live)) }}>
+                  <WidgetFace w={current} preview weather={current.place && s.weather[weatherKey(current.place)]} />
+                </div>
+              </LivePreview>
+              <div className="sh-edit sh-legacy">
+                <WidgetSettings s={s} w={current} onStyle={() => openOwnLook(write, nav.go, widgetKey(current.id))} onRemoved={() => setSel(null)} />
+              </div>
+            </div></div>
           </div>
         </div>
       ) : (

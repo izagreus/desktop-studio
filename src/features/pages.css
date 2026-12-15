@@ -25,6 +25,7 @@
 .shell .wg-cal { display: grid; grid-template-columns: repeat(7, 10px); gap: 4px; }
 .shell .wg-cal i { width: 10px; height: 8px; border-radius: 2px; background: rgba(255, 255, 255, .35); }
 .shell .wg-live { position: relative; min-height: 200px; display: grid; place-items: center; border-radius: var(--r-panel); background: linear-gradient(160deg, #2c4a7a, #1a2340 60%, #0f1526); color: #fff; padding: 16px; overflow: hidden; }
+.shell .wg-live-box { position: relative; max-width: 100%; border-radius: 14px; overflow: hidden; }
 
 /* ---------- Notch & Island ---------- */
 .shell .is-stage { position: relative; height: 240px; border-radius: var(--r-panel); background: linear-gradient(160deg, #3a5f96, #1a2340 60%, #0f1526) center / cover; border: 1px solid var(--border-1); overflow: hidden; display: flex; justify-content: center; }
@@ -89,8 +90,8 @@
 .shell .is-txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .shell .is-mono { font-variant-numeric: tabular-nums; }
 .shell .is-art { width: 30px; height: 30px; border-radius: 8px; flex: none; background: linear-gradient(135deg, #f29f58, #ab2fa8); }
-.shell .is-bar { flex: 1; min-width: 60px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--is-fg) 25%, transparent); overflow: hidden; }
-.shell .is-bar > i { display: block; height: 100%; background: var(--is-fg); }
+.shell .is-prog { flex: 1; min-width: 60px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--is-fg) 25%, transparent); overflow: hidden; }
+.shell .is-prog > i { display: block; height: 100%; background: var(--is-fg); }
 .shell .is-eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; margin-inline-start: auto; }
 .shell .is-eq > i { width: 3px; background: currentColor; border-radius: 1px; }
 .shell .is-eq > i:nth-child(1) { height: 60%; } .shell .is-eq > i:nth-child(2) { height: 100%; } .shell .is-eq > i:nth-child(3) { height: 45%; } .shell .is-eq > i:nth-child(4) { height: 80%; }
@@ -109,4 +110,43 @@
 .shell .is-play { width: 0; height: 0; border-block: 8px solid transparent; border-inline-start: 13px solid currentColor; }
 .shell .is-skip { width: 0; height: 0; border-block: 6px solid transparent; border-inline-end: 9px solid currentColor; box-shadow: -3px 0 0 0 currentColor; opacity: .85; }
 .shell .is-skip.next { border-inline-end: 0; border-inline-start: 9px solid currentColor; box-shadow: 3px 0 0 0 currentColor; }
-.shell .is-media .is-bar { flex: none; width: 100%; }
+.shell .is-media .is-prog { flex: none; width: 100%; }
+
+/* ---- Live Preview: next to the settings on a wide window, a compact strip on top on a narrow one; always in view ---- */
+.shell .sh-work { container-type: inline-size; min-width: 0; }
+.shell .sh-work-in { display: grid; gap: var(--sp-5, 20px); align-items: start; }
+.shell .sh-edit { min-width: 0; display: grid; gap: 22px; align-content: start; }
+.shell .lp { position: sticky; top: 0; z-index: 3; display: grid; gap: 0; min-width: 0; border: 1px solid var(--border-1); border-radius: var(--r-panel); background: var(--surface-1); overflow: hidden; box-shadow: var(--shadow-1); }
+.shell .lp-bar { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 12px; min-height: 36px; border-bottom: 1px solid var(--border-1); }
+.shell .lp.folded .lp-bar { border-bottom: 0; }
+.shell .lp-title { flex: 1; min-width: 0; font-size: var(--fs-desc); font-weight: var(--fw-medium); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell .lp-pct { font-size: var(--fs-min, 12px); color: var(--text-3); font-variant-numeric: tabular-nums; min-width: 4ch; text-align: end; }
+.shell .lp-actual { height: 28px; min-width: 34px; padding: 0 6px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-2); font: inherit; font-size: var(--fs-min, 12px); font-weight: var(--fw-medium); cursor: pointer; }
+.shell .lp-actual:hover { background: var(--hover-1); color: var(--text-1); }
+.shell .lp-actual[aria-pressed="true"] { background: var(--accent-softer); color: var(--accent); }
+.shell .lp-actual:focus-visible { box-shadow: var(--focus-ring); outline: none; }
+.shell .lp-fold svg { transition: transform var(--dur-fast, .15s); }
+.shell .lp.folded .lp-fold svg { transform: rotate(-90deg); }
+.shell .lp-stage { position: relative; height: 190px; background: linear-gradient(160deg, #2c4a7a, #1a2340 60%, #0f1526) center / cover; color: #fff; }
+.shell .lp-scroll { position: absolute; inset: 0; overflow: auto; display: grid; place-items: center; padding: 12px; overscroll-behavior: contain; }
+.shell .lp-size { position: relative; flex: none; }
+.shell .lp-content { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.shell .lp-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+/* Wide enough for two columns: settings on one side, the preview sticky on the other and taller. */
+@container (min-width: 720px) {
+  .shell .sh-work-in { grid-template-columns: minmax(0, 1fr) minmax(300px, 44%); }
+  .shell .sh-work-in > .lp { grid-column: 2; grid-row: 1; top: 12px; }
+  .shell .sh-work-in > .sh-edit { grid-column: 1; grid-row: 1; }
+  .shell .lp-stage { height: clamp(240px, calc(100vh - 260px), 560px); }
+}
+.shell[data-motion="off"] .lp-fold svg { transition: none; }
+/* Notch & Island preview: the real notch drawn at the top middle of a slice of the screen. */
+.shell .is-pv { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; color: #fff; pointer-events: none; }
+.shell .is-pv .isl-reveal { display: none; }
+.shell .is-pv .is-off { margin: auto; }
+/* Groups page preview: the group's glass box with its icons, drawn as on the desktop. */
+.shell .gp-pv { position: relative; color: #fff; }
+.shell .gp-pv .dl-panel { position: absolute; }
+.shell .gp-pv-icon { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 8px; box-sizing: border-box; font-size: 11px; text-align: center; text-shadow: 0 1px 2px rgba(0, 0, 0, .8); }
+.shell .gp-pv-icon span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 3px; }
+.shell .gp-pv-empty { position: absolute; display: grid; place-items: center; margin: 6px; border: 1.5px dashed rgba(255, 255, 255, .45); border-radius: 10px; font-size: 12px; opacity: .85; }

@@ -156,8 +156,9 @@ function WeatherFace({ w, data, now }: { w: Widget; data?: Weather; now: Date })
   );
 }
 
-/** `pinned`: on the live desktop, a widget used with the mouse is drawn by its own window on top (PinView); here only its glass. */
-export function WidgetFace({ w: own, weather, paused, pinned }: { w: Widget; weather?: Weather; paused?: () => boolean; pinned?: boolean }) {
+/** `pinned`: on the live desktop, a widget used with the mouse is drawn by its own window on top (PinView); here only its glass.
+ *  `preview`: drawn in the Studio's Live Preview: it reads less often (the desktop window keeps the live one). */
+export function WidgetFace({ w: own, weather, paused, pinned, preview }: { w: Widget; weather?: Weather; paused?: () => boolean; pinned?: boolean; preview?: boolean }) {
   // Every widget speaks the app's language (Settings → Language); a language saved on a widget by older versions is ignored.
   const w = { ...own, lang: getLang() };
   const now = useNow(w.kind === "clock" && !!w.seconds && w.face !== "words", paused);
@@ -165,7 +166,7 @@ export function WidgetFace({ w: own, weather, paused, pinned }: { w: Widget; wea
   return (
     <div className={`w-face ${w.plain ? "plain" : ""}`} style={{ color: w.text }}>
       <ErrorBoundary name={`widget:${w.kind}`} resetKey={own}>
-        {w.kind === "clock" ? <Clock w={w} now={now} /> : w.kind === "calendar" ? <Calendar w={w} now={now} /> : w.kind === "folder" ? <FolderFace w={w} paused={paused} /> : w.kind === "note" ? <NoteFace w={w} /> : w.kind === "usage" ? <UsageFace w={w} paused={paused} /> : w.kind === "specs" ? <SpecsFace w={w} /> : w.kind === "mixer" ? <MixerFace w={w} paused={paused} /> : <WeatherFace w={w} data={weather} now={now} />}
+        {w.kind === "clock" ? <Clock w={w} now={now} /> : w.kind === "calendar" ? <Calendar w={w} now={now} /> : w.kind === "folder" ? <FolderFace w={w} paused={paused} /> : w.kind === "note" ? <NoteFace w={w} /> : w.kind === "usage" ? <UsageFace w={w} paused={paused} /> : w.kind === "specs" ? <SpecsFace w={w} /> : w.kind === "mixer" ? <MixerFace w={w} paused={paused} every={preview ? 5000 : undefined} /> : <WeatherFace w={w} data={weather} now={now} />}
       </ErrorBoundary>
     </div>
   );

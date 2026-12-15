@@ -48,4 +48,6 @@ export function useIslandSync(i: IslandInputs) {
     if (desktopLayer.available()) void island.set(info).catch((e) => onError(t("The island could not be shown: {e}", { e: String(e) })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+  // What the notch is told: the Studio's preview draws it from the same object, so both show the same thing.
+  return info;
 }
