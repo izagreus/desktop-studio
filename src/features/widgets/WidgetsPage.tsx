@@ -32,17 +32,43 @@ const ABOUT: Record<WidgetKind, string> = {
   mixer: "The volume of each app that plays sound",
 };
 
-/** A drawn sketch of each widget: shapes only, no made-up numbers, so a preview never looks like real data. */
+/** A drawn sketch of each widget, shaped like the real one: shapes only, no made-up numbers, so a preview never looks
+ *  like real data. Cheap on purpose: no live widget runs in the gallery. */
 function Sketch({ kind }: { kind: WidgetKind }) {
-  const bars = (n: number) => Array.from({ length: n }, (_, i) => <i key={i} style={{ ["--w" as string]: `${[72, 46, 88, 58, 34, 66][i % 6]}%` }} />);
+  const w = (i: number) => ({ ["--w" as string]: `${[72, 46, 88, 58, 34, 66][i % 6]}%` });
+  const rows = (k: number, row: (i: number) => JSX.Element) => Array.from({ length: k }, (_, i) => row(i));
   return (
     <div className={`wg-sketch wg-${kind}`} aria-hidden>
-      <Icon name={kind} size={30} />
-      {kind === "usage" || kind === "specs" || kind === "folder" || kind === "mixer" ? <div className="wg-lines">{bars(kind === "mixer" ? 3 : 4)}</div> : null}
-      {kind === "calendar" && <div className="wg-cal">{Array.from({ length: 21 }, (_, i) => <i key={i} />)}</div>}
+      {kind === "calendar" ? (
+        <div className="wk-cal"><i className="wk-bar" style={w(1)} /><div className="wk-days">{Array.from({ length: 35 }, (_, i) => <i key={i} className={i === 17 ? "on" : undefined} />)}</div></div>
+      ) : kind === "weather" ? (
+        <div className="wk-weather"><div className="wk-now"><Icon name="weather" size={34} /><span><i className="wk-big" /><i className="wk-bar" style={w(4)} /></span></div>
+          <div className="wk-week">{rows(4, (i) => <span key={i}><i className="wk-dot" /><i className="wk-bar" /></span>)}</div></div>
+      ) : kind === "folder" ? (
+        <div className="wk-list"><div className="wk-head"><Icon name="folder" size={14} /><i className="wk-bar" style={w(1)} /></div>
+          {rows(4, (i) => <div key={i} className="wk-row"><i className="wk-file" /><i className="wk-bar" style={w(i)} /></div>)}</div>
+      ) : kind === "usage" ? (
+        <div className="wk-list">{rows(4, (i) => <div key={i} className="wk-row"><i className="wk-label" /><i className="wk-track"><b style={w(i + 2)} /></i></div>)}</div>
+      ) : kind === "specs" ? (
+        <div className="wk-list">{rows(3, (i) => <div key={i} className="wk-row"><i className="wk-chip" /><span className="wk-two"><i className="wk-bar" style={w(i + 2)} /><i className="wk-bar wk-dim" style={w(i + 4)} /></span></div>)}</div>
+      ) : kind === "mixer" ? (
+        <div className="wk-list">{rows(3, (i) => <div key={i} className="wk-row"><i className="wk-app" /><i className="wk-track"><b style={w(i)} /><u style={w(i)} /></i></div>)}</div>
+      ) : <Icon name={kind} size={30} />}
     </div>
   );
 }
+
+/** What each widget lets you change, shown under its description (names of its settings, as on its settings page). */
+const OPTIONS: Record<WidgetKind, string[]> = {
+  clock: ["Clock face", "Seconds", "Time in another city"],
+  calendar: ["Hijri date"],
+  weather: ["City", "Fahrenheit"],
+  folder: ["Folder", "Sort by"],
+  note: ["Checklist", "Text color"],
+  usage: ["Update every"],
+  specs: ["Copy all"],
+  mixer: ["Choose apps"],
+};
 
 /** Live faces that read nothing from the PC are shown as they are; the others as a sketch. */
 const LIVE_PREVIEW: WidgetKind[] = ["clock", "note"];
@@ -101,6 +127,7 @@ export default function WidgetsPage() {
                     <div className="wg-body">
                       <div className="wg-title"><h3 className="ds-t-section">{t(k.label)}</h3>{n > 0 && <Badge kind="success"><Icon name="check" size={12} />{t("{n} on desktop", { n })}</Badge>}</div>
                       <p className="ds-t-desc">{t(ABOUT[k.id])}</p>
+                      <ul className="wg-opts" aria-label={t("Settings")}>{["Size", "Color", ...OPTIONS[k.id]].map((o) => <li key={o}>{t(o)}</li>)}</ul>
                       <Button kind={n ? "default" : "primary"} icon="plus" onClick={() => add(k.id)} disabled={s.busy}>{n ? t("Add another") : t("Add")}</Button>
                     </div>
                   </article>

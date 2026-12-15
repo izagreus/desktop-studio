@@ -20,10 +20,37 @@
 .shell .wg-body .ds-btn { justify-self: start; }
 .shell .wg-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .shell .wg-sketch { display: grid; gap: 10px; justify-items: center; opacity: .9; }
-.shell .wg-lines { display: grid; gap: 6px; width: 140px; }
-.shell .wg-lines i { display: block; height: 6px; border-radius: 3px; width: var(--w); background: rgba(255, 255, 255, .55); }
-.shell .wg-cal { display: grid; grid-template-columns: repeat(7, 10px); gap: 4px; }
-.shell .wg-cal i { width: 10px; height: 8px; border-radius: 2px; background: rgba(255, 255, 255, .35); }
+/* Gallery sketches: the shape of each real widget, in light strokes. */
+.shell .wg-sketch i, .shell .wg-sketch b, .shell .wg-sketch u { display: block; }
+.shell .wk-bar { height: 6px; border-radius: 3px; width: var(--w, 60%); background: rgba(255, 255, 255, .55); }
+.shell .wk-dim { background: rgba(255, 255, 255, .3); }
+.shell .wk-list { display: grid; gap: 7px; width: 160px; }
+.shell .wk-row { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px; }
+.shell .wk-head { display: flex; align-items: center; gap: 6px; padding-block-end: 2px; border-block-end: 1px solid rgba(255, 255, 255, .18); }
+.shell .wk-head .wk-bar { flex: 1; }
+.shell .wk-file { width: 10px; height: 12px; border-radius: 2px; background: rgba(255, 255, 255, .45); }
+.shell .wk-label { width: 26px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .4); }
+.shell .wk-track { position: relative; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .18); }
+.shell .wk-track b { height: 100%; width: var(--w); border-radius: 3px; background: var(--accent, #3d8bff); }
+.shell .wk-track u { position: absolute; inset-block-start: -3px; inset-inline-start: calc(var(--w) - 6px); width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+.shell .wk-chip { width: 18px; height: 18px; border-radius: 5px; background: rgba(255, 255, 255, .3); }
+.shell .wk-app { width: 14px; height: 14px; border-radius: 50%; background: rgba(255, 255, 255, .45); }
+.shell .wk-two { display: grid; gap: 4px; }
+.shell .wk-cal { display: grid; gap: 7px; width: 132px; }
+.shell .wk-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.shell .wk-days i { height: 9px; border-radius: 2px; background: rgba(255, 255, 255, .28); }
+.shell .wk-days i.on { background: var(--accent, #3d8bff); }
+.shell .wk-weather { display: grid; gap: 10px; width: 160px; }
+.shell .wk-now { display: flex; align-items: center; gap: 12px; }
+.shell .wk-now span { display: grid; gap: 6px; flex: 1; }
+.shell .wk-big { height: 14px; width: 48px; border-radius: 4px; background: rgba(255, 255, 255, .7); }
+.shell .wk-week { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.shell .wk-week span { display: grid; gap: 4px; justify-items: center; }
+.shell .wk-dot { width: 10px; height: 10px; border-radius: 50%; background: rgba(255, 255, 255, .5); }
+.shell .wk-week .wk-bar { width: 100%; }
+/* What each widget lets you change. */
+.shell .wg-opts { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.shell .wg-opts li { font-size: 11px; line-height: 1.4; padding: 1px 8px; border-radius: var(--r-pill); border: 1px solid var(--border-1); color: var(--text-2); }
 .shell .wg-live { position: relative; min-height: 200px; display: grid; place-items: center; border-radius: var(--r-panel); background: linear-gradient(160deg, #2c4a7a, #1a2340 60%, #0f1526); color: #fff; padding: 16px; overflow: hidden; }
 .shell .wg-live-box { position: relative; max-width: 100%; border-radius: 14px; overflow: hidden; }
 
