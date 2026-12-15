@@ -156,7 +156,12 @@ css.textContent = `
 document.head.append(css);
 
 let touched = false;
-export function arrange(to = true) { tidy = to; draw(!calm.matches); }
+let moving = 0;
+export function arrange(to = true) {
+  tidy = to;
+  desk.classList.add("moving"); clearTimeout(moving); moving = setTimeout(() => desk.classList.remove("moving"), 3400);
+  draw(!calm.matches);
+}
 cta.addEventListener("click", () => { touched = true; arrange(true); });
 seg.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; touched = true; arrange(b.dataset.v === "after"); });
 document.querySelector("[data-replay]").addEventListener("click", () => {

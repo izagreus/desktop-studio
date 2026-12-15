@@ -138,7 +138,7 @@ if (!calm.matches && "IntersectionObserver" in window) {
       most = Math.max(most, i);
     });
     box.classList.add("words");
-    box.style.setProperty("--after", `${Math.min(most, 8) * 70 + 260}ms`);
+    box.style.setProperty("--after", `${Math.min(most, 8) * 55 + 220}ms`);
     let k = 0;
     box.querySelectorAll("p, .ctas, .cta, ul, dl").forEach((el) => {
       if (!(h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) || el.parentElement.closest(".then")) return;
