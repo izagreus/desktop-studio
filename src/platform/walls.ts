@@ -20,7 +20,8 @@ export const walls = {
   openSite: (id: string) => call<void>("walls_open_site", { id }),
   /** A game or a maximised window hides the desktop on the layer's screen. */
   /** Nobody can see this screen's desktop now (a full-screen app, or a maximised window on it). */
-  covered: (at?: { x: number; y: number; w: number; h: number }) => (isTauri() ? call<boolean>("desktop_covered", { at: at ?? null }) : Promise.resolve(false)),
+  /** any: an open app window counts too, not only a maximised or full-screen one. */
+  covered: (at?: { x: number; y: number; w: number; h: number }, any = false) => (isTauri() ? call<boolean>("desktop_covered", { at: at ?? null, any }) : Promise.resolve(false)),
 };
 
 /** Same as Tauri's convertFileSrc on Windows; the app allows only files on the list. */

@@ -143,18 +143,18 @@ export function sceneThumb(id: string): string {
 
 type Screen = { x?: number; y?: number; w: number; h: number };
 /** Movement rests while nobody can see this screen's desktop. */
-function useCovered(active: boolean, at: Screen) {
+function useCovered(active: boolean, at: Screen, any = false) {
   const where = at.x === undefined || at.y === undefined ? undefined : { x: at.x, y: at.y, w: at.w, h: at.h };
   const key = where ? `${where.x},${where.y},${where.w},${where.h}` : "";
   const [covered, setCovered] = useState(false);
   useEffect(() => {
     if (!active) { setCovered(false); return; }
-    const ask = () => void walls.covered(where).then(setCovered).catch(() => {});
+    const ask = () => void walls.covered(where, any).then(setCovered).catch(() => {});
     ask();
-    const t = setInterval(ask, 2000);
+    const t = setInterval(ask, 3000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, key]);
+  }, [active, key, any]);
   return covered;
 }
 
@@ -181,10 +181,10 @@ function useAuto(screenH: number, playing = 1) {
 
 /** `playing`: how many screens play a moving wallpaper now (they share the graphics card). `side`: not the main screen;
  *  on a small PC its wallpaper stands still, so a second screen never doubles the work there. */
-export function WallpaperView({ wall, screen, still, playing, side }: { wall: Wallpaper; screen: Screen; still?: boolean; playing?: number; side?: boolean }) {
+export function WallpaperView({ wall, screen, still, playing, side, pauseAny }: { wall: Wallpaper; screen: Screen; still?: boolean; playing?: number; side?: boolean; pauseAny?: boolean }) {
   if (side && document.documentElement.classList.contains("lite")) still = true;
   const moves = !still && (wall.type === "scene" ? wall.moving : wall.video);
-  const covered = useCovered(moves, screen);
+  const covered = useCovered(moves, screen, pauseAny);
   const play = moves && !covered;
   const video = useRef<HTMLVideoElement>(null);
   const [failed, setFailed] = useState(false);

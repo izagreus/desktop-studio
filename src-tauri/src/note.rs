@@ -1,7 +1,7 @@
 //! The small box that opens over a note widget when it is double-clicked on the desktop: change its title and text,
 //! or delete it. The main window keeps the notes; this window only shows one and sends the changes back.
 //! Also opened by the quick-note shortcut (Ctrl+Alt+N) for a new note, from anywhere, without the main window.
-//! Built in the background at start (so the shortcut opens it at once), hidden (not closed) after use.
+//! Built the first time it is needed, hidden (not closed) after use.
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 /// Ctrl+Alt+N: a new note from anywhere.
@@ -23,11 +23,6 @@ fn ensure(app: &AppHandle) -> Option<WebviewWindow> {
         .focused(true)
         .build()
         .ok()
-}
-
-/// Builds the hidden note window ahead of time, so the first note opens without waiting for a webview.
-pub fn prewarm(app: &AppHandle) {
-    let _ = ensure(app);
 }
 
 /// Opens the box over the note (physical screen px). Off the main thread: making a webview from the thread that runs

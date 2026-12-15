@@ -14,7 +14,9 @@ export interface LayerScene {
   /** Icon-cell rect of each panel (monitor-local cells) and the grid size, for the edit overlay. */
   /** Widgets are in here too, with groupId "w:<id>" and the sizes they can take. */
   frames: { groupId: string; name: string; x: number; y: number; w: number; h: number; sizes?: Record<WidgetSize, { w: number; h: number }> }[];
-  widgets?: { widget: Widget; rect: Rect; style: PanelStyle; weather?: Weather }[];
+  /** `fit`: the glass is only this part of the widget's height (0..1), top first: a folder or mixer with little in it
+   *  shows no empty glass below (its cells stay reserved, so nothing moves). */
+  widgets?: { widget: Widget; rect: Rect; style: PanelStyle; weather?: Weather; fit?: number }[];
   /** The size of the grid, and how things meet the screen edges. */
   edges?: ScreenEdges;
   /** How many screens there are (the edit overlay says widgets can be dragged across). */
@@ -44,6 +46,8 @@ export interface LayerScene {
   playing?: number;
   /** Another screen than the main one: on a small PC its wallpaper stands still. */
   side?: boolean;
+  /** "Pause while apps are open": a moving wallpaper rests while any app window is open on its screen. */
+  pauseAny?: boolean;
 }
 
 export type LayerDrag = { groupId: string; x: number; y: number; w: number; h: number } | { groupId: string; reset: true };

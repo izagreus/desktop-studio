@@ -312,3 +312,60 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 }
+
+/// How a late answer from the main thread is logged: nothing, a hang, or (very long) most likely the PC sleeping.
+pub fn main_stall(ms: u128) -> Option<&'static str> {
+    match ms {
+        0..=1999 => None,
+        2000..=600_000 => Some("hang"),
+        _ => Some("slept"),
+    }
+}
+
+/// Hang watchdog for the main thread (it runs the windows and every non-async command). A ping is sent to it every
+/// second; no answer within 2 s is written to the log at once, and again with the full length when it answers.
+pub fn watch_main(app: tauri::AppHandle) {
+    spawn("hang-watch", move || loop {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let sent = std::time::Instant::now();
+        if app
+            .run_on_main_thread(move || {
+                let _ = tx.send(());
+            })
+            .is_err()
+        {
+            return; // the app is closing
+        }
+        match rx.recv_timeout(std::time::Duration::from_secs(2)) {
+            Ok(()) => continue,
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                tracing::warn!(target: "hang", "the main thread has not answered for 2 s");
+            }
+        }
+        if rx.recv().is_err() {
+            return;
+        }
+        let ms = sent.elapsed().as_millis();
+        match main_stall(ms) {
+            Some("slept") => tracing::info!(target: "hang", ms = ms as u64, "the main thread answered after {ms} ms (the PC most likely slept)"),
+            _ => tracing::warn!(target: "hang", ms = ms as u64, "the main thread answered again after {ms} ms"),
+        }
+        // No flush() here: it ends the log (it is for the app quitting). The log writer sends lines on its own.
+    });
+}
+
+#[cfg(test)]
+mod watch_tests {
+    use super::main_stall;
+
+    #[test]
+    fn only_long_answers_are_logged() {
+        assert_eq!(main_stall(30), None);
+        assert_eq!(main_stall(1999), None);
+        assert_eq!(main_stall(2000), Some("hang"));
+        assert_eq!(main_stall(45_000), Some("hang"));
+        assert_eq!(main_stall(3_600_000), Some("slept"));
+    }
+}

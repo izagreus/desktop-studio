@@ -145,6 +145,12 @@ export function WallpaperPanel({ s }: { s: Studio }) {
         </div>
       )}
 
+      {moving && (
+        <div className="wp-opts">
+          <label className="check"><input type="checkbox" checked={s.wallPauseAny} onChange={(e) => s.setWallPauseAny(e.target.checked)} />{t("Pause while apps are open")}</label>
+          <small>{t("The wallpaper stands still while an app window is open on its screen, and moves again when you go back to the desktop. Off: it rests only behind full-screen and maximized windows.")}</small>
+        </div>
+      )}
       {onMain && w && (w.type === "scene" || lib.files.some((f) => f.path === w.path)) && (
         <div className="wp-opts">
           <h3>{t("Change by itself")}</h3>

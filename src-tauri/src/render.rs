@@ -48,25 +48,6 @@ fn own_args_removed(args: &str) -> String {
     args.split_whitespace().filter(|a| *a != "--disable-gpu" && *a != TAURI_ARGS).collect::<Vec<_>>().join(" ")
 }
 
-/// A small PC: 4 or fewer processor threads, or under 6 GB of memory. Such a PC skips work it can do later
-/// (the edit overlay is built when it is first opened, not ahead of time).
-pub fn weak() -> bool {
-    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(8);
-    threads <= 4 || memory_gb().is_some_and(|g| g < 6.0)
-}
-
-#[allow(clippy::needless_return, reason = "the cfg(windows) branch returns early and the non-Windows stub follows it")]
-fn memory_gb() -> Option<f64> {
-    #[cfg(windows)]
-    unsafe {
-        use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-        let mut m = MEMORYSTATUSEX { dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
-        return GlobalMemoryStatusEx(&mut m).ok().map(|_| m.ullTotalPhys as f64 / (1u64 << 30) as f64);
-    }
-    #[cfg(not(windows))]
-    None
-}
-
 /// Whether the windows were started with the graphics card.
 #[tauri::command]
 pub fn render_gpu() -> bool {

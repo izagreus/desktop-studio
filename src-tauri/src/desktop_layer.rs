@@ -238,8 +238,10 @@ pub unsafe fn icon_window() -> Option<windows::Win32::Foundation::HWND> {
 
 /// Nobody can see the desktop on this screen (`at`; the main layer's screen when not given): an app is full screen,
 /// or a window is maximised on it, in front or behind others. Moving wallpapers rest then, each screen on its own.
+/// `any` (the "Pause while apps are open" setting): any ordinary app window open on that screen counts too, not only a
+/// maximised one (tool windows, owned pop-ups, small windows, the taskbar, the desktop and this app's own are left out).
 #[tauri::command]
-pub fn desktop_covered(state: tauri::State<LayerState>, at: Option<Bounds>) -> bool {
+pub fn desktop_covered(state: tauri::State<LayerState>, at: Option<Bounds>, any: Option<bool>) -> bool {
     if crate::island::fullscreen() {
         return true;
     }
@@ -250,14 +252,44 @@ pub fn desktop_covered(state: tauri::State<LayerState>, at: Option<Bounds>) -> b
         use windows::Win32::Foundation::{HWND, LPARAM, POINT};
         use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
         use windows::Win32::Graphics::Gdi::{MonitorFromPoint, MonitorFromWindow, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL};
-        use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, IsIconic, IsWindowVisible, IsZoomed};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            EnumWindows, GetClassNameW, GetWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, GWL_EXSTYLE,
+            GWL_STYLE, GW_OWNER, WS_CAPTION, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        };
         struct Look {
             screen: HMONITOR,
             found: bool,
+            any: bool,
+            me: u32,
+        }
+        /// An ordinary app window the user would see: captioned, not a tool window or an owned pop-up, not tiny, not
+        /// the desktop or taskbar, not one of this app's own windows.
+        unsafe fn ordinary(h: HWND, me: u32) -> bool {
+            let ex = GetWindowLongW(h, GWL_EXSTYLE) as u32;
+            let st = GetWindowLongW(h, GWL_STYLE) as u32;
+            if ex & (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0) != 0 || st & WS_CAPTION.0 != WS_CAPTION.0 {
+                return false;
+            }
+            if GetWindow(h, GW_OWNER).is_ok_and(|o| !o.0.is_null()) {
+                return false;
+            }
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(h, Some(&mut pid));
+            if pid == me {
+                return false;
+            }
+            let mut r = windows::Win32::Foundation::RECT::default();
+            if GetWindowRect(h, &mut r).is_err() || r.right - r.left < 240 || r.bottom - r.top < 160 {
+                return false;
+            }
+            let mut name = [0u16; 32];
+            let n = GetClassNameW(h, &mut name) as usize;
+            let class = String::from_utf16_lossy(&name[..n.min(32)]);
+            !matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd")
         }
         unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
             let look = &mut *(l.0 as *mut Look);
-            if IsWindowVisible(h).as_bool() && !IsIconic(h).as_bool() && IsZoomed(h).as_bool() {
+            if IsWindowVisible(h).as_bool() && !IsIconic(h).as_bool() && (IsZoomed(h).as_bool() || (look.any && ordinary(h, look.me))) {
                 // Hidden-by-Windows windows (suspended Store apps, other virtual desktops) count as not there.
                 let mut cloaked = 0u32;
                 let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut u32 as *mut _, 4);
@@ -268,13 +300,18 @@ pub fn desktop_covered(state: tauri::State<LayerState>, at: Option<Bounds>) -> b
             }
             BOOL(1)
         }
-        let mut look = Look { screen: MonitorFromPoint(POINT { x: b.x + b.w / 2, y: b.y + b.h / 2 }, MONITOR_DEFAULTTONEAREST), found: false };
+        let mut look = Look {
+            screen: MonitorFromPoint(POINT { x: b.x + b.w / 2, y: b.y + b.h / 2 }, MONITOR_DEFAULTTONEAREST),
+            found: false,
+            any: any.unwrap_or(false),
+            me: std::process::id(),
+        };
         let _ = EnumWindows(Some(each), LPARAM(&mut look as *mut Look as isize));
         look.found
     }
     #[cfg(not(windows))]
     {
-        let _ = b;
+        let _ = (b, any);
         false
     }
 }
@@ -488,20 +525,6 @@ fn show_desktop(minimize: bool) {
     }
     #[cfg(not(windows))]
     let _ = minimize;
-}
-
-/// Create the edit overlay hidden ahead of time so Ctrl+Alt+E opens it instantly.
-pub fn prewarm_edit(app: &AppHandle) {
-    if app.get_webview_window("edit").is_some() {
-        return;
-    }
-    let b = app
-        .primary_monitor()
-        .ok()
-        .flatten()
-        .map(|m| Bounds { x: m.position().x, y: m.position().y, w: m.size().width as i32, h: m.size().height as i32 })
-        .unwrap_or(Bounds { x: 0, y: 0, w: 1920, h: 1080 });
-    let _ = build(app, "edit", "edit", b, true, false, false);
 }
 
 /// Transparent always-on-top overlay over a monitor for dragging/resizing groups on the real desktop.

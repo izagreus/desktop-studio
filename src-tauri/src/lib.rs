@@ -161,13 +161,19 @@ async fn restore_wallpaper(app: tauri::AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || wallpaper::restore(&dir)).await.map_err(|e| e.to_string())?
 }
 
-async fn tokio_sleep(ms: u64) {
-    let (tx, rx) = std::sync::mpsc::channel::<()>();
-    crate::diag::spawn("delay", move || {
-        std::thread::sleep(std::time::Duration::from_millis(ms));
-        let _ = tx.send(());
-    });
-    let _ = tauri::async_runtime::spawn_blocking(move || rx.recv()).await;
+/// Whether the studio window is on screen. While it is hidden (closed to the tray, or started at sign-in) the studio
+/// draws only what it needs: its Desktop page and widget previews stop (see useStudioShown in the studio).
+static STUDIO_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+fn studio_shown_set(app: &tauri::AppHandle, on: bool) {
+    STUDIO_SHOWN.store(on, std::sync::atomic::Ordering::Relaxed);
+    let _ = app.emit_to("main", "studio-shown", on);
+}
+
+/// Read by the studio once at start (no window call: safe from any thread).
+#[tauri::command]
+fn studio_shown() -> bool {
+    STUDIO_SHOWN.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Bring the studio window back (from the tray, a second launch, or the shortcut).
@@ -176,6 +182,7 @@ fn show_main(app: &tauri::AppHandle) {
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
+        studio_shown_set(app, true);
     }
 }
 
@@ -397,6 +404,7 @@ pub fn run() {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
                     let _ = window.hide();
+                    studio_shown_set(window.app_handle(), false);
                 }
             }
         })
@@ -404,6 +412,7 @@ pub fn run() {
             let dir = data_dir(app.handle())?;
             std::fs::create_dir_all(&dir).ok();
             diag::init(&dir);
+            diag::watch_main(app.handle().clone());
             if store_package::active() {
                 store_package::import_from(&app.path().app_data_dir()?, &dir);
             }
@@ -412,6 +421,7 @@ pub fn run() {
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.hide();
                 }
+                STUDIO_SHOWN.store(false, std::sync::atomic::Ordering::Relaxed);
             }
             // First run: turn "Start with Windows" on (requested by the user); afterwards the in-app toggle decides.
             // The Store version starts with it off and the app's notice offers to turn it on.
@@ -442,22 +452,9 @@ pub fn run() {
             clean::heal_taskbar();
             desktop_clicks::heal();
             desktop_layer::start_watcher(app.handle().clone());
-            // Build the edit overlay in the background so Ctrl+Alt+E opens instantly (not on a small PC: it costs ~45 MB).
-            if !render::weak() {
-                let h = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    tokio_sleep(2500).await;
-                    desktop_layer::prewarm_edit(&h);
-                });
-            }
-            // The note box too, so the quick-note shortcut (Ctrl+Alt+N) opens it at once.
-            {
-                let h = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    tokio_sleep(3500).await;
-                    note::prewarm(&h);
-                });
-            }
+            // The edit overlay and the note box are built when first used, not at start: each is a webview of its own
+            // (tens of MB) that most sessions never open. Both read their content when they load (layer_scene,
+            // note-ready), so a late build shows the same thing; the first open just takes a moment longer.
             // Ctrl+Alt+E from anywhere (e.g. the desktop) toggles "Edit desktop" mode in the main window;
             // Ctrl+Alt+H hides / shows everything on the desktop, taskbar included.
             #[cfg(desktop)]
@@ -511,14 +508,19 @@ pub fn run() {
             tools::drag_file,
             icons::item_icons,
             desktop_clicks::desktop_clicks,
+            desktop_clicks::desktop_drops,
             desktop_clicks::desktop_icons_shown,
             search::search_ready,
             note::note_open,
             mixer::mixer_apps,
             mixer::mixer_set,
+            mixer::mixer_devices,
+            mixer::mixer_output,
             pins::pin_spots,
             pins::pin_spot,
             pins::pin_open,
+            pins::pin_drop_size,
+            studio_shown,
             note::note_hide,
             note::note_shortcut,
             apps::start_apps,
@@ -578,6 +580,7 @@ pub fn run() {
             island::media_now,
             island::media_art,
             island::media_press,
+            island::media_seek,
             autostart_get,
             autostart_set,
             updates::update_supported,

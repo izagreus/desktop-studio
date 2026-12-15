@@ -2,6 +2,7 @@ import React, { lazy, Suspense, type ComponentType, type LazyExoticComponent } f
 import ReactDOM from "react-dom/client";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { catchUnhandled } from "./platform/log";
+import { startWatchdog } from "./platform/watchdog";
 import "./ui/styles.css";
 
 // One bundle, seven windows: the studio, the desktop widget layer (?view=layer), the edit overlay (?view=edit), the island (?view=island), quick search (?view=search), the note box (?view=note), the widgets used with the mouse (?view=pin).
@@ -19,6 +20,8 @@ const VIEWS: Record<string, LazyExoticComponent<ComponentType>> = {
 };
 const view = new URLSearchParams(location.search).get("view");
 catchUnhandled(view ?? "studio");
+// The windows people work in: a stall of 2 s or more is written to the log with the clicks just before it.
+if (["studio", "layer", "pin"].includes(view ?? "studio")) startWatchdog(view ?? "studio");
 const Root = VIEWS[view ?? "studio"] ?? VIEWS.studio;
 
 // A small PC (few threads or little memory) drops blur effects: see html.lite in styles.css.
