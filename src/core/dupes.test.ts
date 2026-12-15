@@ -41,9 +41,9 @@ describe("repeated icons", () => {
     const at = (name: string) => item(name, `c:\\users\\me\\desktop\\${name}`);
     const up = at(".tmp.driveupload"), down = at(".tmp.drivedownload"), part = at("movie.mp4.crdownload"), doc = at("notes.txt"), tilde = at("~notes.txt");
     expect([up, down, part, at("x.tmp"), at("y.part")].every(isTemporary)).toBe(true);
-    expect([doc, tilde, at("tmp report.docx"), at("temp")].some(isTemporary)).toBe(false);
+    expect([doc, tilde, at("tmp report.docx"), at("temp"), { ...at("~WRL0001.tmp"), hidden: true }].some(isTemporary)).toBe(false);
     const ws = { groups: [{ id: "docs", name: "Documents", color: "#f00", order: 0, itemOrder: [] }], assignments: { [up.id]: "docs", [doc.id]: "docs" } } as unknown as Workspace;
-    const out = orderedGroups([up, down, part, doc], ws, DEFAULT_LAYOUT);
+    const out = orderedGroups([{ ...up, hidden: true }, { ...down, hidden: true }, part, doc], ws, DEFAULT_LAYOUT); // Drive hides its folders
     expect(out.map((g) => [g.group.id, g.items.length])).toEqual([["docs", 1], [TEMP.id, 3]]);
   });
 });

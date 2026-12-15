@@ -38,11 +38,12 @@ export function isTransient(it: Pick<DesktopItem, "name" | "parsingPath" | "hidd
   return base.startsWith("~$") || it.name.startsWith("~$") || (it.hidden && /^(~|\.~|\.tmp)|\.(tmp|crdownload|part)$/i.test(base));
 }
 
-/** A temporary item that shows (it goes to TEMP): Google Drive's ".tmp.driveupload" / ".tmp.drivedownload" folders,
- *  .tmp files and unfinished downloads. Stricter than for hidden ones: a visible "~notes.txt" is the user's. */
-export function isTemporary(it: Pick<DesktopItem, "name" | "parsingPath">): boolean {
+/** A temporary item that stays a while (it goes to TEMP): Google Drive's hidden ".tmp.driveupload" /
+ *  ".tmp.drivedownload" folders, and visible .tmp files and unfinished downloads. Hidden ones that come and go with an
+ *  open document (Word's "~WRL0001.tmp") are transient instead and wait in the corner. A visible "~notes.txt" is the user's. */
+export function isTemporary(it: Pick<DesktopItem, "name" | "parsingPath" | "hidden">): boolean {
   const base = it.parsingPath.split(/[\\/]/).pop() ?? it.name;
-  return /^\.tmp\.|\.(tmp|crdownload|part|partial)$/i.test(base);
+  return /^\.tmp\./i.test(base) || (!it.hidden && /\.(tmp|crdownload|part|partial)$/i.test(base));
 }
 
 const KIND_ORDER = ["system", "folder", "application", "shortcut", "internetShortcut", "file"];
@@ -53,7 +54,8 @@ export function orderedGroups(items: DesktopItem[], ws: Workspace, opts: LayoutO
   const byId = new Map(ws.groups.map((g) => [g.id, g]));
   const buckets = new Map<string, DesktopItem[]>();
   for (const it of items) {
-    if ((it.hidden && !opts.includeHidden) || isTransient(it)) continue;
+    // Temporary items that stay (Google Drive's hidden .tmp folders) have a group; the ones that come and go don't.
+    if ((it.hidden && !opts.includeHidden) || (isTransient(it) && !isTemporary(it))) continue;
     const gid = dupes[it.id] ? DUPES.id : isTemporary(it) ? TEMP.id : byId.has(ws.assignments[it.id]) ? ws.assignments[it.id] : UNSORTED.id;
     (buckets.get(gid) ?? buckets.set(gid, []).get(gid)!).push(it);
   }
