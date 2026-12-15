@@ -142,10 +142,12 @@ html[lang=en] .lang { font-family: var(--font-ar); }
 .desk-wall { position: absolute; inset: 0; z-index: -1; background-size: cover; background-position: center; transition: opacity .6s; }
 .desk-layer { position: absolute; inset: 0; }
 
-.ico { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 6px; border-radius: 6px; text-align: center; will-change: transform; transform-origin: 50% 40%; }
+.ico { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 6px; border-radius: 6px; text-align: center; transform-origin: 50% 40%; }
+/* a layer per icon only while icons travel, not for the life of the page */
+.desk.moving .ico { will-change: transform; }
 .ico .tile, .ico .doc { width: var(--ic); height: var(--ic); flex: none; }
 .ico .tile { display: grid; place-items: center; border-radius: 24%; background: linear-gradient(155deg, color-mix(in srgb, var(--c) 82%, #fff), var(--c) 45%, color-mix(in srgb, var(--c) 72%, #000)); box-shadow: 0 2px 6px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .3); }
-.ico .tile svg { width: 56%; height: 56%; color: #fff; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .25)); }
+.ico .tile svg { width: 56%; height: 56%; color: #fff; }
 .ico .doc svg { width: 100%; height: 100%; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
 .ico small { max-width: 100%; padding: 0 2px; font-size: var(--lf); line-height: 1.25; text-shadow: 0 1px 2px rgba(0, 0, 0, .9), 0 0 6px rgba(0, 0, 0, .5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -425,6 +427,8 @@ html[dir=rtl] .walls-mini { right: auto; left: max(var(--pad), calc((100vw - var
 .walls-copy h2 { text-shadow: 0 2px 30px rgba(0, 0, 0, .4); }
 .walls-mini { position: absolute; right: max(var(--pad), calc((100vw - var(--wrap-wide)) / 2)); bottom: 18%; width: min(46vw, 620px); aspect-ratio: 16 / 10; direction: ltr; font-family: var(--win); }
 .walls-mini .grp { transition: background-color .8s, --g .8s; }
+/* over a moving wallpaper glass is a tint only, as in the app: no blur to redo every frame */
+.walls-mini .grp, .walls-mini .wbox { -webkit-backdrop-filter: none; backdrop-filter: none; }
 .walls-ctl { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4); margin-top: calc(-1 * var(--s8)); position: relative; }
 .scenes { display: flex; gap: 8px; overflow-x: auto; padding: 4px; margin: -4px; scrollbar-width: none; }
 .scenes::-webkit-scrollbar { display: none; }
@@ -513,13 +517,13 @@ dialog[open] { animation: pop .3s var(--ease); }
 /* Headings: each word rises out of a soft blur, one after another; then the lines under them. */
 .anim .rv.words { opacity: 1; transform: none; }
 .anim .words .w { display: inline-block; opacity: 0; transform: translateY(.42em); filter: blur(10px); }
-.anim .words.in .w { opacity: 1; transform: none; filter: blur(0);
-  transition: opacity .7s var(--ease), transform 1.1s cubic-bezier(.16, 1, .3, 1), filter .8s var(--ease); transition-delay: calc(var(--i) * 70ms + 80ms); }
+.anim .words.in .w { opacity: 1; transform: none; filter: none;
+  transition: opacity .7s var(--ease), transform 1.1s cubic-bezier(.16, 1, .3, 1), filter .8s var(--ease); transition-delay: calc(var(--i) * 55ms + 60ms); }
 .anim .words .kicker, .anim .words .eyebrow { opacity: 0; letter-spacing: .22em; }
 .anim .words.in .kicker, .anim .words.in .eyebrow { opacity: 1; letter-spacing: .08em; transition: opacity .8s var(--ease), letter-spacing 1.2s cubic-bezier(.16, 1, .3, 1); }
 html.anim[lang=ar] .words .kicker, html.anim[lang=ar] .words .eyebrow { letter-spacing: 0; }
 .anim .words .then { opacity: 0; transform: translateY(14px); filter: blur(6px); }
-.anim .words.in .then { opacity: 1; transform: none; filter: blur(0);
+.anim .words.in .then { opacity: 1; transform: none; filter: none;
   transition: opacity .8s var(--ease), transform 1s cubic-bezier(.16, 1, .3, 1), filter .8s var(--ease); transition-delay: calc(var(--after) + var(--k) * 90ms); }
 
 /* ---------- responsive ---------- */
