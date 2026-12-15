@@ -158,20 +158,22 @@ Write-Host ("idle: cpu {0}% of all cores, private WS {1} MB, private bytes {2} M
 
 # 3. Studio window opened (a second launch shows it) and closed (hides to the tray), repeatedly.
 if ($SettingsCycles -gt 0) {
-  $before = Snap (Get-Tree $hostPid)
+  $before = Snap (Get-Tree $hostPid); $steps = @()
   for ($c = 1; $c -le $SettingsCycles; $c++) {
     Start-Process -FilePath $Exe | Out-Null; Start-Sleep -Seconds 4
     $h = [Wn]::Find([uint32]$hostPid, "Desktop Studio")
     if ($h -ne [IntPtr]::Zero) { [Wn]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null } # WM_CLOSE: hides
     Start-Sleep -Seconds 3
+    # Every 10 cycles a reading after a short rest: still growing = a leak, levelling off = memory being reused.
+    if ($c % 10 -eq 0) { Start-Sleep -Seconds 10; $steps += [math]::Round(((Snap (Get-Tree $hostPid) | Measure-Object pws -Sum).Sum) / 1MB, 1) }
   }
   Start-Sleep -Seconds 20
   $after = Snap (Get-Tree $hostPid)
   $result.settingsCycles = [ordered]@{ cycles = $SettingsCycles
     beforePwsMB = [math]::Round((($before | Measure-Object pws -Sum).Sum) / 1MB, 1); afterPwsMB = [math]::Round((($after | Measure-Object pws -Sum).Sum) / 1MB, 1)
-    beforeProcesses = @($before).Count; afterProcesses = @($after).Count
+    stepsPwsMB = $steps; beforeProcesses = @($before).Count; afterProcesses = @($after).Count
     hostHandlesBefore = ($before | Where-Object kind -eq host).handles; hostHandlesAfter = ($after | Where-Object kind -eq host).handles }
-  Write-Host ("studio open/close x{0}: private WS {1} -> {2} MB, processes {3} -> {4}" -f $SettingsCycles, $result.settingsCycles.beforePwsMB, $result.settingsCycles.afterPwsMB, $result.settingsCycles.beforeProcesses, $result.settingsCycles.afterProcesses)
+  Write-Host ("studio open/close x{0}: private WS {1} -> {2} MB (every 10: {5}), processes {3} -> {4}" -f $SettingsCycles, $result.settingsCycles.beforePwsMB, $result.settingsCycles.afterPwsMB, $result.settingsCycles.beforeProcesses, $result.settingsCycles.afterProcesses, ($steps -join " / "))
 }
 
 $file = Join-Path $Out ("{0}-{1}.json" -f $Label, (Get-Date -Format "yyyyMMdd-HHmmss"))

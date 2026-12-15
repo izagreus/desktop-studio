@@ -12,7 +12,8 @@ static WANTED: AtomicBool = AtomicBool::new(false);
 static DROPS: AtomicBool = AtomicBool::new(false);
 static STARTED: AtomicBool = AtomicBool::new(false);
 /** (x, y, time, button went down) from the hook to the worker. */
-static CLICKS: Mutex<Option<std::sync::mpsc::Sender<(i32, i32, u32, bool)>>> = Mutex::new(None);
+type Click = (i32, i32, u32, bool);
+static CLICKS: Mutex<Option<std::sync::mpsc::Sender<Click>>> = Mutex::new(None);
 /** A drag counts once the button comes up this many pixels away from where it went down. */
 const DRAG_SLOP: i32 = 10;
 

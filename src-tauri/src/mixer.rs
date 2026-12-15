@@ -83,7 +83,10 @@ mod win {
 
     /// Every app sound session on every output device that is on, with the program it belongs to.
     /// Our own, Windows' system sounds and ended sessions are left out.
-    pub fn sessions() -> windows::core::Result<Vec<(String, String, ISimpleAudioVolume, bool, u32)>> {
+    /// (program, output device, volume control, muted, process id)
+    pub type Session = (String, String, ISimpleAudioVolume, bool, u32);
+
+    pub fn sessions() -> windows::core::Result<Vec<Session>> {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
