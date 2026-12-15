@@ -191,8 +191,8 @@ svg { flex: none; }
 }
 .frame.panel .frame-label.with-icon { padding-left: calc(var(--tag) * 1.1); }
 .frame.panel .frame-label.with-icon::before { display: none; }
-.frame.panel .frame-label .g-glyph { position: absolute; left: calc(var(--tag) * .3); top: 50%; width: calc(var(--tag) * .55); height: calc(var(--tag) * .55); margin-top: calc(var(--tag) * -.275); color: var(--c); }
-.frame.panel .frame-label::before { content: ""; position: absolute; left: calc(var(--tag) * .38); top: 50%; width: calc(var(--tag) * .28); height: calc(var(--tag) * .28); margin-top: calc(var(--tag) * -.14); border-radius: 50%; background: var(--c); }
+.frame.panel .frame-label .g-glyph { position: absolute; left: calc(var(--tag) * .3); top: 50%; width: calc(var(--tag) * .55); height: calc(var(--tag) * .55); margin-top: calc(var(--tag) * -.275); color: var(--gc, var(--c)); }
+.frame.panel .frame-label::before { content: ""; position: absolute; left: calc(var(--tag) * .38); top: 50%; width: calc(var(--tag) * .28); height: calc(var(--tag) * .28); margin-top: calc(var(--tag) * -.14); border-radius: 50%; background: var(--gc, var(--c)); }
 .resize-handle { position: absolute; top: 50%; right: -5px; width: 10px; height: max(22px, 40%); transform: translateY(-50%); cursor: ew-resize; touch-action: none; z-index: 7; }
 .resize-handle::after { content: ""; position: absolute; left: 3px; top: 15%; bottom: 15%; width: 4px; border-radius: 4px; background: rgba(255, 255, 255, .7); opacity: 0; transition: opacity .15s; }
 .frame.panel:hover .resize-handle::after, .resize-handle:active::after { opacity: 1; }
@@ -272,7 +272,7 @@ input[type="color"] { width: 34px; height: 28px; padding: 0; border: 1px solid v
 html.desktop-view, html.desktop-view body { background: transparent; overflow: hidden; }
 .dl-root { position: fixed; inset: 0; }
 /* A blurred still of the Wallpaper Engine wallpaper under a panel (Wallpaper Engine itself can't be blurred). */
-.dl-panel { position: absolute; box-sizing: border-box; transition: transform .11s cubic-bezier(.2,.8,.2,1), width .11s, height .11s; will-change: transform; }
+.dl-panel { position: absolute; box-sizing: border-box; transition: transform .11s cubic-bezier(.2,.8,.2,1), left .11s cubic-bezier(.2,.8,.2,1), top .11s cubic-bezier(.2,.8,.2,1), width .11s, height .11s; will-change: transform; }
 .dl-tag { position: absolute; display: flex; align-items: center; gap: .5em; padding: 0 .9em 0 .75em; border-radius: 99px; color: #fff; font-weight: 600; white-space: nowrap; background: rgba(18, 22, 32, .5); border: 1px solid rgba(255, 255, 255, .24); backdrop-filter: blur(10px) saturate(1.4); box-shadow: 0 4px 14px rgba(0, 0, 0, .3); text-shadow: 0 1px 2px rgba(0, 0, 0, .5); transition: transform .11s cubic-bezier(.2,.8,.2,1); }
 .dl-tag.with-icon::before, .edit-tag.with-icon:not(.inside)::before { display: none; }
 .dl-tag .g-glyph { width: 1.05em; height: 1.05em; color: var(--c); filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .4)); }
@@ -363,36 +363,11 @@ html.desktop-view, html.desktop-view body { background: transparent; overflow: h
 .theme-swatches { display: flex; gap: 8px; margin-inline-start: auto; }
 .theme-swatches button { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; background: var(--sw) content-box; padding: 2px; cursor: pointer; }
 .theme-swatches button.on { border-color: var(--sw); }
-.theme-swatches button.black { box-shadow: inset 0 0 0 4px var(--line-strong); }
-.theme-swatches button.black.on { border-color: var(--text); }
 .kbd { font: 600 11px/1 "Segoe UI", sans-serif; padding: 3px 6px; border-radius: 5px; background: rgba(255, 255, 255, .2); border: 1px solid rgba(255, 255, 255, .25); white-space: nowrap; }
 .toast .kbd { background: var(--card); border-color: var(--line-strong); color: var(--text); }
 .lang-row { display: flex; align-items: center; gap: 12px; padding: 10px; }
 .lang-row select { background: var(--well); border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 10px; min-width: 150px; cursor: pointer; }
 .lang-row select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-
-/* Black (OLED) theme: true black, neutral greys, white accent. Always dark, whatever Windows uses. */
-html.black {
-  --bg: #000;
-  --panel: rgba(255, 255, 255, 0.035);
-  --card: rgba(255, 255, 255, 0.055);
-  --pop: #0c0c0c;
-  --well: rgba(255, 255, 255, 0.03);
-  --hover: rgba(255, 255, 255, 0.08);
-  --line: rgba(255, 255, 255, 0.09);
-  --line-strong: rgba(255, 255, 255, 0.18);
-  --text: #f4f4f4; --text-2: #a9a9a9; --text-3: #7b7b7b;
-  --accent: #ffffff;
-  --fill: linear-gradient(180deg, #ffffff, #e2e2e2);
-  --accent-ink: #000000;
-  --accent-soft: rgba(255, 255, 255, 0.13);
-  --ok: #46d68c; --warn: #f6bd5c; --danger: #ff8d7e;
-  --lift: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  --shadow-lg: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 28px 70px rgba(0, 0, 0, 0.9);
-  color-scheme: dark;
-}
-html.black .btn.primary { box-shadow: none; }
-html.black .monitor { background: radial-gradient(120% 90% at 20% 0%, #1c1c1c 0%, #050505 62%); box-shadow: 0 0 0 1px rgba(255, 255, 255, .1), 0 0 0 6px #000, 0 0 0 7px var(--line-strong); }
 
 /* small PCs: no blur behind things (it is redrawn on the processor); a little more colour instead */
 html.lite .scrim, html.lite .dl-tag, html.lite .edit-banner { backdrop-filter: none; }
@@ -426,8 +401,8 @@ html.lite .edit-banner { background: rgba(22, 26, 36, .94); }
 .dl-fhead { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: .55em; padding: 0 1em; box-sizing: border-box; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .5); border-bottom: 1px solid rgba(255, 255, 255, .12); }
 .dl-fhead b { flex: 1; min-width: 0; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dl-fhead span { opacity: .6; font-size: .85em; font-variant-numeric: tabular-nums; }
-.dl-fhead .g-glyph { width: 1.1em; height: 1.1em; flex: none; color: var(--c); filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .4)); }
-.dl-fhead:not(:has(.g-glyph))::before { content: ""; width: .55em; height: .55em; flex: none; border-radius: 50%; background: var(--c); }
+.dl-fhead .g-glyph { width: 1.1em; height: 1.1em; flex: none; color: var(--gc, var(--c)); filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .4)); }
+.dl-fhead:not(:has(.g-glyph))::before { content: ""; width: .55em; height: .55em; flex: none; border-radius: 50%; background: var(--gc, var(--c)); }
 /* Folder look in the app's preview. */
 .frame.panel.folder .frame-label { bottom: auto; top: 4px; left: 0; right: 0; max-width: none; border-radius: 0; background: none; border-bottom: 1px solid rgba(255, 255, 255, .12); }
 /* Edit mode: the dragged box follows the mouse with no delay; the dashed outline is where it will land. */
@@ -498,6 +473,9 @@ html.lite .edit-banner { background: rgba(22, 26, 36, .94); }
 .insp-li em { font-style: normal; color: var(--text-3); }
 .insp-swatches { display: flex; flex-wrap: wrap; gap: 7px; }
 .insp-swatches .sw { width: 24px; height: 24px; }
+.insp-sub { margin: 0 0 6px; font-size: 12px; color: var(--text-2); }
+/* "Same as the group": the group's colour with a small ring, so it reads as "follow" rather than one more colour. */
+.insp-swatches .sw.same { box-shadow: inset 0 0 0 3px var(--panel, #0008); }
 .insp-body .grp-icons { margin: 0; padding: 0; border: 0; }
 .insp-items { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px; border-radius: 11px; background: var(--well); border: 1px dashed transparent; max-height: 180px; overflow: auto; }
 .insp-items.over { border-color: var(--accent); }
@@ -563,3 +541,5 @@ html.lite .edit-banner { background: rgba(22, 26, 36, .94); }
 .ds-fail.window { position: fixed; inset: 0; border-radius: 0; background: transparent; }
 .ds-fail button { font: inherit; color: #fff; background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .22); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
 .ds-fail button:hover { background: rgba(255, 255, 255, .24); }
+/* An empty group on the desktop: a small box that says icons can be dropped in. */
+.dl-empty { position: absolute; inset: auto 6px 6px 6px; top: 6px; display: grid; place-items: center; border: 1.5px dashed rgba(255, 255, 255, .45); border-radius: 8px; color: rgba(255, 255, 255, .85); text-align: center; padding: 2px 6px; overflow: hidden; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }

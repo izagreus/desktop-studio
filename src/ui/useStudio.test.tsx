@@ -121,6 +121,33 @@ describe("undo", () => {
   });
 });
 
+describe("Arrange Desktop", () => {
+  it("packs the moved groups once, even with the switch off, keeps the switch, and Undo puts them back", async () => {
+    await mount(); await run(4000);
+    const g = cur.workspace!.groups[0];
+    await act(async () => cur.pinGroup(g.id, { col: 20, row: 6 })); await run(4000);
+    expect(oop()).toBe(0);
+    const at = () => JSON.stringify(raw().items.map((i) => i.position)), moved = at();
+    await act(async () => cur.setPaused(true)); await run(1000);
+    await act(async () => cur.arrangeDesktop()); await run(4000);
+    expect(cur.workspace!.groups.find((x) => x.id === g.id)!.pin).not.toEqual({ col: 20, row: 6 }); // packed at the edge
+    expect(cur.paused).toBe(true); // the switch is its own thing
+    expect(at()).not.toBe(moved); expect(oop()).toBe(0);
+    await act(async () => cur.undo()); await run(4000);
+    expect(cur.workspace!.groups.find((x) => x.id === g.id)!.pin).toEqual({ col: 20, row: 6 });
+    expect(at()).toBe(moved);
+  });
+  it("leaves a locked group where it is", async () => {
+    await mount(); await run(4000);
+    const g = cur.workspace!.groups[0];
+    await act(async () => cur.pinGroup(g.id, { col: 20, row: 6 })); await run(4000);
+    await act(async () => cur.setLocked("group", g.id, true));
+    await act(async () => cur.arrangeDesktop()); await run(4000);
+    expect(cur.workspace!.groups.find((x) => x.id === g.id)!.pin).toEqual({ col: 20, row: 6 });
+    expect(oop()).toBe(0);
+  });
+});
+
 describe("moving several icons at once (Groups page)", () => {
   it("is one Undo step, and undo puts every icon back in its group", async () => {
     await mount(); await run(4000);

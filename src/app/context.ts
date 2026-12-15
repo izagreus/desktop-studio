@@ -20,7 +20,7 @@ export interface Ui {
   /** Ask before something big; the body spells out what happens. */
   confirm: (a: { title: string; body: ReactNode; yes: string; danger?: boolean; onYes: () => void }) => void;
   /** A short note at the bottom (info), gone after a few seconds. */
-  note: (text: string) => void;
+  note: (text: string, action?: { label: string; run: () => void }) => void;
   menuAt: (e: { clientX: number; clientY: number; preventDefault?: () => void }, items: MenuItem[], label: string) => void;
   menuUnder: (el: Element, items: MenuItem[], label: string) => void;
 }

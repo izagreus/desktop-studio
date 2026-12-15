@@ -12,6 +12,7 @@ import { useAppLook } from "../shared/hooks/useAppLook";
 import { StudioCtx, type Nav, type Ui } from "./context";
 import { navReduce, PAGES, scrollFor, START, type PageId } from "./nav";
 import { PageStateProvider } from "./pageState";
+import { useStudioShown } from "../platform/studioShown";
 import { ConsentDialog, SaveIndicator, StatusControl } from "./parts";
 import "../shared/styles/tokens.css";
 import "../shared/styles/components.css";
@@ -31,7 +32,11 @@ const PAGE_VIEWS: Record<PageId, ComponentType> = {
 };
 
 const NAV_KEY = "desktop-studio.nav";
-const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
+/** Text being typed keeps Ctrl+Z for itself. A slider, tick box, colour or list that has the focus after a change does
+ *  not: Ctrl+Z there undoes the app's last change (it used to do nothing). */
+const TEXT_TYPES = new Set(["", "text", "search", "email", "number", "password", "url", "tel"]);
+export const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || el.tagName === "TEXTAREA"
+  || (el instanceof HTMLInputElement && TEXT_TYPES.has((el.getAttribute("type") ?? "").toLowerCase())));
 
 export function Shell({ s, up }: { s: Studio; up: Updates }) {
   const [nav, dispatch] = useReducer(navReduce, START);
@@ -41,7 +46,7 @@ export function Shell({ s, up }: { s: Studio; up: Updates }) {
   const menu = useMenu();
   const confirm = useConfirm();
   const [layerSeen, setLayerSeen] = useState(""); // the live-layer failure the user closed: the same one never shows again
-  const [notes, setNotes] = useState<{ id: string; text: string }[]>([]);
+  const [notes, setNotes] = useState<{ id: string; text: string; action?: { label: string; run: () => void } }[]>([]);
 
   const go = useCallback((page: PageId, target?: string) => dispatch({ type: "go", page, scrollTop: main.current?.scrollTop ?? 0, target }), []);
   const back = useCallback(() => dispatch({ type: "back", scrollTop: main.current?.scrollTop ?? 0 }), []);
@@ -60,10 +65,11 @@ export function Shell({ s, up }: { s: Studio; up: Updates }) {
     return () => { ro.disconnect(); clearTimeout(stop); };
   }, [nav.page]);
 
-  const note = useCallback((text: string) => {
+  const note = useCallback((text: string, action?: { label: string; run: () => void }) => {
     const id = String(Math.random());
-    setNotes((n) => [...n.slice(-2), { id, text }]);
-    setTimeout(() => setNotes((n) => n.filter((x) => x.id !== id)), 4000);
+    const gone = () => setNotes((n) => n.filter((x) => x.id !== id));
+    setNotes((n) => [...n.slice(-2), { id, text, ...(action ? { action: { label: action.label, run: () => { gone(); action.run(); } } } : {}) }]);
+    setTimeout(gone, action ? 8000 : 4000);
   }, []);
   const ui: Ui = useMemo(() => ({ confirm: confirm.ask, note, menuAt: menu.openAt, menuUnder: menu.openUnder }), [confirm.ask, note, menu.openAt, menu.openUnder]);
   const navApi: Nav = { page: nav.page, go, back, canBack: nav.back.length > 0, target: nav.target, consumeTarget };
@@ -93,9 +99,11 @@ export function Shell({ s, up }: { s: Studio; up: Updates }) {
       action: { label: up.phase === "installing" ? t("Installing…") : t("Update now"), run: up.install, disabled: up.phase === "installing" } }] : []),
     ...(s.blocker ? [{ id: "blocker", text: s.blocker, kind: "error" as const }] : []),
     ...(s.error ? [{ id: "error", text: s.error, kind: "error" as const, onDismiss: () => s.setError(null) }] : []),
-    ...notes.map((n) => ({ id: n.id, text: n.text })),
+    ...notes.map((n) => ({ id: n.id, text: n.text, ...(n.action ? { action: n.action } : {}) })),
   ];
   const Page = PAGE_VIEWS[nav.page];
+  // Closed to the tray: the page is not drawn (its place in the page and its choices are kept by PageStateProvider).
+  const shown = useStudioShown();
   const navKeys = (e: React.KeyboardEvent, i: number) => {
     const all = [...(e.currentTarget.parentElement?.parentElement?.querySelectorAll<HTMLButtonElement>(".sh-nav-item") ?? [])];
     const j = e.key === "ArrowDown" ? i + 1 : e.key === "ArrowUp" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? all.length - 1 : null;
@@ -131,6 +139,9 @@ export function Shell({ s, up }: { s: Studio; up: Updates }) {
                 ...LANGS.map((l) => ({ label: l.name, icon: s.langPref === l.id ? "check" as const : undefined, onSelect: () => s.setLangPref(l.id) }))], t("Language"))}>
               <span>{getLang().toUpperCase()}</span><Icon name="down" size={14} />
             </button>
+            {s.isLive && <Button kind="primary" icon="wand" className="sh-arrange-all" disabled={s.busy || s.editing || !s.layout} data-test="arrange-desktop"
+              onClick={() => ui.confirm({ title: t("Arrange Desktop?"), body: t("Your desktop icons, groups and widgets will be automatically arranged."), yes: t("Arrange"),
+                onYes: () => { s.arrangeDesktop(); ui.note(t("Desktop arranged."), { label: t("Undo"), run: s.undo }); } })}>{t("Arrange Desktop")}</Button>}
             <StatusControl s={s} />
             {s.isLive && (s.editing
               ? <Button kind="primary" icon="check" onClick={() => void s.closeEdit()}>{t("Done editing")}</Button>
@@ -156,7 +167,7 @@ export function Shell({ s, up }: { s: Studio; up: Updates }) {
             <main ref={main} className={`sh-main page-${nav.page}`} id="studio-main">
               <ErrorBoundary name={`studio:${nav.page}`} resetKey={nav.page}>
                 <Suspense fallback={<Loading label={t("Loading…")} />}>
-                  <Page key={nav.page} />
+                  {shown && <Page key={nav.page} />}
                 </Suspense>
               </ErrorBoundary>
             </main>

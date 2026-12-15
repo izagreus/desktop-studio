@@ -9,6 +9,8 @@ export interface GlassPanel {
   color: string;
   /** Icon beside the name (groupIcons.ts), or none: the coloured dot. */
   icon?: string | null;
+  /** Colour of the icon or dot beside the name; unset = the panel's colour. */
+  iconColor?: string;
   /** Panel rectangle in monitor-local physical pixels (0,0 = monitor top-left). */
   rect: Rect;
   /** Name tag rectangle above the panel, or null when the row above is not free (never drawn over icons). */
@@ -173,8 +175,8 @@ export function glassScene(state: DesktopState, grid: MonitorGrid, layout: Layou
     // What is above a free name row reaches 9 px (at 100 %) into it: the folder top stops a gap below that.
     const fold = rowAboveFree ? Math.max(Math.round(3 * s), Math.min(label!.y, rect.y - grid.spacing.y + Math.round(9 * s) + G)) : undefined;
     // No names shown: the free row above is just empty; the boxes above and below share it (pass below).
-    if (bare(f.groupId)) return { groupId: f.groupId, name: f.name, color: f.color, icon: f.icon, rect, label: null, labelAbove: false, r0 } as { groupId: string; name: string; color: string; icon: typeof f.icon; rect: Rect; label: Rect | null; labelAbove: boolean; fold?: number; r0: Rect };
-    return { groupId: f.groupId, name: f.name, color: f.color, icon: f.icon, rect, label, labelAbove: rowAboveFree, ...(fold !== undefined ? { fold } : {}), r0 };
+    if (bare(f.groupId)) return { groupId: f.groupId, name: f.name, color: f.color, icon: f.icon, ...(f.iconColor ? { iconColor: f.iconColor } : {}), rect, label: null, labelAbove: false, r0 } as { groupId: string; name: string; color: string; icon: typeof f.icon; rect: Rect; label: Rect | null; labelAbove: boolean; fold?: number; r0: Rect };
+    return { groupId: f.groupId, name: f.name, color: f.color, icon: f.icon, ...(f.iconColor ? { iconColor: f.iconColor } : {}), rect, label, labelAbove: rowAboveFree, ...(fold !== undefined ? { fold } : {}), r0 };
   });
   // A group at the screen edge widens on its far side too (edgeFit keeps its icons centred). With two columns of groups
   // close together (big icons on a small screen) that reached under the neighbour's box. Boxes side by side are pulled

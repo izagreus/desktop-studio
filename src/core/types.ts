@@ -65,8 +65,12 @@ export interface Group {
   width?: number;
   /** Icon beside the name (see groupIcons.ts): unset = suggested from the name, "none" = the plain dot. */
   icon?: string;
+  /** Colour of that icon (or dot): unset = the group's colour. */
+  iconColor?: string;
   /** Sorting rules (see categorize.ts parseRules): new icons that fit one come to this group. */
   rules?: string[];
+  /** Stays where it is when the whole desktop is arranged (see arrangeDesktop.ts). */
+  locked?: boolean;
 }
 
 export interface Workspace {
@@ -109,7 +113,7 @@ export interface LayoutOptions {
   includeHidden: boolean;
 }
 
-export interface GroupFrame { groupId: string; name: string; color: string; icon?: string | null; cells: Rect /* in cells */ }
+export interface GroupFrame { groupId: string; name: string; color: string; icon?: string | null; iconColor?: string; cells: Rect /* in cells */ }
 
 export interface LayoutResult {
   placements: Record<string, Cell>;

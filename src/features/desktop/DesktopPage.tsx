@@ -86,11 +86,14 @@ export default function DesktopPage() {
       setSel({ kind: "group", id: g.id });
       ui.menuAt(e, [{ title: g.name }, { label: t("Edit group"), icon: "sliders", onSelect: () => openGroup(g.id) }, { label: t("Rename"), icon: "pencil", onSelect: () => setRenaming(g.id) },
         { label: t("Its own look"), icon: "palette", onSelect: () => openOwnLook(write, nav.go, g.id) },
+        { label: g.locked ? t("Unlock") : t("Lock in place"), icon: g.locked ? "check" : undefined, onSelect: () => s.setLocked("group", g.id, !g.locked) },
         "-", { label: t("Delete group (its icons stay on the desktop)"), icon: "trash", danger: true,
           onSelect: () => ui.confirm({ title: t("Delete group"), body: t("Delete “{name}”? Its icons stay on the desktop and go to Unsorted. Undo brings the group back.", { name: g.name }), yes: t("Delete"), danger: true, onYes: () => { s.removeGroup(g.id); setSel({ kind: "none" }); } }) }], t("Group"));
     } else if (target.kind === "widget") {
       setSel({ kind: "widget", id: target.id });
-      ui.menuAt(e, [{ label: t("Widget settings"), icon: "sliders", onSelect: () => openWidget(target.id) }, "-",
+      const wl = !!ws?.widgets?.find((x) => x.id === target.id)?.locked;
+      ui.menuAt(e, [{ label: t("Widget settings"), icon: "sliders", onSelect: () => openWidget(target.id) },
+        { label: wl ? t("Unlock") : t("Lock in place"), icon: wl ? "check" : undefined, onSelect: () => s.setLocked("widget", target.id, !wl) }, "-",
         { label: t("Remove widget"), icon: "trash", danger: true, onSelect: () => { s.removeWidget(target.id); setSel({ kind: "none" }); ui.note(t("Widget removed. Ctrl+Z undoes it.")); } }], t("Widget"));
     } else {
       ui.menuAt(e, [{ label: t("Add widget"), icon: "widget", onSelect: openGallery }, { label: t("New group"), icon: "plus", onSelect: newGroup }, "-",

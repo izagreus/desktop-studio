@@ -53,8 +53,8 @@
 .sh-item-ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--c, var(--accent)) 22%, transparent); color: var(--c, var(--accent)); }
 .sh-item-txt { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .sh-item-name { font-weight: var(--fw-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sh-item-prev { display: flex; align-items: center; gap: 3px; min-height: 16px; }
-.sh-item-meta { display: flex; align-items: center; gap: 6px; }
+.sh-item-prev { display: flex; align-items: center; gap: 3px; min-height: 16px; min-width: 0; overflow: hidden; }
+.sh-item-meta { display: flex; align-items: center; gap: 6px; flex: none; }
 .sh-detail { display: grid; gap: 22px; background: var(--surface-1); border: 1px solid var(--border-1); border-radius: var(--r-panel); padding: 20px 22px 26px; min-width: 0; }
 .sh-detail-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .sh-name-input { flex: 1; min-width: 140px; font-size: var(--fs-panel); font-weight: var(--fw-semibold); background: transparent; border: 1px solid transparent; border-radius: var(--r-btn); color: var(--text-1); padding: 4px 8px; font-family: inherit; }
@@ -159,3 +159,5 @@
 .shell .sh-legacy .wp-tile.on { outline-color: var(--accent); }
 /* Wallpaper pictures: a fixed column size so built-in scenes no longer stretch to half the page. */
 .shell .sh-legacy .wp-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+/* Arrange Desktop: the one-click action in the top bar, beside the "Arrange icons" switch (which stays separate). */
+.sh-arrange-all { white-space: nowrap; }

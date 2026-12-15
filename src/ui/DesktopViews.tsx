@@ -128,18 +128,20 @@ function Panels({ scene, k, edit, live = {} }: { scene: LayerScene; k: number; e
         const css = edit ? {} : panelCss(ps, p.color, look, { w, h }, { noBackdrop: scene.transparent });
         return [
           <div key={p.groupId} className={`dl-panel ${b.head ? "folder" : ""}`} data-group={p.groupId}
-            style={{ left: b.x * k, top: b.y * k, width: w, height: h, transform: `translate(${m.dx}px, ${m.dy}px)`, ["--c" as string]: panelColor(ps, p.color), ...css }}>
+            style={{ left: b.x * k, top: b.y * k, width: w, height: h, transform: `translate(${m.dx}px, ${m.dy}px)`, ["--c" as string]: panelColor(ps, p.color), ...(p.iconColor ? { ["--gc" as string]: p.iconColor } : {}), ...css }}>
             {b.head > 0 && !edit && (
               <div className="dl-fhead" style={{ height: b.head * k, fontSize: Math.min(b.head * 0.3, p.label!.h * 0.62) * k }}>
                 <GroupGlyph icon={p.icon} /><b>{p.name}</b>{scene.members?.[p.groupId] && w > 150 && <span>{scene.members[p.groupId].length}</span>}
               </div>
             )}
+            {!edit && scene.members && !scene.members[p.groupId]?.length && <div className="dl-empty" style={{ top: b.head * k + 6, fontSize: Math.max(10, 12 * look) }}>{tr("Drop icons here")}</div>}
           </div>,
         ];
       })}
-      {scene.widgets?.map(({ widget, rect, style, weather }) => {
+      {scene.widgets?.map(({ widget, rect, style, weather, fit }) => {
         const m = shift(widgetKey(widget.id));
-        const w = rect.w * k + m.dw, h = rect.h * k + m.dh;
+        // A folder or mixer with little in it: the glass ends under its content (not while editing: the full box shows).
+        const w = rect.w * k + m.dw, h = (rect.h * k + m.dh) * (!edit && fit && fit < 1 ? fit : 1);
         return [
           <div key={widget.id} className="dl-widget" style={{ left: rect.x * k, top: rect.y * k, width: w, height: h, transform: `translate(${m.dx}px, ${m.dy}px)`,
             ...(noGlass(widget) ? {} : panelCss(style, widget.color, look, { w, h }, { noBackdrop: scene.transparent })) }}>
@@ -151,14 +153,15 @@ function Panels({ scene, k, edit, live = {} }: { scene: LayerScene; k: number; e
   );
 }
 
-/** A folder folded to its bar opens to its full height: downwards, or upwards when that would run under the taskbar. */
+/** A folder folded to its bar opens to its full height: downwards, or upwards when that would run under the taskbar.
+ *  `top`/`bottom` are the room on the screen: once its window knows its files, the list takes their height (pins.rs). */
 function dropOf(widget: Widget, rect: { x: number; y: number; w: number; h: number }, m: { x: number; y: number; w: number; h: number }, scene: LayerScene): Spot["drop"] {
   if (widget.kind !== "folder" || !widget.collapsed) return undefined;
   const rows = WIDGET_SIZES.folder[widget.size].h;
   const h = Math.round(rect.h + (rows - 1) * scene.spacing.y);
   const bottom = m.h - 56 * (scene.scale ?? 1); // the taskbar's room
   const up = rect.y + h > bottom && rect.y + rect.h - h >= 0;
-  return { y: Math.round(m.y + (up ? rect.y + rect.h - h : rect.y)), h, up };
+  return { y: Math.round(m.y + (up ? rect.y + rect.h - h : rect.y)), h, up, top: Math.round(m.y), bottom: Math.round(m.y + bottom) };
 }
 
 /** Widgets used with the mouse get their own window on top of them (pins.rs): tell where they are, on every change. */
@@ -245,7 +248,7 @@ export function LayerView() {
       backgroundRepeat: mode === 1 ? "repeat" : "no-repeat",
       backgroundPosition: "center",
     }}>
-      {scene.custom && <ErrorBoundary name="layer:wallpaper"><WallpaperView wall={scene.custom} screen={scene.monitor} playing={scene.playing} side={scene.side} /></ErrorBoundary>}
+      {scene.custom && <ErrorBoundary name="layer:wallpaper"><WallpaperView wall={scene.custom} screen={scene.monitor} playing={scene.playing} side={scene.side} pauseAny={scene.pauseAny} /></ErrorBoundary>}
       <ErrorBoundary name="layer:groups-and-widgets"><Panels scene={scene} k={k} live={live} /></ErrorBoundary>
     </div>
   );
@@ -520,7 +523,7 @@ export function EditView() {
         const cols = Math.max(1, wCells);
         return (
           <div key={p.groupId} style={{ ["--c" as string]: c }}>
-            {patch && <div className="edit-cover" style={patch}>{scene.custom && !scene.transparent && <WallpaperView wall={scene.custom} screen={scene.monitor} playing={scene.playing} side={scene.side} />}</div>}
+            {patch && <div className="edit-cover" style={patch}>{scene.custom && !scene.transparent && <WallpaperView wall={scene.custom} screen={scene.monitor} playing={scene.playing} side={scene.side} pauseAny={scene.pauseAny} />}</div>}
             {free && t && <div className={`edit-slot ${bad ? "bad" : ""}`} style={{ left, top, width: bw, height: bh, borderRadius: cornerRadius(p.style ?? scene.style, bw, bh), transform: `translate(${offX}px, ${offY}px)` }} />}
             <div className={`edit-panel ${mine ? "active" : ""} ${free ? "free" : ""} ${bad ? "bad" : ""} ${focus === p.groupId && !drag ? "focus" : ""}`} onPointerDown={start(p.groupId, "move")}
               style={{ left, top, width: bw, height: bh, borderRadius: cornerRadius(p.style ?? scene.style, bw, bh), transform: `translate(${px}px, ${py}px)` }}>

@@ -34,7 +34,8 @@ export function isTransient(it: Pick<DesktopItem, "name" | "parsingPath" | "hidd
 const KIND_ORDER = ["system", "folder", "application", "shortcut", "internetShortcut", "file"];
 
 /** Items of each group in final order. Groups sorted by `order`; unknown groups fall into Unsorted. */
-export function orderedGroups(items: DesktopItem[], ws: Workspace, opts: LayoutOptions, dupes: Record<string, string> = {}): { group: Group; items: DesktopItem[] }[] {
+/** `withEmpty`: the user's groups with no icons are kept too (the panels layout shows them as a small drop box). */
+export function orderedGroups(items: DesktopItem[], ws: Workspace, opts: LayoutOptions, dupes: Record<string, string> = {}, withEmpty = false): { group: Group; items: DesktopItem[] }[] {
   const byId = new Map(ws.groups.map((g) => [g.id, g]));
   const buckets = new Map<string, DesktopItem[]>();
   for (const it of items) {
@@ -46,9 +47,9 @@ export function orderedGroups(items: DesktopItem[], ws: Workspace, opts: LayoutO
   if (buckets.has(DUPES.id)) groups.push(DUPES);
   if (buckets.has(UNSORTED.id)) groups.push(UNSORTED);
   return groups
-    .filter((g) => buckets.get(g.id)?.length)
+    .filter((g) => buckets.get(g.id)?.length || (withEmpty && g !== DUPES && g !== UNSORTED))
     .map((g) => {
-      const list = [...buckets.get(g.id)!];
+      const list = [...(buckets.get(g.id) ?? [])];
       const byName = (a: DesktopItem, b: DesktopItem) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true });
       if (opts.sort === "name") list.sort(byName);
       else if (opts.sort === "kind") list.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || byName(a, b));
@@ -71,7 +72,7 @@ function placeBlock({ res, frameOf }: Ctx, b: Block, x: number, y: number) {
     const cell: Cell = b.colMajor ? { col: x + Math.floor(k / b.h), row: y + (k % b.h) } : { col: x + (k % b.w), row: y + Math.floor(k / b.w) };
     res.placements[it.id] = cell;
   });
-  res.frames.push({ groupId: b.group.id, name: b.group.name, color: b.group.color, icon: groupIconOf(b.group), cells: { x, y, w: b.w, h: b.h } });
+  res.frames.push({ groupId: b.group.id, name: b.group.name, color: b.group.color, icon: groupIconOf(b.group), ...(b.group.iconColor ? { iconColor: b.group.iconColor } : {}), cells: { x, y, w: b.w, h: b.h } });
 }
 
 function overflow(res: LayoutResult, b: Block) {
@@ -243,6 +244,8 @@ function panels(groups: ReturnType<typeof orderedGroups>, g: MonitorGrid, o: Lay
   const gap = sp.h, vgap = sp.v + 1 - head;
   // Per-group width (user-resized) wins over the default; clamp to the screen and to the item count.
   const blocks: PBlock[] = groups.map(({ group, items }) => {
+    // An empty group: a small box, so it can be seen on the desktop and icons can be dropped into it.
+    if (!items.length) return { group, items, w: Math.max(1, Math.min(2, hi - lo)), h: 1, colMajor: false };
     const bw = group.width ? Math.max(1, Math.min(group.width, hi - lo, items.length)) : w;
     return { group, items, w: bw, h: Math.ceil(items.length / bw), colMajor: false };
   });
@@ -333,7 +336,7 @@ export function computeLayout(items: DesktopItem[], ws: Workspace, grid: Monitor
     res.warnings.push("Monitor work area has no usable grid cells.");
     return res;
   }
-  const groups = orderedGroups(items, ws, opts, dupes);
+  const groups = orderedGroups(items, ws, opts, dupes, opts.kind === "panels");
   const ctx: Ctx = { res, frameOf: new Map() };
   if (opts.kind === "panels") res.widgets = widgetFrames(ws, grid, opts, avoid);
   if (opts.kind === "panels") panels(groups, grid, opts, ctx, nameRow(ws), avoid);

@@ -178,7 +178,7 @@ export function Canvas({ s, selected, onSelect, editor }: { s: Studio; selected:
               else s.pinGroup(f.groupId, { col: f.cells.x + d, row: f.cells.y - 1 + v });
             }}
             style={{ ...(s.features.groups ? panelCss(s.styleFor(f.groupId), f.color, Math.max(0.2, scale * (s.monitor?.dpi ?? 96) / 96), { w: box.width, h: box.height }) : {}), ...box, ["--c" as string]: panelColor(s.styleFor(f.groupId), f.color),
-              ["--tag" as string]: `${Math.round(tag)}px` }}>
+              ["--tag" as string]: `${Math.round(tag)}px`, ...(f.iconColor ? { ["--gc" as string]: f.iconColor } : {}) }}>
             {(folder || bare) && <span className="frame-grip" title={t("Drag to move")} />}
             {<span className={`frame-label ${f.icon ? "with-icon" : ""} ${!panelsMode || folder ? "" : "ghost"}`}><GroupGlyph icon={f.icon} />{f.name}</span>}
             {panelsMode && (

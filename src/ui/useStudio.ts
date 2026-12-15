@@ -9,14 +9,16 @@ import { carryRenames, mergeNewItems, relabelDefaultGroups, suggestWorkspace } f
 import { History } from "../core/engine";
 import { cellAtScreen, glassScene, screenEdges, widgetRect } from "../core/glass";
 import { monitorGrid } from "../core/grid";
+import { desktopDrops } from "../core/desktopDrop";
 import { normalizeWallpaper, normalizeWallScreens, WALL_SCREENS, wallFor, wallMoves, type Wallpaper, type WallScreens } from "../core/wallpapers";
 import { ALL_ON, normalizeFeatures, type Features, dueProfile, mapWaiting, NO_PROFILES, normalizeProfiles } from "../core/profiles";
 import { computeLayout, DEFAULT_LAYOUT, DUPES, islandArea, ISLAND_SIZE, PANEL_SPACING, UNSORTED } from "../core/layout";
+import { arrangeDesktop } from "../core/arrangeDesktop";
 import { planFromLayout, planFromSnapshot } from "../core/plan";
 import { snapshotFromState } from "../core/snapshots";
 import { WIDGET_GAP, groupStyle, normalizeStyle } from "../core/style";
 import type { DesktopState, LayoutOptions, Plan, Point, Workspace } from "../core/types";
-import { clampCell, sizesOf, spanOf, widgetFrames, WIDGET_SIZES, weatherKey, type Widget } from "../core/widgets";
+import { clampCell, folderLook, sizesOf, spanOf, widgetFrames, WIDGET_SIZES, weatherKey, type Widget } from "../core/widgets";
 import { ISLAND_LOOK, type IslandLook, type IslandMode, type IslandTop } from "../platform/island";
 import { autostartApi, installerLanguage, platform, wallpaperApi, type WallInfo, settingsSaver, onSettingsSaveError, quitWhenSaved, onQuitRequest } from "../platform/api";
 import { desktopLayer, screenKey, widgetKey, type LayerScene } from "../platform/desktopLayer";
@@ -81,6 +83,10 @@ export function useStudio() {
   /** With more than one screen: the same wallpaper everywhere, or each screen its own (see wallFor). */
   const [wallScreens, setWallScreens] = useState<WallScreens>(WALL_SCREENS);
   const { wallEvery, setWallEvery } = useWallRotate(wallpaper, setWallpaper);
+  // "Pause while apps are open" (on unless switched off): a moving wallpaper rests while any app window is open on its
+  // screen, not only a maximised one. Kept on this PC like the other wallpaper choices.
+  const [wallPauseAny, setWallPauseAnyState] = useState(() => { try { return localStorage.getItem("desktop-studio.wallPauseAny") !== "0"; } catch { return true; } });
+  const setWallPauseAny = (on: boolean) => { try { localStorage.setItem("desktop-studio.wallPauseAny", on ? "1" : "0"); } catch { /* ignore */ } setWallPauseAnyState(on); };
   const [features, setFeatures] = useState<Features>(ALL_ON);
   // Ctrl+Alt+E is gone: edit mode opens by double-clicking a group or widget on the desktop (or the button here).
   const [shortcut, setShortcut] = useState(false);
@@ -96,7 +102,7 @@ export function useStudio() {
     let stop = false;
     const check = () => void tools.iconsShown().then((v) => { if (!stop) setIconsShown(v); }).catch(() => {});
     check();
-    const id = setInterval(check, 1500);
+    const id = setInterval(check, 5000); // every 5 s: the switch is rare, and each check is a call to Windows
     return () => { stop = true; clearInterval(id); };
   }, [isLive]);
   /** The group panels are on the desktop: arranging on (and allowed), Group panels on, Windows showing the icons. */
@@ -132,7 +138,7 @@ export function useStudio() {
       const seen = stateRef.current?.items ?? [];
       setWorkspace((ws) => {
         // Widget kinds that no longer exist (the old group widget: groups have a folder look now) are dropped.
-        const saved = persisted?.workspace && { ...persisted.workspace, widgets: persisted.workspace.widgets?.filter((w) => w.kind in WIDGET_SIZES) };
+        const saved = persisted?.workspace && { ...persisted.workspace, widgets: persisted.workspace.widgets?.filter((w) => w.kind in WIDGET_SIZES).map(folderLook) };
         const base = ws ?? saved ?? null;
         return base ? mergeNewItems(carryRenames(base, seen, fresh.items), fresh.items).workspace : suggestWorkspace(fresh.items);
       });
@@ -283,6 +289,8 @@ export function useStudio() {
   const skipUndoPush = useRef(false);
   const history = useRef<History | null>(null);
   const immediate = useRef(false); // next apply without the debounce (drops from the desktop overlay)
+  /** The next apply happens even while arranging is switched off (Arrange Desktop, Undo). */
+  const forceOnce = useRef(false);
   const syncing = useRef(false); // re-reading the desktop after live icon moves; don't plan yet
 
   const allow = () => { pref.set("consent", "yes"); setConsentState(true); setAskConsent(false); };
@@ -353,7 +361,8 @@ export function useStudio() {
   // ---------------- glass fallback + wallpaper info ----------------
   const refreshWall = useCallback(async () => {
     if (!wallpaperApi.available()) return;
-    try { setWallInfo(await wallpaperApi.info()); } catch { setWallInfo(null); }
+    // The same answer keeps the same object: otherwise every check would send the whole layer again.
+    try { const next = await wallpaperApi.info(); setWallInfo((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next)); } catch { setWallInfo(null); }
   }, []);
   useEffect(() => {
     void refreshWall();
@@ -434,6 +443,7 @@ export function useStudio() {
       // The icons are already in place (e.g. they moved live while dragging on the desktop): just record it.
       dirty.current = false;
       immediate.current = false;
+      forceOnce.current = false;
       if (workspace) {
         const now: Config = { workspace, opts, profile: profiles.active };
         rememberForUndo(applied.current, now);
@@ -441,15 +451,33 @@ export function useStudio() {
       }
       return;
     }
-    if (paused) return; // arranging is switched off: nothing to ask for either
+    if (paused && !forceOnce.current) return; // arranging is switched off: nothing to ask for either (Arrange Desktop and Undo still move icons once)
     if (!consent) { setAskConsent(true); return; }
     if (plan.blockers.length) return;
     // Edits made on the desktop are applied at once; edits in the app wait a moment so a slider drag is one change.
     const delay = immediate.current ? 0 : 600;
-    const t = setTimeout(() => { dirty.current = false; immediate.current = false; void applyNow(plan); }, delay);
+    const t = setTimeout(() => { dirty.current = false; immediate.current = false; forceOnce.current = false; void applyNow(plan); }, delay);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan, busy, consent, paused, tick]);
+
+  /** "Arrange Desktop": groups, icons and widgets put in order together (locked ones stay), one Undo step. It moves the
+   *  icons once even while the "Arrange icons" switch is off; the switch itself is not changed. */
+  const arrangeDesktopAll = () => {
+    if (!workspace || !grid || !layout || busy) return;
+    if (!state) return;
+    setWorkspace(arrangeDesktop(workspace, { items: state.items, dupes, current: layout, grid, opts, avoid }));
+    forceOnce.current = true;
+    immediate.current = true;
+    changed(); // one Undo step
+  };
+  /** Lock or unlock a group or widget in place for Arrange Desktop. */
+  const setLocked = (kind: "group" | "widget", id: string, locked: boolean) => {
+    mark("lock:" + id);
+    setWorkspace((ws) => !ws ? ws : kind === "group"
+      ? { ...ws, groups: ws.groups.map((g) => (g.id === id ? { ...g, locked } : g)) }
+      : { ...ws, widgets: ws.widgets?.map((w) => (w.id === id ? { ...w, locked } : w)) });
+  };
 
   /** "Arrange" button: bring the desktop in line with the layout (e.g. after new files appeared). */
   const arrange = () => { changed(false); if (consent && plan && !paused) { dirty.current = false; void applyNow(plan); } else if (!consent) setAskConsent(true); };
@@ -461,6 +489,7 @@ export function useStudio() {
     setOpts({ ...prev.opts, monitorId: opts.monitorId });
     lastMark.current = { key: "", at: 0 };
     changed(false);
+    forceOnce.current = true; // Undo puts the icons back even while the "Arrange icons" switch is off
     skipUndoPush.current = true; // after changed(): undoing is not itself an Undo step
   };
   const undo = () => {
@@ -529,13 +558,13 @@ export function useStudio() {
   };
 
   // ---------------- groups ----------------
-  const { updateGroups, setGroupIcon, setGroupRules, sortByRules, renameGroup, recolorGroup, addGroup, removeGroup, moveGroup, assignItem, sortLooseIcons, resetGroups } =
+  const { updateGroups, setGroupIcon, setGroupIconColor, setGroupRules, sortByRules, renameGroup, recolorGroup, addGroup, removeGroup, moveGroup, assignItem, sortLooseIcons, resetGroups } =
     useGroupActions({ state, workspace, setWorkspace, mark, changed });
 
   // ---------------- clock, calendar, weather ----------------
   const widgets = workspace?.widgets ?? [];
   const { weather, sky, notchPlace } = useWeatherPlaces(widgets, islandMode, setWorkspace, islandLook.weatherFrom);
-  useIslandSync({
+  const islandInfo = useIslandSync({
     mode: islandMode, look: wallPalette && islandLook.fromWall ? { ...islandLook, color: darkTint(wallPalette[0]) } : islandLook, top: islandTop, setTop: setIslandTop, state, screen: islandScreen, layerScreenId: monitor?.id,
     widgetsOn, wallpaper, weActive, wallInfo, ...(() => { const cs = widgets.filter((w) => w.kind === "clock"); const c = islandLook.clockFrom === "home" ? undefined : cs.find((w) => w.id === islandLook.clockFrom) ?? cs[0]; return { hour12: !!(c ?? cs[0])?.hour12, tz: c?.zone?.tz }; })(),
     place: notchPlace, weather, fahrenheit: sky?.fahrenheit, onError: (m) => setError(m),
@@ -629,23 +658,34 @@ export function useStudio() {
     const playing = (wallMoves(wallpaper) ? 1 : 0) + list.filter((x) => wallMoves(x.scene.custom)).length;
     for (const x of list) {
       const custom = x.scene.custom ?? null;
-      const scene: LayerScene = { ...x.scene, style, transparent: weActive && !custom, custom, playing, side: true, lang: getLang(), screens: screenCount };
+      const scene: LayerScene = { ...x.scene, style, transparent: weActive && !custom, custom, playing, side: true, pauseAny: wallPauseAny, lang: getLang(), screens: screenCount };
       void desktopLayer.sideShow(x.key, x.bounds, weActive && !custom).then(() => desktopLayer.sideUpdate(x.key, scene)).catch(() => {});
     }
-  }, [sideScenes, widgetsOn, features.widgets, weActive, style, sideGen, isLive, wallpaper, screenCount]);
+  }, [sideScenes, widgetsOn, features.widgets, weActive, style, sideGen, isLive, wallpaper, screenCount, wallPauseAny]);
 
   /** Moving wallpapers playing now, one per screen (they share the graphics card; see sharedRange). */
   const wallsPlaying = (wallMoves(wallpaper) ? 1 : 0) + (widgetsOn ? sideScenes.filter((x) => wallMoves(x.scene.custom)).length : 0);
   /** The complete scene: every panel with its own style, plus the wallpaper. */
   const dressed = (b: Omit<LayerScene, "style">): LayerScene => ({
-    ...b, transparent: weActive && !wallpaper, custom: wallpaper, playing: wallsPlaying, style, lang: getLang(), screens: state?.monitors.length,
+    ...b, transparent: weActive && !wallpaper, custom: wallpaper, playing: wallsPlaying, pauseAny: wallPauseAny, style, lang: getLang(), screens: state?.monitors.length,
     // Group panels only while icons are arranged, the panels are on, and Windows shows the desktop icons.
     panels: panelsOn ? b.panels.map((p) => ({ ...p, style: styleFor(p.groupId) })) : [],
     widgets: features.widgets ? b.widgets : [],
     // What can be dragged on the desktop. Dragging a group moves its icons, so not while arranging is off.
     frames: b.frames.filter((f) => (f.sizes ? features.widgets : panelsOn)),
   });
-  const withWidgets = <T extends Omit<LayerScene, "style">>(b: T): T => ({ ...b, widgets: widgetScene.widgets, edges: widgetScene.edges, frames: [...b.frames, ...widgetScene.frames] });
+  // How much of each folder / mixer its content fills (their windows measure it); not saved, measured again each start.
+  const [fits, setFits] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (!isLive || !desktopLayer.available()) return;
+    let off: (() => void) | undefined, gone = false;
+    void import("@tauri-apps/api/event").then((ev) => ev.listen<{ id: string; fit: number }>("widget-fit", ({ payload: p }) => {
+      if (typeof p?.id !== "string" || typeof p.fit !== "number") return;
+      setFits((f) => (f[p.id] === p.fit ? f : { ...f, [p.id]: p.fit }));
+    })).then((u) => { if (gone) u(); else off = u; });
+    return () => { gone = true; off?.(); };
+  }, [isLive]);
+  const withWidgets = <T extends Omit<LayerScene, "style">>(b: T): T => ({ ...b, widgets: widgetScene.widgets?.map((x) => (fits[x.widget.id] && fits[x.widget.id] < 1 ? { ...x, fit: fits[x.widget.id] } : x)), edges: widgetScene.edges, frames: [...b.frames, ...widgetScene.frames] });
 
   useEffect(() => {
     if (!desktopLayer.available()) return;
@@ -659,7 +699,7 @@ export function useStudio() {
     const base = groups && withWidgets(groups as Omit<LayerScene, "style">);
     if (base) void desktopLayer.update(dressed(base)).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appliedScene, widgetScene, style, grid, wallInfo, state, workspace, weActive, wallpaper, wallsPlaying, features, paused, panelsOn]);
+  }, [appliedScene, widgetScene, style, grid, wallInfo, state, workspace, weActive, wallpaper, wallsPlaying, features, paused, panelsOn, fits, wallPauseAny]);
 
   const shown = useRef<string | null>(null); // what the layer was last created for
   const layerKey = JSON.stringify([weActive, grid?.monitor.bounds]);
@@ -748,8 +788,8 @@ export function useStudio() {
     if (!cell) { setError(t("There is no free space for that size.")); return; }
     moveWidget(w, { display: displayRef(m), cell, size }, false, new Map([...from, ...here]));
   }
-  const ref = useRef({ openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets, dressed, switchProfile, workspace, setWidget, removeWidget, moveNote, noteDrag, addWidget, dropWidget, moveWidget, sideMove, whereOf, mainId });
-  ref.current = { openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets, dressed, switchProfile, workspace, setWidget, removeWidget, moveNote, noteDrag, addWidget, dropWidget, moveWidget, sideMove, whereOf, mainId };
+  const ref = useRef({ layout, grid, assignItem, openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets, dressed, switchProfile, workspace, setWidget, removeWidget, moveNote, noteDrag, addWidget, dropWidget, moveWidget, sideMove, whereOf, mainId });
+  ref.current = { layout, grid, assignItem, openEdit, closeEdit, editing, pinGroup, resizeGroup, scan, placeWidget, withWidgets, dressed, switchProfile, workspace, setWidget, removeWidget, moveNote, noteDrag, addWidget, dropWidget, moveWidget, sideMove, whereOf, mainId };
   const { openNote } = useNoteBox(ref, lastAdded);
   // Profiles with a switch time: checked every half minute. Moving icons waits while a game or other full-screen
   // app runs, while editing, and while icons are still moving; a profile picked by hand afterwards stays.
@@ -828,6 +868,31 @@ export function useStudio() {
     if (!isLive || !tools.available()) return;
     void tools.desktopClicks(portals).catch(() => {});
   }, [isLive, portals]);
+  // Icons dragged on the desktop itself (in Explorer) onto a group's panel join that group where they were dropped;
+  // the arrange that follows tidies them in. Dropped anywhere else they are left alone. Only while arranging is on.
+  const dropsOn = isLive && panelsOn && consent && !paused && !editing;
+  useEffect(() => {
+    if (!dropsOn || !tools.available()) return;
+    void tools.desktopDrops(true).catch(() => {});
+    let off: (() => void) | undefined, gone = false;
+    let busy = false;
+    void tools.onDesktopDrop(() => {
+      const r = ref.current, before = stateRef.current;
+      if (busy || !before || !r.layout || !r.grid || r.editing) return;
+      busy = true;
+      void (async () => {
+        const fresh = await platform.adapterFor(sourceId).read();
+        const at = (items: typeof fresh.items) => Object.fromEntries(items.map((i) => [i.id, i.position]));
+        const drops = desktopDrops(at(before.items), at(fresh.items), r.layout!, r.grid!);
+        if (!drops.length) return;
+        for (const d of drops) r.assignItem(d.id, d.groupId, d.beforeId);
+        syncing.current = true;
+        immediate.current = true;
+        await r.scan().finally(() => { syncing.current = false; dirty.current = true; setTick((n) => n + 1); });
+      })().catch(() => {}).finally(() => { busy = false; });
+    }).then((u) => { if (gone) u(); else off = u; });
+    return () => { gone = true; off?.(); void tools.desktopDrops(false).catch(() => {}); };
+  }, [dropsOn, sourceId]);
   useEffect(() => {
     if (!isLive || !tools.available()) return;
     let off: (() => void) | undefined, offPin: (() => void) | undefined, gone = false;
@@ -932,13 +997,13 @@ export function useStudio() {
     lookText, loadLook, dupes, cleanDupes,
     isLive, state, workspace, opts, monitor, grid, layout, plan, targetPositions, outOfPlace, status, busy, blocker, error: error ?? readError,
     setError: (m: string | null) => { setError(m); if (m === null) setReadError(null); },
-    consent, askConsent, allow, notNow, paused, setPaused, arrange, undo, canUndo: undoCount > 0, redo, canRedo: redoCount > 0, restoreOriginal,
-    renameGroup, recolorGroup, setGroupIcon, setGroupRules, sortByRules, addGroup, removeGroup, moveGroup, assignItem, resetGroups, sortLooseIcons, resetSettings,
+    consent, askConsent, allow, notNow, paused, setPaused, arrange, arrangeDesktop: arrangeDesktopAll, setLocked, undo, canUndo: undoCount > 0, redo, canRedo: redoCount > 0, restoreOriginal,
+    renameGroup, recolorGroup, setGroupIcon, setGroupIconColor, setGroupRules, sortByRules, addGroup, removeGroup, moveGroup, assignItem, resetGroups, sortLooseIcons, resetSettings,
     setArrange, setIconsPerRow, pinGroup, resizeGroup, tidyUp,
     style, styleFor, setStyle, setGroupStyle, resetGroupStyle, applyPreset,
     reportText, widgets, weather, addWidget, removeWidget, setWidget, placeWidget,
     profiles, addProfile, renameProfile, removeProfile, switchProfile, setProfileTime,
-    islandMode, setIslandMode, islandLook, setIslandLook, islandTop, setIslandTop, wallpaper, setWallpaper, wallScreens, setWallScreens, wallEvery, setWallEvery, wallPalette,
+    islandMode, setIslandMode, islandLook, setIslandLook, islandInfo, islandTop, setIslandTop, wallpaper, setWallpaper, wallScreens, setWallScreens, wallEvery, setWallEvery, wallPauseAny, setWallPauseAny, wallPalette,
     panelsOn, iconsShown, screens: state?.monitors ?? [], mainScreen: mainId, sideScenes, islandScreen: islandScreen?.id ?? "",
     setIslandScreen: (id: string) => { const m = state?.monitors.find((x) => x.id === id); setIslandLook((l) => ({ ...l, screen: !m || m.primary ? undefined : displayRef(m) })); }, screenOfWidget: whereOf, dropWidget,
     setWidgetScreen: (id: string, monitorId: string) => { const m = state?.monitors.find((x) => x.id === monitorId); setWidget(id, { display: !m || m.id === mainId ? undefined : displayRef(m) }); },
