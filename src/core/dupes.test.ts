@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { copyName, findDupes } from "./dupes";
-import { DUPES, orderedGroups, DEFAULT_LAYOUT } from "./layout";
+import { DUPES, orderedGroups, DEFAULT_LAYOUT, isTemporary, TEMP } from "./layout";
 import type { DesktopItem, Workspace } from "./types";
 
 const item = (name: string, path = `c:\\users\\me\\desktop\\${name}.lnk`): DesktopItem =>
@@ -35,5 +35,15 @@ describe("repeated icons", () => {
     const ws = { groups: [{ id: "util", name: "Utilities", color: "#f00", order: 0, itemOrder: [] }], assignments: { [a.id]: "util", [b.id]: "util" } } as unknown as Workspace;
     const out = orderedGroups([a, b], ws, DEFAULT_LAYOUT, { [b.id]: a.id });
     expect(out.map((g) => [g.group.id, g.items.map((i) => i.name)])).toEqual([["util", ["AJAZZ Driver"]], [DUPES.id, ["AJAZZ Driver - Copy"]]]);
+  });
+
+  it("temporary items (Google Drive's .tmp folders, .tmp files, unfinished downloads) get a group of their own", () => {
+    const at = (name: string) => item(name, `c:\\users\\me\\desktop\\${name}`);
+    const up = at(".tmp.driveupload"), down = at(".tmp.drivedownload"), part = at("movie.mp4.crdownload"), doc = at("notes.txt"), tilde = at("~notes.txt");
+    expect([up, down, part, at("x.tmp"), at("y.part")].every(isTemporary)).toBe(true);
+    expect([doc, tilde, at("tmp report.docx"), at("temp")].some(isTemporary)).toBe(false);
+    const ws = { groups: [{ id: "docs", name: "Documents", color: "#f00", order: 0, itemOrder: [] }], assignments: { [up.id]: "docs", [doc.id]: "docs" } } as unknown as Workspace;
+    const out = orderedGroups([up, down, part, doc], ws, DEFAULT_LAYOUT);
+    expect(out.map((g) => [g.group.id, g.items.length])).toEqual([["docs", 1], [TEMP.id, 3]]);
   });
 });

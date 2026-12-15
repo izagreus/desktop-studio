@@ -12,7 +12,7 @@ import { monitorGrid } from "../core/grid";
 import { desktopDrops } from "../core/desktopDrop";
 import { normalizeWallpaper, normalizeWallScreens, WALL_SCREENS, wallFor, wallMoves, type Wallpaper, type WallScreens } from "../core/wallpapers";
 import { ALL_ON, normalizeFeatures, type Features, dueProfile, mapWaiting, NO_PROFILES, normalizeProfiles } from "../core/profiles";
-import { computeLayout, DEFAULT_LAYOUT, DUPES, islandArea, ISLAND_SIZE, PANEL_SPACING, UNSORTED } from "../core/layout";
+import { computeLayout, DEFAULT_LAYOUT, isBuiltInGroup, islandArea, ISLAND_SIZE, PANEL_SPACING } from "../core/layout";
 import { arrangeDesktop, moveWidgetsAside } from "../core/arrangeDesktop";
 import { planFromLayout, planFromSnapshot } from "../core/plan";
 import { snapshotFromState } from "../core/snapshots";
@@ -245,11 +245,11 @@ export function useStudio() {
     return mine ? { ...workspace, widgets: paint(mine) } : workspace;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspace, screenKeyOf, mainId, paint]);
-  const { dupes, cleanDupes } = useDupes(state, () => scan(), (m) => setError(m));
+  const { dupes, cleanDupes, dupesPending } = useDupes(state, () => scan(), (m) => setError(m));
   const layout = useMemo(() => {
     if (!state || !mainWorkspace || !grid) return null;
     const l = computeLayout(state.items, mainWorkspace, grid, opts, avoid, dupes);
-    return { ...l, frames: l.frames.map((f) => (f.groupId === DUPES.id || f.groupId === UNSORTED.id ? { ...f, name: t(f.name) } : f)) };
+    return { ...l, frames: l.frames.map((f) => (isBuiltInGroup(f.groupId) ? { ...f, name: t(f.name) } : f)) };
   }, [state, mainWorkspace, grid, opts, avoid, dupes]);
   // Big icons on a small screen: some groups have no room and stay where they are. Say so once (per set of groups).
   const noRoom = useMemo(() => {
@@ -438,7 +438,7 @@ export function useStudio() {
 
   // After a user edit: ask once, then apply automatically (debounced so a slider drag is one change).
   useEffect(() => {
-    if (!dirty.current || !plan || busy || !isLive || syncing.current) return;
+    if (!dirty.current || !plan || busy || !isLive || syncing.current || dupesPending) return;
     if (plan.moves.length === 0) {
       // The icons are already in place (e.g. they moved live while dragging on the desktop): just record it.
       dirty.current = false;
@@ -459,7 +459,17 @@ export function useStudio() {
     const t = setTimeout(() => { dirty.current = false; immediate.current = false; forceOnce.current = false; void applyNow(plan); }, delay);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plan, busy, consent, paused, tick]);
+  }, [plan, busy, consent, paused, tick, dupesPending]);
+  // The copies were found (their keys come a moment after the desktop is read): put them in Duplicates now, not only
+  // at the next change.
+  const dupesKey = useMemo(() => JSON.stringify(dupes), [dupes]);
+  const lastDupes = useRef(dupesKey);
+  useEffect(() => {
+    if (dupesKey === lastDupes.current) return;
+    lastDupes.current = dupesKey;
+    dirty.current = true;
+    setTick((n) => n + 1);
+  }, [dupesKey]);
 
   /** "Arrange Desktop": groups, icons and widgets put in order together (locked ones stay), one Undo step. It moves the
    *  icons once even while the "Arrange icons" switch is off; the switch itself is not changed. */
@@ -699,7 +709,7 @@ export function useStudio() {
     void import("@tauri-apps/api/event").then((ev) => ev.listen<{ id: string; fit: number }>("widget-fit", ({ payload: p }) => {
       if (typeof p?.id !== "string" || typeof p.fit !== "number") return;
       setFits((f) => (f[p.id] === p.fit ? f : { ...f, [p.id]: p.fit }));
-    })).then((u) => { if (gone) u(); else off = u; });
+    })).then((u) => { if (gone) u(); else off = u; }).catch(() => {}); // no event bridge (tests): the windows keep their size
     return () => { gone = true; off?.(); };
   }, [isLive]);
   const withWidgets = <T extends Omit<LayerScene, "style">>(b: T): T => ({ ...b, widgets: widgetScene.widgets?.map((x) => (fits[x.widget.id] && fits[x.widget.id] < 1 ? { ...x, fit: fits[x.widget.id] } : x)), edges: widgetScene.edges, frames: [...b.frames, ...widgetScene.frames] });

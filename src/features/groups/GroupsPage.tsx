@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useApp } from "../../app/context";
 import { usePageState, usePageStateWriter } from "../../app/pageState";
 import { t } from "../../core/i18n";
-import { DUPES, UNSORTED } from "../../core/layout";
+import { builtInGroup, DUPES, isBuiltInGroup, TEMP, UNSORTED } from "../../core/layout";
 import { fold } from "../../core/search";
 import { groupIconOf } from "../../core/groupIcons";
 import type { DesktopItem, Group } from "../../core/types";
@@ -31,10 +31,10 @@ export default function GroupsPage() {
   const all: Group[] = useMemo(() => {
     if (!ws) return [];
     const list = [...ws.groups].sort((a, b) => a.order - b.order);
-    const extra = [DUPES, UNSORTED].filter((g) => membersOf(s, g).length > 0).map((g) => ({ ...g, name: t(g.name) }));
+    const extra = [TEMP, DUPES, UNSORTED].filter((g) => membersOf(s, g).length > 0).map((g) => ({ ...g, name: t(g.name) }));
     return [...list, ...extra];
   }, [ws, s]);
-  const members = (g: Group): DesktopItem[] => membersOf(s, g.id === UNSORTED.id ? UNSORTED : g.id === DUPES.id ? DUPES : g);
+  const members = (g: Group): DesktopItem[] => membersOf(s, builtInGroup(g.id) ?? g);
   const shown = matchGroups(all, q, (g) => members(g).map((i) => i.name));
   const current = keepSelection(shown, sel, q, all);
   useEffect(() => { if (current !== sel) setSel(current); }, [current, sel, setSel]);
@@ -43,7 +43,7 @@ export default function GroupsPage() {
 
   const words = fold(q).split(/\s+/).filter(Boolean);
   const hits = words.length ? (s.state?.items ?? []).filter((it) => !it.hidden && words.every((w) => fold(it.name).includes(w))).slice(0, 40) : [];
-  const realGroups = all.filter((x) => x.id !== UNSORTED.id && x.id !== DUPES.id);
+  const realGroups = all.filter((x) => !isBuiltInGroup(x.id));
   const groupNameOf = (id: string) => { const gid = ws?.assignments[id]; return realGroups.find((x) => x.id === gid)?.name ?? t(UNSORTED.name); };
   const move = (ids: string[], to: string) => {
     ids.forEach((id) => s.assignItem(id, to, null));
@@ -63,7 +63,7 @@ export default function GroupsPage() {
   const newGroup = () => { const id = s.addGroup(); setQ(""); setSel(id); };
 
   if (!ws) return <div className="sh-page"><PageHead title={t("Groups")} /><Loading label={t("Reading your desktop…")} /></div>;
-  const fixed = g ? g.id === UNSORTED.id || g.id === DUPES.id : false;
+  const fixed = g ? isBuiltInGroup(g.id) : false;
   const gm = g ? members(g) : [];
 
   return (
@@ -76,14 +76,14 @@ export default function GroupsPage() {
           <div className="ds-list" role="listbox" aria-label={t("Groups")}>
             {shown.map((x) => {
               const m = members(x), auto = !!x.rules?.length, own = !!x.style && Object.keys(x.style).length > 0;
-              const isFixed = x.id === UNSORTED.id || x.id === DUPES.id;
+              const isFixed = isBuiltInGroup(x.id);
               return (
                 <button key={x.id} type="button" role="option" aria-selected={x.id === current} className={`sh-item ${dropOn === x.id ? "is-drop" : ""}`} style={{ ["--c" as string]: x.color }}
                   onClick={() => setSel(x.id)}
                   onDragOver={isFixed ? undefined : (e) => { if (e.dataTransfer.types.includes("text/item-id")) { e.preventDefault(); setDropOn(x.id); } }}
                   onDragLeave={() => setDropOn((d) => (d === x.id ? null : d))}
                   onDrop={isFixed ? undefined : (e) => { e.preventDefault(); setDropOn(null); const id = e.dataTransfer.getData("text/item-id"); if (id) move([id], x.id); }}>
-                  <span className="sh-item-ico" style={!isFixed && x.iconColor ? { color: x.iconColor } : undefined}>{isFixed ? <Icon name={x.id === DUPES.id ? "copy" : "folder"} size={16} /> : groupIconOf(x) ? <GroupGlyph icon={groupIconOf(x)} size={16} /> : <Icon name="group" size={16} />}</span>
+                  <span className="sh-item-ico" style={!isFixed && x.iconColor ? { color: x.iconColor } : undefined}>{isFixed ? <Icon name={x.id === DUPES.id ? "copy" : x.id === TEMP.id ? "clock" : "folder"} size={16} /> : groupIconOf(x) ? <GroupGlyph icon={groupIconOf(x)} size={16} /> : <Icon name="group" size={16} />}</span>
                   <span className="sh-item-txt">
                     <span className="sh-item-name" dir="auto">{x.name}</span>
                     <span className="sh-item-prev">{m.slice(0, 5).map((it) => <AppIcon key={it.id} item={it} size={16} />)}{m.length > 5 && <span className="ds-t-meta">+{m.length - 5}</span>}</span>
@@ -115,7 +115,7 @@ export default function GroupsPage() {
           : (
             <div className="sh-detail" style={{ ["--c" as string]: g.color }}>
               <div className="sh-detail-head">
-                <span className="sh-item-ico" style={!fixed && g.iconColor ? { color: g.iconColor } : undefined}>{fixed ? <Icon name={g.id === DUPES.id ? "copy" : "folder"} size={20} /> : <GroupGlyph icon={groupIconOf(g)} size={20} />}</span>
+                <span className="sh-item-ico" style={!fixed && g.iconColor ? { color: g.iconColor } : undefined}>{fixed ? <Icon name={g.id === DUPES.id ? "copy" : g.id === TEMP.id ? "clock" : "folder"} size={20} /> : <GroupGlyph icon={groupIconOf(g)} size={20} />}</span>
                 {fixed ? <h2 className="ds-t-panel ds-grow">{g.name}</h2> : <input className="sh-name-input" key={g.id} dir="auto" defaultValue={g.name} aria-label={t("Group name")} maxLength={40}
                   onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== g.name) s.renameGroup(g.id, v); else e.target.value = g.name; }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = g.name; e.currentTarget.blur(); } }} />}
                 <Button kind="subtle" icon="monitor" onClick={() => { write("desktop", "sel", { kind: "group", id: g.id }); nav.go("desktop"); }}>{t("Show on desktop")}</Button>
@@ -128,7 +128,7 @@ export default function GroupsPage() {
               <section className="ds-section">
                 <div className="ds-section-head"><h3 className="ds-t-section">{t("Icons in this group")} <span className="ds-t-meta">{gm.length}</span></h3></div>
                 {gm.length ? <MemberList items={gm} from={fixed ? null : g.id} targets={realGroups} picked={picked} setPicked={setPicked} onMove={move}
-                  onRemove={g.id === UNSORTED.id ? undefined : (ids) => remove(ids, g.name)} /> : <p className="ds-t-desc">{t("No icons yet. Move icons here with “Move to”, or drag them onto this group on the Desktop page.")}</p>}
+                  onRemove={g.id === UNSORTED.id || g.id === TEMP.id ? undefined : (ids) => remove(ids, g.name)} /> : <p className="ds-t-desc">{t("No icons yet. Move icons here with “Move to”, or drag them onto this group on the Desktop page.")}</p>}
                 <p className="ds-t-meta">{t("Tip: drag a row onto a group in the list to move it there.")}</p>
               </section>
               {g.id === UNSORTED.id && gm.length > 0 && (

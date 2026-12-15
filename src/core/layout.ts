@@ -6,6 +6,13 @@ import { widgetFrames } from "./widgets";
 export const UNSORTED: Group = { id: "__unsorted", name: "Unsorted", color: "#7d8590", order: 9999, itemOrder: [] };
 /** Copies of icons already on the desktop gather here, so the groups they repeat stay tidy (Windows can't stack them). */
 export const DUPES: Group = { id: "__dupes", name: "Duplicates", color: "#d29922", order: 9998, itemOrder: [] };
+/** Things programs leave on the desktop while they work (Google Drive's upload and download folders, .tmp files,
+ *  unfinished downloads, Office's "~$" files) gather here instead of in the group of their type. */
+export const TEMP: Group = { id: "__temp", name: "Temporary files", color: "#8b949e", order: 9997, itemOrder: [] };
+/** The groups the app makes itself: no settings, no rules, never kept when empty. */
+export const isBuiltInGroup = (id: string) => id === UNSORTED.id || id === DUPES.id || id === TEMP.id;
+/** The built-in group with this id, if it is one. */
+export const builtInGroup = (id: string): Group | null => (id === UNSORTED.id ? UNSORTED : id === DUPES.id ? DUPES : id === TEMP.id ? TEMP : null);
 
 export const DEFAULT_LAYOUT: LayoutOptions = {
   kind: "panels",
@@ -31,6 +38,13 @@ export function isTransient(it: Pick<DesktopItem, "name" | "parsingPath" | "hidd
   return base.startsWith("~$") || it.name.startsWith("~$") || (it.hidden && /^(~|\.~|\.tmp)|\.(tmp|crdownload|part)$/i.test(base));
 }
 
+/** A temporary item that shows (it goes to TEMP): Google Drive's ".tmp.driveupload" / ".tmp.drivedownload" folders,
+ *  .tmp files and unfinished downloads. Stricter than for hidden ones: a visible "~notes.txt" is the user's. */
+export function isTemporary(it: Pick<DesktopItem, "name" | "parsingPath">): boolean {
+  const base = it.parsingPath.split(/[\\/]/).pop() ?? it.name;
+  return /^\.tmp\.|\.(tmp|crdownload|part|partial)$/i.test(base);
+}
+
 const KIND_ORDER = ["system", "folder", "application", "shortcut", "internetShortcut", "file"];
 
 /** Items of each group in final order. Groups sorted by `order`; unknown groups fall into Unsorted. */
@@ -40,14 +54,15 @@ export function orderedGroups(items: DesktopItem[], ws: Workspace, opts: LayoutO
   const buckets = new Map<string, DesktopItem[]>();
   for (const it of items) {
     if ((it.hidden && !opts.includeHidden) || isTransient(it)) continue;
-    const gid = dupes[it.id] ? DUPES.id : byId.has(ws.assignments[it.id]) ? ws.assignments[it.id] : UNSORTED.id;
+    const gid = dupes[it.id] ? DUPES.id : isTemporary(it) ? TEMP.id : byId.has(ws.assignments[it.id]) ? ws.assignments[it.id] : UNSORTED.id;
     (buckets.get(gid) ?? buckets.set(gid, []).get(gid)!).push(it);
   }
   const groups = [...ws.groups].sort((a, b) => a.order - b.order);
+  if (buckets.has(TEMP.id)) groups.push(TEMP);
   if (buckets.has(DUPES.id)) groups.push(DUPES);
   if (buckets.has(UNSORTED.id)) groups.push(UNSORTED);
   return groups
-    .filter((g) => buckets.get(g.id)?.length || (withEmpty && g !== DUPES && g !== UNSORTED))
+    .filter((g) => buckets.get(g.id)?.length || (withEmpty && !isBuiltInGroup(g.id)))
     .map((g) => {
       const list = [...(buckets.get(g.id) ?? [])];
       const byName = (a: DesktopItem, b: DesktopItem) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true });

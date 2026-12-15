@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useApp } from "../../app/context";
 import { usePageState, usePageStateWriter } from "../../app/pageState";
 import { t } from "../../core/i18n";
-import { DUPES, UNSORTED } from "../../core/layout";
+import { builtInGroup, isBuiltInGroup, UNSORTED } from "../../core/layout";
 import type { LayoutOptions } from "../../core/types";
 import { Button, IconButton } from "../../shared/ui";
 import { Dialog, type MenuItem } from "../../shared/ui/overlays";
@@ -41,7 +41,7 @@ export default function DesktopPage() {
 
   // A selection that no longer exists (group deleted, widget removed, file gone) is dropped.
   useEffect(() => {
-    if (sel.kind === "group" && !groups.some((g) => g.id === sel.id) && sel.id !== UNSORTED.id && sel.id !== DUPES.id) setSel({ kind: "none" });
+    if (sel.kind === "group" && !groups.some((g) => g.id === sel.id) && !isBuiltInGroup(sel.id)) setSel({ kind: "none" });
     if (sel.kind === "widget" && !s.widgets.some((w) => w.id === sel.id)) setSel({ kind: "none" });
     if (sel.kind === "items" && sel.ids.some((id) => !items.some((i) => i.id === id))) setSel({ kind: "items", ids: sel.ids.filter((id) => items.some((i) => i.id === id)) });
   });
@@ -82,7 +82,7 @@ export default function DesktopPage() {
         ...(g ? [{ label: t("Select every icon in {g}", { g: g.name }), icon: "check" as const, onSelect: () => setSel({ kind: "items", ids: items.filter((i) => ws?.assignments[i.id] === g.id).map((i) => i.id) }) }] : [])], t("Icon"));
     } else if (target.kind === "group") {
       const g = groups.find((x) => x.id === target.id);
-      if (!g) { if (target.id === UNSORTED.id || target.id === DUPES.id) ui.menuAt(e, [{ label: t("Open group page"), icon: "arrow", onSelect: () => openGroup(target.id) }], t("Group")); return; }
+      if (!g) { if (isBuiltInGroup(target.id)) ui.menuAt(e, [{ label: t("Open group page"), icon: "arrow", onSelect: () => openGroup(target.id) }], t("Group")); return; }
       setSel({ kind: "group", id: g.id });
       ui.menuAt(e, [{ title: g.name }, { label: t("Edit group"), icon: "sliders", onSelect: () => openGroup(g.id) }, { label: t("Rename"), icon: "pencil", onSelect: () => setRenaming(g.id) },
         { label: t("Its own look"), icon: "palette", onSelect: () => openOwnLook(write, nav.go, g.id) },
@@ -167,9 +167,9 @@ export default function DesktopPage() {
         <IconButton icon="close" label={t("Clear selection")} onClick={() => p.setSel({ kind: "none" })} />
       </>;
     } else if (x.kind === "group") {
-      const g = p.groups.find((y) => y.id === x.id) ?? (x.id === UNSORTED.id ? UNSORTED : x.id === DUPES.id ? DUPES : null);
+      const g = p.groups.find((y) => y.id === x.id) ?? builtInGroup(x.id);
       if (g) {
-        const fixed = g.id === UNSORTED.id || g.id === DUPES.id;
+        const fixed = isBuiltInGroup(g.id);
         kids = <>
           <span className="dk-dot" style={{ background: g.color }} />
           <span className="dk-sel-name" dir="auto">{fixed ? t(g.name) : g.name}</span>

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { t } from "../core/i18n";
-import { DUPES, UNSORTED } from "../core/layout";
+import { DUPES, isBuiltInGroup, isTemporary, TEMP, UNSORTED } from "../core/layout";
 import type { DesktopItem, Group } from "../core/types";
 import { SWATCHES, type Studio } from "./useStudio";
 import { Confirm } from "./Confirm";
@@ -13,8 +13,10 @@ export function membersOf(s: Studio, g: Group): DesktopItem[] {
   if (!ws) return [];
   const known = new Set(ws.groups.map((x) => x.id));
   const copy = (i: DesktopItem) => !!s.dupes[i.id];
-  const list = g.id === DUPES.id ? items.filter(copy)
-    : g.id === UNSORTED.id ? items.filter((i) => !copy(i) && !known.has(ws.assignments[i.id])) : items.filter((i) => !copy(i) && ws.assignments[i.id] === g.id);
+  /** In a group of its own: a copy (Duplicates) or a temporary item (Temporary files). */
+  const own = (i: DesktopItem) => copy(i) || isTemporary(i);
+  const list = g.id === DUPES.id ? items.filter(copy) : g.id === TEMP.id ? items.filter((i) => !copy(i) && isTemporary(i))
+    : g.id === UNSORTED.id ? items.filter((i) => !own(i) && !known.has(ws.assignments[i.id])) : items.filter((i) => !own(i) && ws.assignments[i.id] === g.id);
   const rank = new Map(g.itemOrder.map((id, k) => [id, k]));
   return list.sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9) || a.name.localeCompare(b.name));
 }
@@ -26,7 +28,7 @@ export function membersOf(s: Studio, g: Group): DesktopItem[] {
 export function GroupSettings({ s, g, onStyle, onRemoved, hideMembers }: { s: Studio; g: Group; onStyle: () => void; onRemoved: () => void; hideMembers?: boolean }) {
   const [sorted, setSorted] = useState<number | null>(null);
   const [over, setOver] = useState(false);
-  const fixed = g.id === UNSORTED.id || g.id === DUPES.id;
+  const fixed = isBuiltInGroup(g.id);
   const [ask, setAsk] = useState(false);
   const [gone, setGone] = useState<number | null>(null);
   const icon = fixed ? null : groupIconOf(g);

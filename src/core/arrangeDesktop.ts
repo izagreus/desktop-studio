@@ -18,7 +18,7 @@
 // can't be pinned: they go last in the groups' columns, which is where the layout's own first-free-spot search puts them.
 import type { DesktopItem, LayoutOptions, Rect, Workspace } from "./types";
 import type { MonitorGrid } from "./grid";
-import { nameRow, orderedGroups, PANEL_SPACING, DUPES, UNSORTED } from "./layout";
+import { isBuiltInGroup, nameRow, orderedGroups, PANEL_SPACING } from "./layout";
 import { usableColumns, type WidgetFrame } from "./widgets";
 
 type Box = Rect & { pad: number }; // pad: extra empty rows below that only count against other pieces
@@ -185,5 +185,5 @@ export function moveWidgetsAside(ws: Workspace, i: { groupFrames: { cells: Rect 
 
 const LISTS = new Set<string>(["folder", "mixer"]);
 const KIND_ORDER = ["specs", "clock", "calendar", "weather", "usage", "note", "folder", "mixer"];
-const isAuto = (id: string) => id === UNSORTED.id || id === DUPES.id;
+const isAuto = isBuiltInGroup;
 

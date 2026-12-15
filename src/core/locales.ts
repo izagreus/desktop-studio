@@ -292,6 +292,7 @@ export const TEXTS: Record<string, [ar: string, zh: string, fr: string, es: stri
   "Undo the last change": ["التراجع عن آخر تغيير", "撤销上一次更改", "Annuler le dernier changement", "Deshacer el último cambio"],
   "Unsorted": ["غير مصنّفة", "未分类", "Non triés", "Sin clasificar"],
   "Duplicates": ["المكرّرة", "重复项", "Doublons", "Duplicados"],
+  "Temporary files": ["الملفات المؤقتة", "临时文件", "Fichiers temporaires", "Archivos temporales"],
   "Copies of icons that are already on your desktop. The icon they repeat stays in its group.": ["نُسخٌ من أيقوناتٍ موجودةٍ على سطح المكتب. تبقى الأيقونة الأصلية في مجموعتها.", "桌面上已有图标的副本。原图标留在它的分组中。", "Des copies d'icônes déjà présentes sur votre bureau. L'icône d'origine reste dans son groupe.", "Copias de iconos que ya están en su escritorio. El icono original se queda en su grupo."],
   "Move copies to the Recycle Bin": ["نقل النسخ إلى سلة المحذوفات", "将副本移到回收站", "Mettre les copies à la corbeille", "Mover las copias a la papelera"],
   "Move {n} copies to the Recycle Bin? You can put them back from there.": ["أتنقل {n} نسخة إلى سلة المحذوفات؟ يمكنك استعادتها من هناك.", "将 {n} 个副本移到回收站？之后可以从那里还原。", "Mettre {n} copies à la corbeille ? Vous pourrez les restaurer depuis celle-ci.", "¿Mover {n} copias a la papelera? Puede restaurarlas desde allí."],
