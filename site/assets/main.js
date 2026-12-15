@@ -116,6 +116,40 @@ if (!calm.matches && "IntersectionObserver" in window) {
   root.classList.add("anim");
   const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { rootMargin: "0px 0px -10% 0px" });
   document.querySelectorAll(".sec-head, .center-head, .walls-copy, .trust-grid > *, .faq-grid > *, .dl-in > *").forEach((n) => { n.classList.add("rv"); io.observe(n); });
+  // Headings arrive word by word (whole words, so Arabic letters stay joined); what follows them comes after.
+  const words = (box) => {
+    const h = box.querySelector("h1, h2");
+    if (!h) return;
+    let most = 0;
+    h.querySelectorAll(".ar, .en").forEach((lang) => {
+      let i = 0;
+      const walk = (node) => [...node.childNodes].forEach((c) => {
+        if (c.nodeType === 3) {
+          const frag = document.createDocumentFragment();
+          c.textContent.split(/(\s+)/).forEach((p) => {
+            if (!p) return;
+            if (/^\s+$/.test(p)) { frag.append(p); return; }
+            const s = document.createElement("span"); s.className = "w"; s.style.setProperty("--i", String(i++)); s.textContent = p; frag.append(s);
+          });
+          c.replaceWith(frag);
+        } else if (c.nodeType === 1 && c.tagName !== "BR") walk(c);
+      });
+      walk(lang);
+      most = Math.max(most, i);
+    });
+    box.classList.add("words");
+    box.style.setProperty("--after", `${Math.min(most, 8) * 70 + 260}ms`);
+    let k = 0;
+    box.querySelectorAll("p, .ctas, .cta, ul, dl").forEach((el) => {
+      if (!(h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) || el.parentElement.closest(".then")) return;
+      el.classList.add("then"); el.style.setProperty("--k", String(k++));
+    });
+  };
+  document.querySelectorAll(".rv").forEach(words);
+  // The hero plays as the page opens.
+  const hero = document.querySelector(".hero-copy");
+  hero.classList.add("rv"); words(hero);
+  requestAnimationFrame(() => requestAnimationFrame(() => hero.classList.add("in")));
 }
 
 /* ---------- demos: the hero at once, the others as they come near ---------- */

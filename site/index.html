@@ -23,7 +23,9 @@
 <link rel="modulepreload" href="assets/scenes.js">
 <link rel="modulepreload" href="assets/hero.js">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Desktop Studio","operatingSystem":"Windows 10, Windows 11","applicationCategory":"UtilitiesApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Nezero Studio","url":"https://nezerostudio.com"},"url":"https://desktop.nezerostudio.com/","license":"https://opensource.org/licenses/MIT"}</script>
-<script>try{var l=localStorage.getItem("lang")||(navigator.language.startsWith("ar")?"ar":"en");document.documentElement.lang=l;document.documentElement.dir=l==="ar"?"rtl":"ltr"}catch(e){}</script>
+<script>try{var l=localStorage.getItem("lang")||(navigator.language.startsWith("ar")?"ar":"en");document.documentElement.lang=l;document.documentElement.dir=l==="ar"?"rtl":"ltr"}catch(e){}
+/* the hero text waits for its entrance; if the script never runs, it shows anyway */
+if(window.IntersectionObserver&&!matchMedia("(prefers-reduced-motion: reduce)").matches){document.documentElement.classList.add("anim");setTimeout(function(){var h=document.querySelector(".hero-copy");if(h&&!h.classList.contains("words"))h.classList.add("in")},2500)}</script>
 </head>
 <body>
 <a class="skip" href="#main"><span class="ar">انتقل إلى المحتوى</span><span class="en">Skip to content</span></a>
