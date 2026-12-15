@@ -2,594 +2,331 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Desktop Studio — رتّب أيقونات سطح مكتبك</title>
-<meta name="description" content="تطبيق مجاني لـ Windows يجمع أيقونات سطح المكتب بمجموعات زجاجية، وكل ملف يبقى بمكانه.">
-<meta property="og:title" content="Desktop Studio">
-<meta property="og:description" content="Sort your Windows desktop icons into glass groups. Every file stays where it is. Free.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Desktop Studio — سطح مكتبك، مرتّبٌ أخيرًا</title>
+<meta name="description" content="تطبيق مجاني لنظام Windows يجمع أيقونات سطح المكتب في مجموعات، ويضيف الأدوات والنتوء والخلفيات الحية، دون أن ينقل أي ملف من مكانه.">
+<meta name="theme-color" content="#0b0c0f">
+<link rel="canonical" href="https://desktop.nezerostudio.com/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://desktop.nezerostudio.com/">
+<meta property="og:site_name" content="Desktop Studio">
+<meta property="og:title" content="Desktop Studio — Your desktop, finally in order">
+<meta property="og:description" content="Sort your Windows desktop icons into groups, add widgets, a notch and live wallpapers. Every file stays where it is. Free.">
 <meta property="og:image" content="https://desktop.nezerostudio.com/1-desktop-v028.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
-<style>
-:root { --bg: #0b0d12; --card: #12151d; --line: #232833; --text: #eef1f6; --dim: #a3abba; --blue: #3d8bff; --blue2: #62a2ff; --ease: cubic-bezier(.22,.9,.28,1); color-scheme: dark; }
-* { box-sizing: border-box; }
-html { scroll-behavior: smooth; overflow-x: clip; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.75 "IBM Plex Sans Arabic", "Segoe UI", system-ui, sans-serif; overflow-x: clip; }
-a { color: var(--blue); }
-:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; border-radius: 8px; }
-.wrap { max-width: 1160px; margin: 0 auto; padding: 0 20px; }
-html[lang=ar] .en, html[lang=en] .ar { display: none !important; }
-
-/* header */
-header { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 12px; padding: 14px 0; transition: background-color .3s, box-shadow .3s; }
-header.stuck { background: rgba(11,13,18,.82); box-shadow: 0 0 0 100vmax rgba(11,13,18,.82), 0 1px 0 100vmax rgba(255,255,255,.07); clip-path: inset(0 -100vmax -1px); backdrop-filter: blur(14px); }
-header img { width: 32px; height: 32px; }
-header b { font-size: 17px; }
-header nav { margin-inline-start: auto; display: flex; align-items: center; gap: 22px; }
-header nav a { color: var(--dim); text-decoration: none; font-size: 15px; transition: color .2s; }
-header nav a:hover { color: var(--text); }
-.lang { border: 1px solid var(--line); background: none; color: var(--text); border-radius: 8px; padding: 6px 14px; font: inherit; font-size: 14px; cursor: pointer; transition: border-color .2s; }
-.lang:hover { border-color: var(--blue); }
-
-/* hero */
-.hero { position: relative; padding: 28px 0 0; }
-h1 { font-size: clamp(34px, 6vw, 64px); line-height: 1.18; margin: 18px 0 14px; font-weight: 700; text-wrap: balance; max-width: 15em; }
-.lead { color: var(--dim); font-size: clamp(17px, 2vw, 20px); max-width: 34em; margin: 0 0 26px; }
-.cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.btn { display: inline-flex; align-items: center; gap: 10px; border-radius: 12px; padding: 13px 22px; font: inherit; font-weight: 700; font-size: 16px; line-height: 1.3; text-decoration: none; cursor: pointer; border: 1px solid transparent;
-  transition: transform .18s var(--ease), box-shadow .25s, background-color .2s, border-color .2s; }
-.btn:hover { transform: translateY(-2px); }
-.btn:active { transform: translateY(0) scale(.98); }
-.btn svg { width: 20px; height: 20px; flex: none; }
-.btn-main { background: var(--blue); color: #06122a; box-shadow: 0 8px 24px -10px rgba(61,139,255,.7); }
-.btn-main:hover { background: var(--blue2); box-shadow: 0 12px 30px -10px rgba(61,139,255,.85); }
-.btn-ghost { background: rgba(255,255,255,.06); color: var(--text); border-color: rgba(255,255,255,.16); backdrop-filter: blur(10px); }
-.btn-ghost:hover { border-color: rgba(255,255,255,.35); background: rgba(255,255,255,.1); }
-.meta { color: var(--dim); font-size: 14px; }
-.cta-meta { margin: 12px 0 0; }
-.cta-meta b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
-
-/* the demo */
-.stage { margin: 40px 0 0; }
-.desk { position: relative; direction: ltr; aspect-ratio: 16 / 8.6; border-radius: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,.12); container-type: inline-size;
-  background: radial-gradient(90% 120% at 85% 0%, #2f66c4 0%, transparent 60%), radial-gradient(80% 100% at 0% 100%, #127080 0%, transparent 60%), radial-gradient(50% 60% at 50% 60%, #4a2f8a55, transparent 70%), #0f1830;
-  box-shadow: 0 40px 80px -40px rgba(0,0,0,.8); }
-.desk .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 5.2%; background: rgba(10,14,24,.55); backdrop-filter: blur(12px); border-top: 1px solid rgba(255,255,255,.08); display: flex; justify-content: center; align-items: center; gap: .8cqw; }
-.desk .bar i { width: 2cqw; height: 2cqw; border-radius: .5cqw; background: rgba(255,255,255,.22); }
-.desk .bar i:first-child { background: var(--blue); }
-.tag { position: absolute; bottom: 7.5%; right: 1.6%; z-index: 3; font: 500 max(11px, 1.15cqw)/1.4 "IBM Plex Sans Arabic", "Segoe UI", sans-serif; padding: .3em .8em; border-radius: 99px; background: rgba(0,0,0,.45); color: #dfe6f3; backdrop-filter: blur(8px); }
-.grp { position: absolute; border-radius: 1.3cqw; background: linear-gradient(160deg, rgba(255,255,255,.2), rgba(255,255,255,.07)); border: 1px solid rgba(255,255,255,.28);
-  backdrop-filter: blur(14px) saturate(1.3); box-shadow: 0 1.6cqw 3cqw -1.4cqw rgba(0,0,0,.6); opacity: 0; transform: scale(.94); transition: opacity .55s var(--ease), transform .7s var(--ease); }
-.grp > span { position: absolute; top: .55cqw; left: 1.1cqw; font-size: max(9px, 1.3cqw); font-weight: 500; line-height: 1.4; }
-.ic { position: absolute; z-index: 2; width: 5.2%; text-align: center; transition: left .9s var(--ease), top .9s var(--ease), transform .9s var(--ease); }
-.ic i { display: block; width: 3.5cqw; height: 3.5cqw; margin: 0 auto .35cqw; border-radius: .8cqw; box-shadow: 0 .3cqw .8cqw rgba(0,0,0,.35); }
-.ic small { display: block; font-size: 1cqw; line-height: 1.2; text-shadow: 0 1px 3px #000; }
-.tidy .grp { opacity: 1; transform: none; }
-.wd { padding: 1.6cqw 1.8cqw; display: flex; flex-direction: column; justify-content: center; }
-.wd b { display: block; font-size: 5.2cqw; font-weight: 500; line-height: 1; letter-spacing: -.02em; }
-.wd em { font-style: normal; font-size: 1.3cqw; opacity: .8; margin-top: .6cqw; }
-.wd .u { display: grid; grid-template-columns: 4.5cqw 1fr 3.4cqw; align-items: center; gap: .9cqw; font-size: 1.25cqw; margin: .45cqw 0; }
-.wd .u i { height: .7cqw; border-radius: 1cqw; background: rgba(255,255,255,.15); overflow: hidden; }
-.wd .u i::after { content: ""; display: block; height: 100%; width: var(--v); background: var(--c); border-radius: inherit; }
-.stage-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-top: 14px; }
-.replay { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 10px; padding: 8px 16px; font: inherit; font-size: 15px; cursor: pointer; transition: border-color .2s, transform .15s; }
-.replay:hover { border-color: var(--blue); }
-.replay:active { transform: scale(.97); }
-.replay svg { width: 16px; height: 16px; }
-
-/* sections */
-section { padding: 88px 0 0; }
-h2 { font-size: clamp(26px, 3.4vw, 38px); line-height: 1.3; margin: 0 0 12px; text-wrap: balance; }
-.sub { color: var(--dim); margin: 0 0 28px; max-width: 40em; }
-.real { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-.real figure:first-child { grid-column: 1 / -1; }
-figure { margin: 0; }
-.shot { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: var(--card); }
-figcaption { margin-top: 8px; }
-
-.news { border: 1px solid var(--line); border-radius: 18px; padding: 26px; background: linear-gradient(160deg, rgba(61,139,255,.1), rgba(255,255,255,.02) 50%); }
-.news-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; margin-bottom: 14px; }
-.news-head h2 { margin: 0; }
-.pill { display: inline-block; padding: 2px 12px; border-radius: 99px; background: rgba(61,139,255,.16); color: #a9cbff; font-size: 14px; font-weight: 500; }
-.news ul { margin: 0 0 16px; padding: 0; list-style: none; display: grid; gap: 10px; }
-.news li { position: relative; padding-inline-start: 26px; }
-.news li::before { content: ""; position: absolute; inset-inline-start: 4px; top: .62em; width: 10px; height: 10px; border-radius: 3px; background: var(--blue); }
-
-.feat { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-.feat > div { border: 1px solid var(--line); border-radius: 14px; padding: 18px 18px 16px; background: var(--card); transition: border-color .25s, transform .25s var(--ease); }
-.feat > div:hover { border-color: #33405a; transform: translateY(-3px); }
-.feat h3 { margin: 0 0 4px; font-size: 17px; }
-.feat p { margin: 0; color: var(--dim); font-size: 15px; }
-ul.plain { margin: 0; padding-inline-start: 1.2em; max-width: 44em; }
-ul.plain li { margin-bottom: 8px; }
-details { border-top: 1px solid var(--line); padding: 16px 0; max-width: 48em; }
-details:last-of-type { border-bottom: 1px solid var(--line); }
-summary { cursor: pointer; font-weight: 500; }
-details p { color: var(--dim); margin: 10px 0 0; }
-
-.pay { max-width: 460px; border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; background: var(--card); }
-.pay h3 { margin: 0; font-size: 18px; }
-.pay p { margin: 0; }
-.num { display: block; direction: ltr; unicode-bidi: isolate; text-align: left; font: 600 20px/1.4 ui-monospace, Consolas, monospace; letter-spacing: .06em; background: #0b0e15; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; color: #fff; user-select: all; }
-.copy { align-self: flex-start; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--line); background: none; color: var(--text); border-radius: 10px; padding: 8px 16px; font: inherit; font-size: 15px; cursor: pointer; transition: border-color .2s, transform .15s; }
-.copy:hover { border-color: var(--blue); }
-.copy:active { transform: scale(.97); }
-.copy.ok { border-color: #2bb673; color: #7ee2ae; }
-footer { margin-top: 96px; padding: 26px 0 40px; border-top: 1px solid var(--line); color: var(--dim); font-size: 14px; }
-
-/* the support dialog */
-dialog { width: min(440px, calc(100vw - 32px)); padding: 0; border: 1px solid rgba(255,255,255,.16); border-radius: 20px; color: var(--text);
-  background: linear-gradient(165deg, rgba(40,52,78,.94), rgba(16,20,30,.97)); backdrop-filter: blur(24px) saturate(1.3); box-shadow: 0 30px 80px -20px rgba(0,0,0,.9); }
-dialog::backdrop { background: rgba(4,6,10,.62); backdrop-filter: blur(4px); }
-dialog[open] { animation: pop .32s var(--ease); }
-dialog[open]::backdrop { animation: fade .3s ease; }
-@keyframes pop { from { opacity: 0; transform: translateY(14px) scale(.96); } }
-@keyframes fade { from { opacity: 0; } }
-.dlg { position: relative; padding: 24px 24px 22px; display: flex; flex-direction: column; gap: 12px; }
-.dlg h2 { font-size: 22px; margin: 0; padding-inline-end: 40px; }
-.dlg p { margin: 0; color: #c9d0dc; font-size: 16px; }
-.dlg .lbl { font-size: 14px; color: var(--dim); margin-top: 4px; }
-.dlg .row { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
-.dlg .num { flex: 1 1 180px; }
-.dlg .copy { align-self: stretch; flex: 1 1 auto; }
-.dlg .go { justify-content: center; margin-top: 8px; width: 100%; }
-.x { position: absolute; top: 16px; inset-inline-end: 16px; width: 36px; height: 36px; border-radius: 10px; border: 0; background: rgba(255,255,255,.08); color: var(--text); font-size: 22px; line-height: 1; cursor: pointer; transition: background-color .2s; }
-.x:hover { background: rgba(255,255,255,.16); }
-
-/* reveal on scroll (only when scripts run and motion is welcome) */
-.anim .rv { opacity: 0; transform: translateY(18px); transition: opacity .6s var(--ease), transform .7s var(--ease); transition-delay: var(--d, 0s); }
-.anim .rv.in { opacity: 1; transform: none; }
-
-/* the live download counter */
-.dlc { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin: 20px 0 0; padding: 12px 22px; border: 1px solid rgba(43,182,115,.35); border-radius: 16px; background: linear-gradient(160deg, rgba(43,182,115,.13), rgba(255,255,255,.02)); }
-.dlc[hidden] { display: none; }
-.dlc b { display: inline-block; font-size: clamp(36px, 5.4vw, 56px); font-weight: 700; line-height: 1.05; direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; color: #fff; }
-.dlc-l { color: #c9d0dc; font-size: 17px; }
-.live { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: #7ee2ae; letter-spacing: .04em; text-transform: uppercase; }
-.live i { width: 9px; height: 9px; border-radius: 50%; background: #2bd46f; animation: ping 1.6s ease-out infinite; }
-@keyframes ping { from { box-shadow: 0 0 0 0 rgba(43,212,111,.65); } to { box-shadow: 0 0 0 10px rgba(43,212,111,0); } }
-.dlc.bump b { animation: bump .7s var(--ease); }
-@keyframes bump { 40% { transform: scale(1.12); color: #7ee2ae; } }
-/* life */
-.progress { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 50; background: linear-gradient(90deg, #3d8bff, #8b6cff, #2bd4c4); transform-origin: 0 50%; transform: scaleX(var(--p, 0)); }
-html[dir=rtl] .progress { transform-origin: 100% 50%; }
-.aurora { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-.aurora i { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; will-change: transform; }
-.aurora i:nth-child(1) { top: -38vmax; right: -22vmax; background: radial-gradient(closest-side, rgba(61,139,255,.32), transparent); animation: drift1 22s ease-in-out infinite alternate; }
-.aurora i:nth-child(2) { top: 12vh; left: -34vmax; background: radial-gradient(closest-side, rgba(20,170,170,.2), transparent); animation: drift2 27s ease-in-out infinite alternate; }
-.aurora i:nth-child(3) { bottom: -44vmax; right: 8vw; background: radial-gradient(closest-side, rgba(124,92,255,.18), transparent); animation: drift3 31s ease-in-out infinite alternate; }
-@keyframes drift1 { to { transform: translate(-12vw, 10vh) scale(1.12); } }
-@keyframes drift2 { to { transform: translate(14vw, -6vh) scale(.9); } }
-@keyframes drift3 { to { transform: translate(-10vw, -12vh) scale(1.15); } }
-.hero > * { animation: rise .8s var(--ease) both; }
-.hero > :nth-child(2) { animation-delay: .08s; } .hero > :nth-child(3) { animation-delay: .16s; } .hero > :nth-child(4) { animation-delay: .22s; } .hero > :nth-child(5) { animation-delay: .3s; }
-@keyframes rise { from { opacity: 0; transform: translateY(22px); } }
-.grad { font-style: normal; background: linear-gradient(90deg, #8fc0ff, #3d8bff 30%, #9b7bff 60%, #2bd4c4 85%, #8fc0ff); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 7s linear infinite; }
-@keyframes shine { to { background-position: 200% center; } }
-.btn-main { position: relative; overflow: hidden; }
-.btn-main::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.45) 50%, transparent 65%); transform: translateX(-130%); animation: sweep 5s ease-in-out 1.4s infinite; pointer-events: none; }
-@keyframes sweep { 0%, 62% { transform: translateX(-130%); } 88%, 100% { transform: translateX(130%); } }
-.stage { position: relative; }
-.stage::before { content: ""; position: absolute; inset: 12% 8% 18%; z-index: -1; background: radial-gradient(closest-side, rgba(61,139,255,.35), transparent); filter: blur(30px); animation: pulse 6s ease-in-out infinite alternate; }
-@keyframes pulse { to { opacity: .55; transform: scale(1.05); } }
-.desk { transition: transform .5s var(--ease); }
-.wd .u i::after { transition: width .9s var(--ease); }
-.marquee { margin: 56px 0 0; overflow: hidden; direction: ltr; -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }
-.marquee > div { display: flex; gap: 12px; width: max-content; animation: slide 45s linear infinite; }
-.marquee b { white-space: nowrap; padding: 8px 18px; border: 1px solid var(--line); border-radius: 99px; background: rgba(255,255,255,.03); color: #c9d0dc; font-size: 15px; font-weight: 500; }
-.marquee:hover > div { animation-play-state: paused; }
-@keyframes slide { to { transform: translateX(-50%); } }
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 36px; }
-.stats > div { border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; background: linear-gradient(160deg, rgba(255,255,255,.045), transparent); }
-.stats b { display: inline-block; font-size: clamp(30px, 4vw, 44px); font-weight: 700; line-height: 1.1; direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; background: linear-gradient(90deg, #fff, #8fc0ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.stats .n { display: inline-block; direction: ltr; unicode-bidi: isolate; }
-html[dir=rtl] .marquee b { direction: rtl; unicode-bidi: isolate; }
-.stats p { margin: 4px 0 0; color: var(--dim); font-size: 14px; }
-.feat > div { position: relative; overflow: hidden; }
-.feat > div::before { content: ""; position: absolute; inset: 0; background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 0%), rgba(61,139,255,.17), transparent 60%); opacity: 0; transition: opacity .3s; pointer-events: none; }
-.feat > div:hover::before { opacity: 1; }
-.feat h3 { display: flex; align-items: center; gap: 10px; }
-.feat h3::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 3px; background: linear-gradient(135deg, #3d8bff, #9b7bff); box-shadow: 0 0 12px rgba(61,139,255,.7); }
-.anim .rv.zoom { transform: translateY(30px) scale(.96); }
-.anim .rv.zoom.in { transform: none; }
-.shot { transition: transform .5s var(--ease), box-shadow .5s; }
-.shot:hover { transform: translateY(-4px); box-shadow: 0 30px 60px -30px rgba(61,139,255,.5); }
-
-@media (max-width: 860px) { .feat { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 640px) {
-  .feat, .real { grid-template-columns: 1fr; }
-  header nav a { display: none; }
-  .cta .btn { width: 100%; justify-content: center; }
-  .desk { aspect-ratio: 16 / 11; }
-  .ic small { display: none; }
-  section { padding-top: 64px; }
-  .news { padding: 20px; }
-  .stats { grid-template-columns: 1fr 1fr; }
-  .marquee { margin-top: 40px; }
-  .stage::before { filter: blur(20px); }
-}
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
-}
-</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="modulepreload" href="assets/kit.js">
+<link rel="modulepreload" href="assets/scenes.js">
+<link rel="modulepreload" href="assets/hero.js">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Desktop Studio","operatingSystem":"Windows 10, Windows 11","applicationCategory":"UtilitiesApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Nezero Studio","url":"https://nezerostudio.com"},"url":"https://desktop.nezerostudio.com/","license":"https://opensource.org/licenses/MIT"}</script>
+<script>try{var l=localStorage.getItem("lang")||(navigator.language.startsWith("ar")?"ar":"en");document.documentElement.lang=l;document.documentElement.dir=l==="ar"?"rtl":"ltr"}catch(e){}</script>
 </head>
 <body>
-<div class="progress" aria-hidden="true"></div>
-<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
-<div class="wrap">
-  <header>
-    <img src="icon.png" alt="">
-    <b>Desktop Studio</b>
-    <nav>
-      <a href="#new"><span class="ar">الجديد</span><span class="en">What’s new</span></a>
-      <a href="#features"><span class="ar">الإمكانيات</span><span class="en">Features</span></a>
-      <a href="#faq"><span class="ar">أسئلة</span><span class="en">Questions</span></a>
-      <a href="#support"><span class="ar">ادعمنا</span><span class="en">Support</span></a>
-      <button class="lang" id="lang" type="button">English</button>
-    </nav>
-  </header>
+<a class="skip" href="#main"><span class="ar">انتقل إلى المحتوى</span><span class="en">Skip to content</span></a>
 
-  <main>
-    <div class="hero">
-      <h1><span class="ar">رتّب أيقونات سطح مكتبك <em class="grad">على ذوقك</em></span><span class="en">Arrange your desktop icons <em class="grad">your way</em></span></h1>
-      <p class="lead">
-        <span class="ar">جمّع ألعابك وشغلك وملفاتك بمجموعات زجاجية، وكل ملف يبقى بمكانه. مجاني لـ Windows 10 و 11.</span>
-        <span class="en">Gather your games, work and files into glass groups, and every file stays where it is. Free for Windows 10 and 11.</span>
-      </p>
+<header class="top" id="top">
+  <div class="top-in">
+    <a class="brand" href="#main" aria-label="Desktop Studio"><img src="icon.png" width="28" height="28" alt=""><b>Desktop Studio</b></a>
+    <nav class="links" aria-label="Sections">
+      <a href="#groups"><span class="ar">المجموعات</span><span class="en">Groups</span></a>
+      <a href="#notch"><span class="ar">النتوء</span><span class="en">Notch</span></a>
+      <a href="#widgets"><span class="ar">الأدوات</span><span class="en">Widgets</span></a>
+      <a href="#walls"><span class="ar">الخلفيات</span><span class="en">Wallpapers</span></a>
+      <a href="#faq"><span class="ar">الأسئلة</span><span class="en">FAQ</span></a>
+    </nav>
+    <button class="lang" id="lang" type="button" lang="en">English</button>
+    <a class="btn btn-sm btn-main" href="#download"><span class="ar">تنزيل</span><span class="en">Download</span></a>
+  </div>
+</header>
+
+<main id="main">
+  <!-- 1. The transformation -->
+  <section class="hero" aria-labelledby="hero-t">
+    <div class="wrap hero-copy">
+      <p class="eyebrow"><span class="ar">لنظامَي Windows 10 و 11 · مجاني</span><span class="en">For Windows 10 and 11 · Free</span></p>
+      <h1 id="hero-t"><span class="ar">سطح مكتبك،<br>مرتّبٌ أخيرًا.</span><span class="en">Your desktop,<br>finally in order.</span></h1>
+      <p class="lead"><span class="ar">نظّم أيقوناتك، وخصّص مساحة عملك، وأضفِ الحياة إلى سطح مكتبك.</span><span class="en">Organize your icons, customize your workspace, and bring your desktop to life.</span></p>
       <div class="cta">
         <a class="btn btn-main" data-get="exe" href="https://github.com/izagreus/desktop-studio/releases/latest">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3a1 1 0 0 1 1 1v9.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 1 1 1.4-1.4l3.3 3.3V4a1 1 0 0 1 1-1zM5 19h14a1 1 0 1 1 0 2H5a1 1 0 1 1 0-2z"/></svg>
-          <span class="ar">تحميل نسخة Windows (.exe)</span><span class="en">Download for Windows (.exe)</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5.5 10.4 4.5v7H3zm8.4-1.1L21 3v8.5h-9.6zM3 12.5h7.4v7L3 18.5zm8.4 0H21V21l-9.6-1.4z"/></svg>
+          <span class="ar">تنزيل لنظام Windows</span><span class="en">Download for Windows</span>
         </a>
-        <a class="btn btn-ghost" data-get="store" href="https://apps.microsoft.com/detail/9P6R2FS53653">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#f25022" d="M2 2h9.5v9.5H2z"/><path fill="#7fba00" d="M12.5 2H22v9.5h-9.5z"/><path fill="#00a4ef" d="M2 12.5h9.5V22H2z"/><path fill="#ffb900" d="M12.5 12.5H22V22h-9.5z"/></svg>
-          <span class="ar">تنزيل من Microsoft Store</span><span class="en">Get it from Microsoft Store</span>
-        </a>
+        <button class="btn btn-quiet" type="button" data-show>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13l10.5-6.5z"/></svg>
+          <span class="ar">شاهده يعمل</span><span class="en">See it in action</span>
+        </button>
       </div>
-      <p class="meta cta-meta" data-ver-line hidden>
-        <span class="ar">نسخة الموقع <b data-ver></b> · <b data-size></b> · 64 بت</span><span class="en">Website version <b data-ver></b> · <b data-size></b> · 64-bit</span>
-      </p>
-
-      <div class="dlc" data-dlc hidden>
-        <span class="live"><i></i><span class="ar">مباشر</span><span class="en">Live</span></span>
-        <b data-dl-n>0</b>
-        <span class="dlc-l"><span class="ar">تحميل لحد هسه</span><span class="en">downloads so far</span></span>
-      </div>
-
-      <div class="stage">
-        <div class="desk" id="desk" role="img" aria-label="Demo: scattered desktop icons slide into glass groups">
-          <span class="tag"><span class="ar">عرض توضيحي</span><span class="en">Demo</span></span>
-          <div class="bar"><i></i><i></i><i></i><i></i><i></i></div>
-        </div>
-        <div class="stage-bar">
-          <button class="replay" id="replay" type="button">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 5a7 7 0 1 1-6.7 9 1 1 0 1 1 1.9-.6A5 5 0 1 0 8.4 8H10a1 1 0 1 1 0 2H6a1 1 0 0 1-1-1V5a1 1 0 1 1 2 0v1.3A7 7 0 0 1 12 5z"/></svg>
-            <span class="ar">أعد العرض</span><span class="en">Replay</span>
-          </button>
-          <span class="meta"><span class="ar">عرض توضيحي مرسوم، واللقطات الحقيقية من التطبيق تحت</span><span class="en">A drawn demo. Real captures of the app are below.</span></span>
-        </div>
-      </div>
+      <p class="meta" data-ver-line hidden><span class="ar">الإصدار <b data-ver></b> · <b data-size></b> · ‎64‑bit</span><span class="en">Version <b data-ver></b> · <b data-size></b> · 64-bit</span></p>
     </div>
 
-    <div class="marquee" aria-hidden="true"><div><b><span class="ar">مجموعات زجاجية</span><span class="en">Glass groups</span></b><b><span class="ar">عشر أشكال جاهزة</span><span class="en">Ten ready looks</span></b><b><span class="ar">notch و island</span><span class="en">Notch and island</span></b><b><span class="ar">ودجت استهلاك الجهاز</span><span class="en">PC usage widget</span></b><b><span class="ar">بحث Ctrl+Alt+F</span><span class="en">Ctrl+Alt+F search</span></b><b><span class="ar">خلفيات لحد 4K</span><span class="en">Wallpapers up to 4K</span></b><b><span class="ar">Wallpaper Engine</span><span class="en">Wallpaper Engine</span></b><b><span class="ar">أوضاع للگيمنگ والشغل</span><span class="en">Gaming and work profiles</span></b><b><span class="ar">ساعة وتقويم هجري</span><span class="en">Clock and Hijri calendar</span></b><b><span class="ar">ملاحظات Ctrl+Alt+N</span><span class="en">Notes with Ctrl+Alt+N</span></b><b><span class="ar">شاشة نظيفة Ctrl+Alt+H</span><span class="en">Clean screen Ctrl+Alt+H</span></b><b><span class="ar">تحديثات بضغطة</span><span class="en">One-click updates</span></b><b><span class="ar">مجموعات زجاجية</span><span class="en">Glass groups</span></b><b><span class="ar">عشر أشكال جاهزة</span><span class="en">Ten ready looks</span></b><b><span class="ar">notch و island</span><span class="en">Notch and island</span></b><b><span class="ar">ودجت استهلاك الجهاز</span><span class="en">PC usage widget</span></b><b><span class="ar">بحث Ctrl+Alt+F</span><span class="en">Ctrl+Alt+F search</span></b><b><span class="ar">خلفيات لحد 4K</span><span class="en">Wallpapers up to 4K</span></b><b><span class="ar">Wallpaper Engine</span><span class="en">Wallpaper Engine</span></b><b><span class="ar">أوضاع للگيمنگ والشغل</span><span class="en">Gaming and work profiles</span></b><b><span class="ar">ساعة وتقويم هجري</span><span class="en">Clock and Hijri calendar</span></b><b><span class="ar">ملاحظات Ctrl+Alt+N</span><span class="en">Notes with Ctrl+Alt+N</span></b><b><span class="ar">شاشة نظيفة Ctrl+Alt+H</span><span class="en">Clean screen Ctrl+Alt+H</span></b><b><span class="ar">تحديثات بضغطة</span><span class="en">One-click updates</span></b></div></div>
-    <div class="stats rv"><div><span class="n"><b data-to="100">100</b><b>%</b></span><p><span class="ar">مجاني بالكامل، بدون إعلانات</span><span class="en">Free, with no ads</span></p></div><div><span class="n"><b data-to="10">10</b></span><p><span class="ar">أشكال جاهزة بضغطة</span><span class="en">Ready looks in one click</span></p></div><div><span class="n"><b data-to="28">28</b></span><p><span class="ar">أيقونة للمجموعات</span><span class="en">Group icons to pick from</span></p></div><div><span class="n"><b data-to="0">0</b></span><p><span class="ar">ملفات تنقل أو تنحذف</span><span class="en">Files moved or deleted</span></p></div></div>
+    <div class="wrap-wide stage-wrap">
+      <div class="desk hero-desk" id="hero-desk" role="img" aria-label="An interactive demo: scattered desktop icons move into groups, widgets line up on the right and the notch appears at the top.">
+        <div class="desk-wall" data-scene="aurora"></div>
+        <div class="desk-layer"></div>
+        <div class="taskbar" aria-hidden="true"><i class="tb-start"></i><i></i><i></i><i></i><i></i><i></i></div>
+        <button class="arrange-cta" type="button" data-arrange>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 3h8v8H3zm2 2v4h4V5zm8-2h8v5h-8zm0 7h8v11h-8zm2 2v7h4v-7zM3 13h8v8H3zm2 2v4h4v-4z"/></svg>
+          <span class="ar">ترتيب سطح المكتب</span><span class="en">Arrange Desktop</span>
+        </button>
+      </div>
+      <div class="stage-bar">
+        <div class="seg" role="radiogroup" aria-label="Before or after" data-ba>
+          <button type="button" role="radio" aria-checked="true" data-v="before"><span class="ar">قبل</span><span class="en">Before</span></button>
+          <button type="button" role="radio" aria-checked="false" data-v="after"><span class="ar">بعد</span><span class="en">After</span></button>
+        </div>
+        <button class="chip" type="button" data-replay>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 5a7 7 0 1 1-6.7 9 1 1 0 1 1 1.9-.6A5 5 0 1 0 8.4 8H10a1 1 0 1 1 0 2H6a1 1 0 0 1-1-1V5a1 1 0 1 1 2 0v1.3A7 7 0 0 1 12 5z"/></svg>
+          <span class="ar">إعادة</span><span class="en">Replay</span>
+        </button>
+        <p class="note"><span class="ar">عرضٌ تفاعلي مرسوم بأيقونات تجريبية. الأيقونات تتحرك، والملفات تبقى في أماكنها.</span><span class="en">An interactive demo with sample icons. Icons move; files stay where they are.</span></p>
+      </div>
+    </div>
+  </section>
 
-    <section id="new">
-      <div class="news rv">
+  <!-- 2. Groups -->
+  <section class="sec groups" id="groups" aria-labelledby="groups-t">
+    <div class="wrap">
+      <div class="sec-head split">
+        <div>
+          <p class="kicker"><span class="ar">المجموعات</span><span class="en">Groups</span></p>
+          <h2 id="groups-t"><span class="ar">كل شيء في مكانه،<br>وأنت من يقرّر المكان.</span><span class="en">Everything in its place.<br>You decide the place.</span></h2>
+        </div>
+        <p class="sub"><span class="ar">يفرز التطبيق أيقوناتك في مجموعات تلقائيًا، ثم يمكنك سحب أي أيقونة إلى أي مجموعة. جرّب ذلك هنا.</span><span class="en">Desktop Studio sorts your icons into groups for you. Drag any icon to another group. Try it here.</span></p>
+      </div>
+    </div>
+    <div class="wrap groups-grid">
+      <div class="desk groups-desk" id="groups-desk">
+        <div class="desk-wall" data-scene="dunes"></div>
+        <div class="desk-layer"></div>
+        <p class="drag-hint" aria-hidden="true"><span class="ar">اسحب أيقونة إلى مجموعة أخرى</span><span class="en">Drag an icon to another group</span></p>
+      </div>
+      <aside class="rail" aria-label="Group look">
+        <div class="rail-block">
+          <h3><span class="ar">المظهر</span><span class="en">Look</span></h3>
+          <div class="looks" data-looks></div>
+        </div>
+        <div class="rail-block">
+          <label class="range"><span><span class="ar">العتامة</span><span class="en">Opacity</span></span><output data-out="op"></output><input type="range" min="0" max="100" data-set="op"></label>
+          <label class="range"><span><span class="ar">التمويه</span><span class="en">Blur</span></span><output data-out="blur"></output><input type="range" min="0" max="40" data-set="blur"></label>
+          <label class="range"><span><span class="ar">استدارة الزوايا</span><span class="en">Corners</span></span><output data-out="round"></output><input type="range" min="0" max="30" data-set="round"></label>
+        </div>
+        <div class="rail-block">
+          <h3><span class="ar">لون المجموعة</span><span class="en">Group color</span> <small data-sel-name></small></h3>
+          <div class="swatches" data-swatches></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 3. Notch and island -->
+  <section class="sec notch-sec" id="notch" aria-labelledby="notch-t">
+    <div class="wrap center-head">
+      <p class="kicker"><span class="ar">النتوء والجزيرة</span><span class="en">Notch and Island</span></p>
+      <h2 id="notch-t"><span class="ar">الأعلى من شاشتك،<br>صار مفيدًا.</span><span class="en">The top of your screen,<br>put to work.</span></h2>
+      <p class="sub"><span class="ar">الوقت والطقس والأغنية التي تسمعها، وتنبيهٌ حين يستخدم تطبيقٌ الميكروفون. مرّر المؤشر عليه أو اضغطه.</span><span class="en">Time, weather, the song you’re playing, and a signal when an app uses your microphone. Hover it, or tap it.</span></p>
+    </div>
+    <div class="notch-stage" id="notch-stage">
+      <div class="notch-wall" data-scene="calm"></div>
+      <div class="notch-host" data-host></div>
+    </div>
+    <div class="wrap notch-ctl">
+      <div class="seg" role="radiogroup" aria-label="Shape" data-shape>
+        <button type="button" role="radio" aria-checked="true" data-v="notch"><span class="ar">نتوء</span><span class="en">Notch</span></button>
+        <button type="button" role="radio" aria-checked="false" data-v="island"><span class="ar">جزيرة</span><span class="en">Island</span></button>
+      </div>
+      <div class="acts" role="radiogroup" aria-label="Live activity" data-acts></div>
+    </div>
+  </section>
+
+  <!-- 4. Widgets -->
+  <section class="sec widgets" id="widgets" aria-labelledby="widgets-t">
+    <div class="wrap">
+      <div class="sec-head split">
+        <div>
+          <p class="kicker"><span class="ar">الأدوات</span><span class="en">Widgets</span></p>
+          <h2 id="widgets-t"><span class="ar">ما تحتاج إليه،<br>على سطح المكتب مباشرةً.</span><span class="en">What you need,<br>right on the desktop.</span></h2>
+        </div>
+        <p class="sub"><span class="ar">ثماني أدوات تأخذ خلايا الشبكة نفسها التي تأخذها الأيقونات، فلا يختفي شيء تحتها. اختر أداة وغيّر شكلها.</span><span class="en">Eight widgets that sit on the same grid as your icons, so nothing hides beneath them. Pick one and change it.</span></p>
+      </div>
+    </div>
+    <div class="wrap-wide">
+      <div class="wscene" id="wscene">
+        <div class="desk-wall" data-scene="silk"></div>
+        <div class="wgrid" data-wgrid></div>
+      </div>
+      <div class="inspector" data-insp aria-live="polite">
+        <span class="insp-name" data-insp-name></span>
+        <div class="insp-row" data-insp-faces hidden>
+          <span class="lbl"><span class="ar">الواجهة</span><span class="en">Face</span></span>
+          <div class="seg seg-sm" role="radiogroup" aria-label="Clock face" data-faces></div>
+        </div>
+        <div class="insp-row">
+          <span class="lbl"><span class="ar">الحجم</span><span class="en">Size</span></span>
+          <div class="seg seg-sm" role="radiogroup" aria-label="Size" data-sizes></div>
+        </div>
+        <div class="insp-row">
+          <span class="lbl"><span class="ar">اللون</span><span class="en">Color</span></span>
+          <div class="swatches sm" data-wcolors></div>
+        </div>
+        <label class="insp-row range-inline"><span class="lbl"><span class="ar">الشفافية</span><span class="en">Transparency</span></span><input type="range" min="0" max="90" value="15" data-wclear></label>
+      </div>
+      <p class="note center"><span class="ar">قراءات الجهاز والطقس هنا أمثلة. في التطبيق تُقرأ من جهازك ومن Open‑Meteo.</span><span class="en">PC readings and weather here are samples. In the app they come from your PC and from Open-Meteo.</span></p>
+    </div>
+  </section>
+
+  <!-- 5. Wallpapers -->
+  <section class="sec walls" id="walls" aria-labelledby="walls-t">
+    <div class="walls-stage" id="walls-stage">
+      <canvas class="walls-canvas" aria-hidden="true"></canvas>
+      <div class="walls-fade" aria-hidden="true"></div>
+      <div class="walls-mini" data-mini aria-hidden="true"></div>
+      <div class="wrap walls-copy">
+        <p class="kicker"><span class="ar">الخلفيات</span><span class="en">Wallpapers</span></p>
+        <h2 id="walls-t"><span class="ar">خلفية جديدة،<br>والألوان تتبعها.</span><span class="en">A new wallpaper,<br>and the colors follow.</span></h2>
+        <p class="sub"><span class="ar">عشرة مشاهد مدمجة تُرسم بدقة شاشتك، أو صورك وفيديوهاتك، أو Wallpaper Engine. وتتوقف الحركة حين تُفتح التطبيقات.</span><span class="en">Ten built-in scenes drawn at your screen’s resolution, your own pictures and videos, or Wallpaper Engine. Motion rests while apps are open.</span></p>
+      </div>
+    </div>
+    <div class="wrap walls-ctl">
+      <div class="scenes" role="radiogroup" aria-label="Wallpaper" data-scenes></div>
+      <label class="toggle"><input type="checkbox" data-moving checked><i aria-hidden="true"></i><span class="ar">متحركة</span><span class="en">Moving</span></label>
+    </div>
+  </section>
+
+  <!-- 6. Trust -->
+  <section class="sec trust" id="trust" aria-labelledby="trust-t">
+    <div class="wrap trust-grid">
+      <div>
+        <p class="kicker"><span class="ar">تحت الغطاء</span><span class="en">Under the hood</span></p>
+        <h2 id="trust-t"><span class="ar">يرتّب الأيقونات،<br>ولا يمسّ ملفاتك.</span><span class="en">It arranges icons.<br>It never touches your files.</span></h2>
+        <ul class="promise">
+          <li><span class="ar">لا ينقل أي ملف على سطح المكتب، ولا يحذفه، ولا يغيّر اسمه.</span><span class="en">It never moves, deletes or renames a file on your desktop.</span></li>
+          <li><span class="ar">يطلب موافقتك مرة واحدة قبل أن يحرّك أي أيقونة.</span><span class="en">It asks once before it moves any icon.</span></li>
+          <li><span class="ar">يحفظ نقطة استرجاع قبل كل ترتيب، ويمكنه إعادة سطح مكتبك الأصلي.</span><span class="en">It saves a restore point before each arrangement and can bring back your original desktop.</span></li>
+          <li><span class="ar">بلا حسابات ولا إعلانات ولا تتبّع. يتصل بالإنترنت للبحث عن التحديثات على GitHub (ويمكنك إيقاف ذلك)، ولجلب الطقس من Open‑Meteo إن أضفت أداة الطقس.</span><span class="en">No accounts, ads or tracking. It goes online to look for updates on GitHub (you can turn that off), and for weather from Open-Meteo if you add a weather widget.</span></li>
+        </ul>
+      </div>
+      <dl class="spec">
+        <div><dt><span class="ar">النظام</span><span class="en">System</span></dt><dd>Windows 10 · Windows 11 <small><span class="ar">مثبّت ‎64‑bit</span><span class="en">64-bit installer</span></small></dd></div>
+        <div><dt><span class="ar">التكامل</span><span class="en">Integration</span></dt><dd><span class="ar">أيقونات مستكشف Windows الحقيقية، في شبكتها الأصلية</span><span class="en">Your real Explorer icons, on Windows’ own grid</span></dd></div>
+        <div><dt><span class="ar">البنية</span><span class="en">Built with</span></dt><dd>Rust · Tauri 2 · WebView2</dd></div>
+        <div><dt><span class="ar">الشيفرة</span><span class="en">Code</span></dt><dd><span class="ar">مفتوحة المصدر برخصة MIT</span><span class="en">Open source, MIT license</span> · <a href="https://github.com/izagreus/desktop-studio">GitHub</a></dd></div>
+        <div><dt><span class="ar">التحديثات</span><span class="en">Updates</span></dt><dd><span class="ar">بضغطة من داخل التطبيق، أو عبر Microsoft Store</span><span class="en">One click inside the app, or through the Microsoft Store</span></dd></div>
+        <div><dt><span class="ar">التحكم</span><span class="en">Control</span></dt><dd><span class="ar">لكل ميزة مفتاح تشغيل وإيقاف</span><span class="en">Every feature has its own on/off switch</span></dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- 7. Questions -->
+  <section class="sec faq" id="faq" aria-labelledby="faq-t">
+    <div class="wrap faq-grid">
+      <div class="faq-head">
+        <p class="kicker"><span class="ar">أسئلة</span><span class="en">Questions</span></p>
+        <h2 id="faq-t"><span class="ar">قبل أن تبدأ</span><span class="en">Before you start</span></h2>
+      </div>
+      <div class="faq-list">
+        <details>
+          <summary><span class="ar">ما الفرق بين نسخة الموقع ونسخة Microsoft Store؟</span><span class="en">Website version or Microsoft Store?</span></summary>
+          <p><span class="ar">إنه التطبيق نفسه. نسخة الموقع تحدّث نفسها من داخل التطبيق، ونسخة المتجر يحدّثها Microsoft Store.</span><span class="en">It is the same app. The website version updates itself from inside the app; the Store version is updated by the Microsoft Store.</span></p>
+        </details>
+        <details>
+          <summary><span class="ar">كيف أتأكد من أن الملف أصلي؟</span><span class="en">How do I check the file is genuine?</span></summary>
+          <p><span class="ar">تعرض صفحة GitHub بصمة SHA-256 لكل ملف، والشيفرة كلها متاحة للقراءة.</span><span class="en">GitHub lists the SHA-256 of each file, and all the code is there to read.</span> <a href="https://github.com/izagreus/desktop-studio">github.com/izagreus/desktop-studio</a></p>
+        </details>
+        <details>
+          <summary><span class="ar">لديّ نسخة قديمة، كيف أحدّثها؟</span><span class="en">I have an older version. How do I update?</span></summary>
+          <p><span class="ar">من الإصدار 0.1.4 فما بعده يحدّث التطبيق نفسه. أما النسخ الأقدم فثبّت الإصدار الجديد فوقها، وستبقى مجموعاتك كما هي.</span><span class="en">From 0.1.4 on, the app updates itself. For older versions, install the new one over it. Your groups are kept.</span></p>
+        </details>
+        <details>
+          <summary><span class="ar">كيف أوقفه أو أزيله؟</span><span class="en">How do I stop or remove it?</span></summary>
+          <p><span class="ar">من الإعدادات داخل التطبيق اختر Restore my original desktop لتعود الأيقونات إلى أماكنها، ثم أزِله من Installed apps في إعدادات Windows.</span><span class="en">In the app’s Settings choose Restore my original desktop, then uninstall it from Installed apps in Windows Settings.</span></p>
+        </details>
+        <details>
+          <summary><span class="ar">هل هناك ما ينبغي أن أعرفه قبل التثبيت؟</span><span class="en">Anything I should know first?</span></summary>
+          <p><span class="ar">يجب إيقاف خيار Auto arrange icons على سطح المكتب. والألواح الحية خلف الأيقونات ميزة تجريبية؛ فإن لم يدعمها إصدار Windows لديك، تُرسم المجموعات على الخلفية.</span><span class="en">Auto arrange icons must be off on your desktop. The live panels behind the icons are experimental. If your Windows version does not support them, groups are drawn into the wallpaper.</span></p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. Download -->
+  <section class="sec download" id="download" aria-labelledby="dl-t">
+    <div class="wrap dl-in">
+      <img class="dl-icon" src="icon.png" width="72" height="72" alt="">
+      <h2 id="dl-t"><span class="ar">رتّب سطح مكتبك اليوم.</span><span class="en">Put your desktop in order today.</span></h2>
+      <p class="sub"><span class="ar">مجاني، ويبقى مجانيًا. بلا حساب ولا إعلانات.</span><span class="en">Free, and it stays free. No account, no ads.</span></p>
+      <div class="cta center">
+        <a class="btn btn-main btn-lg" data-get="exe" href="https://github.com/izagreus/desktop-studio/releases/latest">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3a1 1 0 0 1 1 1v9.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 1 1 1.4-1.4l3.3 3.3V4a1 1 0 0 1 1-1zM5 19h14a1 1 0 1 1 0 2H5a1 1 0 1 1 0-2z"/></svg>
+          <span class="ar">تنزيل لنظام Windows</span><span class="en">Download for Windows</span>
+        </a>
+        <a class="btn btn-quiet btn-lg" data-get="store" href="https://apps.microsoft.com/detail/9P6R2FS53653">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#f25022" d="M3 3h8.5v8.5H3z"/><path fill="#7fba00" d="M12.5 3H21v8.5h-8.5z"/><path fill="#00a4ef" d="M3 12.5h8.5V21H3z"/><path fill="#ffb900" d="M12.5 12.5H21V21h-8.5z"/></svg>
+          <span class="ar">من Microsoft Store</span><span class="en">From Microsoft Store</span>
+        </a>
+      </div>
+      <p class="meta" data-ver-line hidden><span class="ar">الإصدار <b data-ver></b> · <b data-size></b> · ‎64‑bit · Windows 10 و 11</span><span class="en">Version <b data-ver></b> · <b data-size></b> · 64-bit · Windows 10 and 11</span></p>
+      <p class="dlc" data-dlc hidden><b data-dl-n>0</b> <span class="ar">عملية تنزيل للمثبّت حتى الآن، بحسب GitHub</span><span class="en">installer downloads so far, counted by GitHub</span></p>
+
+      <div class="news" id="new">
         <div class="news-head">
-          <h2><span class="ar">شنو الجديد؟</span><span class="en">What’s new?</span></h2>
+          <h3><span class="ar">الجديد في هذا الإصدار</span><span class="en">New in this version</span></h3>
           <span class="pill" data-news-ver></span>
           <span class="meta" data-news-date></span>
         </div>
         <ul data-news-list></ul>
-        <a data-news-link href="https://github.com/izagreus/desktop-studio/releases"><span class="ar">الملاحظات الكاملة على GitHub</span><span class="en">Full release notes on GitHub</span></a>
+        <a class="more" data-news-link href="https://github.com/izagreus/desktop-studio/releases"><span class="ar">ملاحظات الإصدار كاملة على GitHub</span><span class="en">Full release notes on GitHub</span></a>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <section id="shots">
-      <h2 class="rv"><span class="ar">من التطبيق الحقيقي</span><span class="en">From the real app</span></h2>
-      <p class="sub rv"><span class="ar">لقطات من نسخة 0.1.28، بأيقونات وطقس تجريبية.</span><span class="en">Captures of version 0.1.28, with sample icons and weather.</span></p>
-      <div class="real">
-        <figure class="rv zoom"><img class="shot" src="1-desktop-v028.jpg" width="1600" height="900" alt="Desktop with icon groups, the PC usage widget, clock, weather and the notch over the Aurora wallpaper"><figcaption class="meta"><span class="ar">المجموعات وودجت استهلاك الجهاز والـ notch فوق خلفية Aurora</span><span class="en">Groups, the PC usage widget and the notch over the Aurora wallpaper</span></figcaption></figure>
-        <figure class="rv zoom"><img class="shot" src="2-running-v028.jpg" width="1600" height="900" loading="lazy" alt="Ctrl+Alt+F search with the Running tab listing open apps"><figcaption class="meta"><span class="ar">تبويب Running بـ Ctrl+Alt+F</span><span class="en">The Running tab in Ctrl+Alt+F</span></figcaption></figure>
-        <figure class="rv zoom" style="--d:.08s"><img class="shot" src="3-app-v028.jpg" width="1600" height="1000" loading="lazy" alt="The Desktop Studio window"><figcaption class="meta"><span class="ar">نافذة التطبيق</span><span class="en">The app window</span></figcaption></figure>
-        <figure class="rv zoom"><img class="shot" src="4-wallpapers-v028.jpg" width="1600" height="1000" loading="lazy" alt="The wallpaper list in Desktop Studio"><figcaption class="meta"><span class="ar">الخلفيات الثابتة والمتحركة</span><span class="en">Still and moving wallpapers</span></figcaption></figure>
-        <figure class="rv zoom" style="--d:.08s"><img class="shot" src="notch-v017.jpg" width="2160" height="1215" loading="lazy" alt="Desktop with colored groups and the open notch"><figcaption class="meta"><span class="ar">مجموعات ملونة والـ notch مفتوح</span><span class="en">Colored groups and the open notch</span></figcaption></figure>
+  <!-- Support -->
+  <section class="sec support" id="support" aria-labelledby="support-t">
+    <div class="wrap support-in">
+      <div>
+        <h2 id="support-t"><span class="ar">ادعم Desktop Studio</span><span class="en">Support Desktop Studio</span></h2>
+        <p class="sub"><span class="ar">التطبيق مجاني وسيبقى كذلك. إن أفادك وأردت دعم تطويره، يمكنك تحويل أي مبلغ يناسبك عبر كي كارد. ولا بأس إن لم تستطع: نجمة على <a href="https://github.com/izagreus/desktop-studio">GitHub</a> أو مشاركة الموقع تفيد كثيرًا.</span><span class="en">The app is free and will stay free. If it helps you and you’d like to support its development, you can send any amount through Qi Card. Can’t pay? A star on <a href="https://github.com/izagreus/desktop-studio">GitHub</a> or sharing this page helps a lot.</span></p>
       </div>
-    </section>
-
-    <section id="features">
-      <h2 class="rv"><span class="ar">شنو يسوي</span><span class="en">What it does</span></h2>
-      <p class="sub rv"><span class="ar">كل ميزة إلها switch، وتشغّل بس اللي تحتاجه.</span><span class="en">Every feature has its own switch. Turn on only what you need.</span></p>
-      <div class="feat">
-        <div class="rv"><h3><span class="ar">يفرز الأيقونات وحده</span><span class="en">Sorts icons for you</span></h3><p><span class="ar">ألعاب، شغل، مستندات وغيرها. وتگدر تنقل أي أيقونة لأي مجموعة.</span><span class="en">Games, work, documents and more. Drag any icon to another group.</span></p></div>
-        <div class="rv" style="--d:.06s"><h3><span class="ar">يحافظ على الترتيب</span><span class="en">Keeps it that way</span></h3><p><span class="ar">ملف جديد يروح لمجموعته، والأيقونة اللي تتحرك ترجع لمكانها، حتى بعد restart.</span><span class="en">New files join their group and stray icons go back, also after a restart.</span></p></div>
-        <div class="rv" style="--d:.12s"><h3><span class="ar">تعديل على سطح المكتب نفسه</span><span class="en">Edit right on the desktop</span></h3><p><span class="ar">اسحب المجموعات وغيّر حجمها بالماوس، فوق الخلفية مباشرة.</span><span class="en">Drag and resize groups with the mouse, right on your wallpaper.</span></p></div>
-        <div class="rv"><h3><span class="ar">شكل على ذوقك</span><span class="en">Your look</span></h3><p><span class="ar">عشر أشكال جاهزة مثل Glass وFrosted وNeon، وبعدين اللون والشفافية والـ blur والزوايا، لكل مجموعة أو للكل.</span><span class="en">Ten ready looks like Glass, Frosted and Neon, then color, transparency, blur and corners, per group or for all.</span></p></div>
-        <div class="rv" style="--d:.06s"><h3><span class="ar">أوضاع تبدل بينهم</span><span class="en">Profiles</span></h3><p><span class="ar">وضع للگيمنگ ووضع للشغل، كل واحد بمجموعاته وشكله وخلفيته، ويبدل وحده بوقت تختاره.</span><span class="en">One for gaming, one for work, each with its own groups, look and wallpaper. It can switch by itself at a time you pick.</span></p></div>
-        <div class="rv" style="--d:.12s"><h3><span class="ar">بحث سريع وإنهاء البرامج</span><span class="en">Quick search and End task</span></h3><p><span class="ar">Ctrl+Alt+F يلگى أي شي على سطح المكتب وتطبيقات Start، وتبويب Running يبين البرامج المفتوحة وينهيها.</span><span class="en">Ctrl+Alt+F finds anything on your desktop and in Start, and the Running tab lists open apps and ends them.</span></p></div>
-        <div class="rv"><h3><span class="ar">استهلاك الجهاز</span><span class="en">PC usage</span></h3><p><span class="ar">ودجت للمعالج وكارت الشاشة والذاكرة والقرص والنت والحرارة، تختار شنو يبين.</span><span class="en">A widget for processor, graphics card, memory, disk, network and temperatures, showing what you pick.</span></p></div>
-        <div class="rv" style="--d:.06s"><h3><span class="ar">ساعة وتقويم وطقس وملاحظات</span><span class="en">Clock, calendar, weather and notes</span></h3><p><span class="ar">خمسة أشكال للساعة، تقويم ميلادي وهجري، طقس مدينتك، وملاحظات بـ Ctrl+Alt+N.</span><span class="en">Five clock faces, a calendar with the Hijri date, your local weather, and notes with Ctrl+Alt+N.</span></p></div>
-        <div class="rv" style="--d:.12s"><h3><span class="ar">notch أو island بأعلى الشاشة</span><span class="en">A notch or island at the top</span></h3><p><span class="ar">الوقت والطقس والأغنية ويه أزرارها، والبطارية، ونقطة لما تطبيق يستعمل المايك أو الكاميرا.</span><span class="en">Time, weather and the playing song with its buttons, battery, and a dot when an app uses the mic or camera.</span></p></div>
-        <div class="rv"><h3><span class="ar">خلفيات ثابتة ومتحركة</span><span class="en">Still and moving wallpapers</span></h3><p><span class="ar">ست خلفيات لحد 4K، أو صورك وفيديوهاتك، وفيديوهات Wallpaper Engine. الحركة توقف وقت الألعاب.</span><span class="en">Six scenes up to 4K, your own pictures and videos, or Wallpaper Engine videos. Movement pauses during games.</span></p></div>
-        <div class="rv" style="--d:.06s"><h3><span class="ar">شاشة نظيفة</span><span class="en">Clean screen</span></h3><p><span class="ar">Ctrl+Alt+H يخفي الأيقونات وشريط المهام والمجموعات، ونفس الاختصار يرجعهم.</span><span class="en">Ctrl+Alt+H hides icons, taskbar and groups. Press it again to bring them back.</span></p></div>
-        <div class="rv" style="--d:.12s"><h3><span class="ar">خفيف وبتحديثات بضغطة</span><span class="en">Light, with one-click updates</span></h3><p><span class="ar">يخفف التأثيرات وحده على الحاسبات البسيطة، ويلگى النسخة الجديدة وإنت تضغط Update now.</span><span class="en">It turns down effects on small PCs by itself, and finds new versions for you to install with Update now.</span></p></div>
-      </div>
-    </section>
-
-    <section>
-      <h2 class="rv"><span class="ar">شنو ما يسوي بملفاتك</span><span class="en">What it never does to your files</span></h2>
-      <ul class="plain rv">
-        <li><span class="ar">ما ينقل ولا يمسح ولا يغيّر اسم أي ملف على سطح المكتب.</span><span class="en">It never moves, deletes or renames a file on your desktop.</span></li>
-        <li><span class="ar">يطلب موافقتك مرة وحدة قبل ما يحرك أي أيقونة.</span><span class="en">It asks once before moving any icon.</span></li>
-        <li><span class="ar">يحفظ نقطة استرجاع قبل كل ترتيب، وتگدر ترجع لسطح مكتبك الأصلي.</span><span class="en">It saves a restore point before each arrangement, and can bring back your original desktop.</span></li>
-        <li><span class="ar">ما بيه حسابات ولا إعلانات ولا تتبع. يتصل بالإنترنت حتى يشوف التحديثات من GitHub (تگدر تطفيها)، ويجيب الطقس من Open-Meteo إذا أضفت ودجت الطقس.</span><span class="en">No accounts, ads or tracking. It goes online to look for updates on GitHub (you can turn that off), and for the weather from Open-Meteo if you add a weather widget.</span></li>
-      </ul>
-    </section>
-
-    <section id="faq">
-      <h2 class="rv"><span class="ar">أسئلة</span><span class="en">Questions</span></h2>
-      <div class="rv">
-      <details>
-        <summary><span class="ar">شنو الفرق بين نسخة الموقع ونسخة Microsoft Store؟</span><span class="en">Website version or Microsoft Store?</span></summary>
-        <p><span class="ar">نفس التطبيق. نسخة الموقع تحدث نفسها من داخل التطبيق، ونسخة المتجر يحدثها Microsoft Store.</span><span class="en">It is the same app. The website version updates itself from inside the app; the Store version is updated by the Microsoft Store.</span></p>
-      </details>
-      <details>
-        <summary><span class="ar">شلون أتأكد إن الملف أصلي؟</span><span class="en">How do I check the file is genuine?</span></summary>
-        <p><span class="ar">صفحة GitHub تعرض SHA-256 لكل ملف، والكود كله مفتوح للقراءة.</span><span class="en">GitHub lists the SHA-256 of each file, and all the code is there to read.</span> <a href="https://github.com/izagreus/desktop-studio">github.com/izagreus/desktop-studio</a></p>
-      </details>
-      <details>
-        <summary><span class="ar">عندي نسخة قديمة، شلون أحدثها؟</span><span class="en">I have an older version. How do I update?</span></summary>
-        <p><span class="ar">من نسخة 0.1.4 وفوق التطبيق يحدث نفسه. النسخ الأقدم: نصّب الجديدة فوقها، ومجموعاتك تبقى.</span><span class="en">From 0.1.4 on, the app updates itself. For older versions, install the new one over it. Your groups are kept.</span></p>
-      </details>
-      <details>
-        <summary><span class="ar">شلون أوقفه أو أشيله؟</span><span class="en">How do I stop or remove it?</span></summary>
-        <p><span class="ar">من Settings داخل التطبيق اختار Restore my original desktop حتى ترجع الأيقونات، وبعدها احذفه من Installed apps بإعدادات Windows.</span><span class="en">In the app’s Settings choose Restore my original desktop, then uninstall it from Installed apps in Windows Settings.</span></p>
-      </details>
-      <details>
-        <summary><span class="ar">أكو شي لازم أعرفه قبل؟</span><span class="en">Anything I should know first?</span></summary>
-        <p><span class="ar">لازم تكون Auto arrange icons مطفية بسطح المكتب. والألواح الحية خلف الأيقونات ميزة تجريبية، وإذا ما اشتغلت على نسخة Windows مالتك تنرسم المجموعات على الخلفية.</span><span class="en">Auto arrange icons must be off on your desktop. The live panels behind the icons are experimental. If your Windows version does not support them, groups are drawn into the wallpaper.</span></p>
-      </details>
-      </div>
-    </section>
-
-    <section id="support">
-      <h2 class="rv"><span class="ar">ادعم Desktop Studio</span><span class="en">Support Desktop Studio</span></h2>
-      <p class="sub rv"><span class="ar">التطبيق مجاني ويبقى مجاني. إذا فادك وتحب تدعم تطويره، تگدر تحوّل أي مبلغ يناسبك عبر كي كارد.</span><span class="en">The app is free and stays free. If it helps you and you’d like to support its development, you can send any amount through Qi Card.</span></p>
-      <div class="pay rv">
-        <h3><span class="ar">رقم حساب كي كارد / SuperQi</span><span class="en">Qi Card / SuperQi account number</span></h3>
-        <p class="meta"><span class="ar">من داخل العراق، من SuperQi أو أي بطاقة كي</span><span class="en">From inside Iraq, with SuperQi or any Qi card</span></p>
+      <div class="pay">
+        <span class="lbl"><span class="ar">رقم حساب كي كارد / SuperQi · من داخل العراق</span><span class="en">Qi Card / SuperQi account number · from inside Iraq</span></span>
         <!-- The one place the account number is written; the support dialog reads it from here. -->
         <code class="num" id="qi">7141601463</code>
-        <button class="copy" type="button" data-copy></button>
+        <button class="chip copy" type="button" data-copy></button>
       </div>
-      <p class="meta rv"><span class="ar">ما تگدر تدفع؟ نجمة على <a href="https://github.com/izagreus/desktop-studio">GitHub</a> أو مشاركة الموقع تفيد هواية.</span><span class="en">Can’t pay? A star on <a href="https://github.com/izagreus/desktop-studio">GitHub</a> or sharing this page helps a lot.</span></p>
-    </section>
-  </main>
+    </div>
+  </section>
+</main>
 
-  <footer>Desktop Studio · Nezero Studio · <a href="https://github.com/izagreus/desktop-studio">GitHub</a> · <a href="privacy.html"><span class="ar">الخصوصية</span><span class="en">Privacy</span></a> · MIT</footer>
-</div>
+<footer class="foot">
+  <div class="wrap foot-in">
+    <span>Desktop Studio · <a href="https://nezerostudio.com">Nezero Studio</a></span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/izagreus/desktop-studio">GitHub</a>
+      <a href="https://github.com/izagreus/desktop-studio/releases"><span class="ar">الإصدارات</span><span class="en">Releases</span></a>
+      <a href="privacy.html"><span class="ar">الخصوصية</span><span class="en">Privacy</span></a>
+      <span>MIT</span>
+    </nav>
+  </div>
+</footer>
 
 <dialog id="dlg" aria-labelledby="dlg-t" aria-describedby="dlg-d">
   <div class="dlg">
     <button class="x" type="button" data-close aria-label="Close">×</button>
-    <h2 id="dlg-t"><span class="ar">تحب تدعم تطوير Desktop Studio؟</span><span class="en">Would you like to support Desktop Studio?</span></h2>
-    <p id="dlg-d"><span class="ar">التطبيق مجاني. إذا حاب تدعم تطويره، تگدر تحوّل أي مبلغ يناسبك عبر كي كارد.</span><span class="en">The app is free. If you’d like to support its development, you can send any amount that suits you through Qi Card.</span></p>
+    <h2 id="dlg-t"><span class="ar">هل تودّ دعم تطوير Desktop Studio؟</span><span class="en">Would you like to support Desktop Studio?</span></h2>
+    <p id="dlg-d"><span class="ar">التطبيق مجاني. إن أردت دعم تطويره، يمكنك تحويل أي مبلغ يناسبك عبر كي كارد.</span><span class="en">The app is free. If you’d like to support its development, you can send any amount that suits you through Qi Card.</span></p>
     <span class="lbl" id="dlg-l"><span class="ar">رقم حساب كي كارد / SuperQi</span><span class="en">Qi Card / SuperQi account number</span></span>
     <div class="row">
       <code class="num" id="dlg-num" aria-labelledby="dlg-l"></code>
-      <button class="copy" type="button" data-copy></button>
+      <button class="chip copy" type="button" data-copy></button>
     </div>
     <a class="btn btn-main go" id="go" href="https://github.com/izagreus/desktop-studio/releases"></a>
   </div>
 </dialog>
 
 <!--release--><script id="release" type="application/json">{"version":"0.1.36","date":"2026-12-15","notes":"https://github.com/izagreus/desktop-studio/releases/tag/v0.1.36","exe":{"url":"https://github.com/izagreus/desktop-studio/releases/download/v0.1.36/Desktop.Studio_0.1.36_x64-setup.exe","name":"Desktop.Studio_0.1.36_x64-setup.exe","size":4212574},"downloads":149,"highlights":{"version":"0.1.36","ar":["زر «ترتيب سطح المكتب»: المجموعات يسارًا والأدوات يمينًا دون تغيير أي حجم","معاينة حية للأدوات والمجموعات والنتوء أثناء التعديل","خلفية متحركة تتوقف ما دامت التطبيقات مفتوحة"],"en":["Arrange Desktop: groups on the left, widgets on the right, no size changed","A live preview of widgets, groups and the notch as you edit","A moving wallpaper rests while apps are open"]}}</script><!--/release-->
-<script>
-const root = document.documentElement;
-const ar = () => root.lang === "ar";
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
-const STORE = "https://apps.microsoft.com/detail/9P6R2FS53653";
-const RELEASES = "https://github.com/izagreus/desktop-studio/releases";
-
-// Release data is written into this page by tools/site-release.mjs, so opening the page asks no other site.
-let REL = null;
-try { REL = JSON.parse(document.getElementById("release").textContent); } catch {}
-const exeUrl = () => (REL && REL.exe && /^https:\/\/github\.com\/izagreus\/desktop-studio\/releases\/download\/v[\d.]+\/[\w.%-]+_x64-setup\.exe$/.test(REL.exe.url) ? REL.exe.url : null);
-
-/* ---------- the demo: scattered icons slide into glass groups ---------- */
-const groups = [
-  { name: "Games", x: 3, y: 7, c: ["#e5534b", "#ef7b45", "#c94a6a", "#8b5cf6", "#e2b93d", "#3d8bff"], n: ["Racing", "Chess", "Arena", "Puzzle", "Quest", "Golf"] },
-  { name: "Work", x: 27, y: 7, c: ["#3d8bff", "#2b6fd6", "#56b6c2", "#8a8f98", "#2bb673", "#c678dd"], n: ["Editor", "Mail", "Terminal", "Notes", "Sheets", "Slides"] },
-  { name: "Media", x: 3, y: 51, c: ["#c678dd", "#e5534b", "#d19a66", "#2bb673", "#3d8bff", "#e2b93d"], n: ["Video", "Music", "Photos", "Studio", "Camera", "Radio"] },
-  { name: "Documents", x: 27, y: 51, c: ["#56b6c2", "#dfe5ee", "#dfe5ee", "#e2b93d", "#dfe5ee", "#56b6c2"], n: ["Plan", "Report", "List", "Folder", "Letter", "Budget"] },
-];
-const desk = document.getElementById("desk"), icons = [], panes = [];
-groups.forEach((g, gi) => {
-  const p = document.createElement("div");
-  p.className = "grp"; p.style.cssText = `left:${g.x}%;top:${g.y}%;width:21%;height:40%;transition-delay:${0.25 + gi * 0.08}s`;
-  const t = document.createElement("span"); t.textContent = g.name; p.append(t); desk.append(p); panes.push(p);
-  g.c.forEach((c, i) => {
-    const e = document.createElement("div"); e.className = "ic";
-    const b = document.createElement("i"); b.style.background = `linear-gradient(150deg, ${c}, color-mix(in srgb, ${c} 55%, #000))`;
-    const s = document.createElement("small"); s.textContent = g.n[i]; e.append(b, s); desk.append(e);
-    const k = gi * 6 + i, r = (n) => { const v = Math.sin(k * 78.2 + n * 37.7) * 43758.5; return v - Math.floor(v); };
-    e.style.transitionDelay = `${(r(3) * 0.35).toFixed(2)}s`;
-    icons.push({ e, tidy: [g.x + 1.4 + (i % 3) * 6.4, g.y + 9 + Math.floor(i / 3) * 15], messy: [2 + (k % 8) * 12 + r(1) * 5, 4 + Math.floor(k / 8) * 29 + r(2) * 12], turn: (r(4) - 0.5) * 16 });
-  });
-});
-// Two widgets on the right, as the app shows them on a real desktop.
-[["left:61%;top:7%;width:33%;height:27%", '<b>10:24</b><em>Thursday · 24°</em>'],
- ["left:61%;top:39%;width:33%;height:44%", [["CPU", 18, "#3d8bff"], ["GPU", 42, "#c678dd"], ["RAM", 59, "#2bb673"], ["Disk", 6, "#e2b93d"]].map(([n, v, c]) => `<div class="u"><span>${n}</span><i style="--v:${v}%;--c:${c}"></i><span>${v}%</span></div>`).join("")]].forEach(([css, html], wi) => {
-  const w = document.createElement("div"); w.className = "grp wd"; w.style.cssText = css + `;transition-delay:${0.55 + wi * 0.1}s`; w.innerHTML = html; desk.append(w); panes.push(w);
-});
-const place = (tidy) => {
-  desk.classList.toggle("tidy", tidy);
-  for (const i of icons) { const p = tidy ? i.tidy : i.messy; i.e.style.left = p[0] + "%"; i.e.style.top = p[1] + "%"; i.e.style.transform = tidy ? "none" : `rotate(${i.turn}deg)`; }
-};
-let timer = 0;
-const play = () => {
-  clearTimeout(timer);
-  if (calm.matches) { place(true); return; } // reduced motion: the end result straight away
-  const all = [...icons.map((i) => i.e), ...panes];
-  all.forEach((el) => { el.style.transitionProperty = "none"; });
-  place(false); void desk.offsetWidth; // jump back to the messy desk without animating
-  all.forEach((el) => { el.style.transitionProperty = ""; });
-  timer = setTimeout(() => place(true), 650);
-};
-document.getElementById("replay").onclick = play;
-play();
-
-/* ---------- reveal sections as they scroll in ---------- */
-if (!calm.matches && "IntersectionObserver" in window) {
-  root.classList.add("anim");
-  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { rootMargin: "0px 0px -8% 0px" });
-  document.querySelectorAll(".rv").forEach((el) => io.observe(el));
-}
-
-/* ---------- live download counter ---------- */
-// Starts from the number written in at publish time, then asks GitHub's public numbers for the current total
-// (every installer download of every version, app updates included) and again every 2 minutes.
-let shown = 0;
-const setDownloads = (n) => {
-  if (!(n > 0)) return;
-  const box = document.querySelector("[data-dlc]"), el = box.querySelector("[data-dl-n]");
-  box.hidden = false;
-  const from = calm.matches ? n : shown;
-  if (shown && n > shown && !calm.matches) { box.classList.remove("bump"); void box.offsetWidth; box.classList.add("bump"); }
-  shown = n;
-  if (from === n) { el.textContent = n.toLocaleString("en-US"); return; }
-  const t0 = performance.now();
-  const step = (t) => { const k = Math.min(1, (t - t0) / 1500); el.textContent = Math.round(from + (n - from) * (1 - Math.pow(1 - k, 3))).toLocaleString("en-US"); if (k < 1) requestAnimationFrame(step); };
-  requestAnimationFrame(step);
-};
-const liveCount = () => fetch("https://api.github.com/repos/izagreus/desktop-studio/releases?per_page=100")
-  .then((r) => (r.ok ? r.json() : null))
-  .then((list) => { if (Array.isArray(list)) setDownloads(list.flatMap((r) => r.assets).filter((a) => /-setup\.exe$/.test(a.name)).reduce((t, a) => t + a.download_count, 0)); })
-  .catch(() => {});
-setTimeout(liveCount, 1600);
-setInterval(() => { if (!document.hidden) liveCount(); }, 120000);
-
-/* ---------- version line and what's new ---------- */
-const fmtDate = (d) => new Date(d + "T12:00:00Z").toLocaleDateString(ar() ? "ar-IQ-u-nu-latn" : "en-GB", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
-const drawRelease = () => {
-  const line = document.querySelector("[data-ver-line]"), list = document.querySelector("[data-news-list]"), pill = document.querySelector("[data-news-ver]");
-  list.textContent = "";
-  if (!REL || !REL.version) { // no release data: say where to look instead
-    line.hidden = true; pill.hidden = true;
-    const li = document.createElement("li"); li.textContent = ar() ? "تفاصيل كل إصدار موجودة على GitHub." : "Details of every release are on GitHub."; list.append(li);
-    return;
-  }
-  document.querySelectorAll("[data-ver]").forEach((b) => { b.textContent = REL.version; });
-  document.querySelectorAll("[data-size]").forEach((b) => { b.textContent = REL.exe ? `${(REL.exe.size / 1048576).toFixed(1)} MB` : ""; });
-  line.hidden = !exeUrl();
-  if (!shown) setDownloads(REL.downloads);
-  pill.hidden = false; pill.textContent = (ar() ? "نسخة " : "Version ") + REL.version;
-  document.querySelector("[data-news-date]").textContent = REL.date ? fmtDate(REL.date) : "";
-  if (REL.notes) document.querySelector("[data-news-link]").href = REL.notes;
-  const h = REL.highlights && REL.highlights.version === REL.version ? REL.highlights[ar() ? "ar" : "en"] : null;
-  for (const s of h || []) { const li = document.createElement("li"); li.textContent = s; list.append(li); }
-};
-
-/* ---------- copy the Qi number ---------- */
-const QI = document.getElementById("qi").textContent.replace(/\D/g, ""); // digits only, no spaces or marks
-document.getElementById("dlg-num").textContent = QI;
-const copyIcon = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 3h9a2 2 0 0 1 2 2v11h-2V5H8zM5 7h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zm0 2v10h9V9z"/></svg>';
-const resetCopy = (b) => { clearTimeout(b._t); b.classList.remove("ok"); b.innerHTML = copyIcon + `<span>${ar() ? "نسخ رقم الحساب" : "Copy account number"}</span>`; };
-const writeClip = (text) => {
-  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
-  return new Promise((ok, no) => {
-    const t = document.createElement("textarea"); t.value = text; t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;opacity:0";
-    (dlg.open ? dlg : document.body).append(t); t.select(); const done = document.execCommand("copy"); t.remove(); done ? ok() : no();
-  });
-};
-document.querySelectorAll("[data-copy]").forEach((b) => {
-  resetCopy(b);
-  b.setAttribute("aria-live", "polite");
-  b.onclick = () => writeClip(QI).then(() => {
-    b.classList.add("ok"); b.innerHTML = `<span>${ar() ? "تم نسخ الرقم ✓" : "Number copied ✓"}</span>`;
-    b._t = setTimeout(() => resetCopy(b), 2200);
-  }).catch(() => {});
-});
-
-/* ---------- the support dialog before every download ---------- */
-const dlg = document.getElementById("dlg"), go = document.getElementById("go");
-let choice = "exe", opener = null;
-const drawGo = () => {
-  const exe = exeUrl();
-  const dest = choice === "store" ? "store" : exe ? "exe" : "github";
-  go.dataset.dest = dest;
-  if (dest === "store") { go.href = STORE; go.target = "_blank"; go.rel = "noopener"; go.textContent = ar() ? "متابعة إلى Microsoft Store" : "Continue to Microsoft Store"; }
-  else if (dest === "exe") { go.href = exe; go.removeAttribute("target"); go.removeAttribute("rel"); go.textContent = ar() ? "متابعة تحميل نسخة Windows" : "Continue to Windows download"; }
-  else { go.href = RELEASES; go.target = "_blank"; go.rel = "noopener"; go.textContent = ar() ? "عرض التنزيلات على GitHub" : "View downloads on GitHub"; }
-};
-document.querySelectorAll("[data-get]").forEach((a) => {
-  a.addEventListener("click", (ev) => {
-    if (typeof dlg.showModal !== "function") return; // very old browsers: the link goes straight there
-    ev.preventDefault();
-    choice = a.dataset.get; opener = a; // a new click always replaces the earlier choice
-    drawGo();
-    dlg.querySelectorAll("[data-copy]").forEach(resetCopy);
-    dlg.showModal();
-    go.focus();
-  });
-});
-go.addEventListener("click", () => { setTimeout(() => dlg.close("go"), 0); });
-dlg.querySelector("[data-close]").onclick = () => dlg.close();
-dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); }); // a click on the dimmed backdrop
-dlg.addEventListener("close", () => { if (opener) opener.focus(); });
-
-/* ---------- language ---------- */
-const setLang = (l) => {
-  root.lang = l; root.dir = l === "ar" ? "rtl" : "ltr";
-  document.getElementById("lang").textContent = l === "ar" ? "English" : "العربية";
-  dlg.querySelector("[data-close]").setAttribute("aria-label", l === "ar" ? "إغلاق" : "Close");
-  document.querySelectorAll("[data-copy]").forEach((b) => { if (!b.classList.contains("ok")) resetCopy(b); });
-  drawRelease(); drawGo();
-};
-document.getElementById("lang").onclick = () => { const l = ar() ? "en" : "ar"; try { localStorage.setItem("lang", l); } catch {} setLang(l); };
-let saved = null; try { saved = localStorage.getItem("lang"); } catch {}
-setLang(saved || (navigator.language.startsWith("ar") ? "ar" : "en"));
-
-/* ---------- life: sticky header, progress line, tilt, live demo, spotlight, counters ---------- */
-const head = document.querySelector("header"), progress = document.querySelector(".progress");
-let ticking = false;
-const onScroll = () => {
-  if (ticking) return; ticking = true;
-  requestAnimationFrame(() => { ticking = false; const max = root.scrollHeight - innerHeight; progress.style.setProperty("--p", max > 0 ? (scrollY / max).toFixed(4) : 0); head.classList.toggle("stuck", scrollY > 8); });
-};
-addEventListener("scroll", onScroll, { passive: true }); onScroll();
-
-if (matchMedia("(hover: hover) and (pointer: fine)").matches && !calm.matches) {
-  const stage = document.querySelector(".stage");
-  stage.addEventListener("pointermove", (e) => { const r = desk.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5; desk.style.transform = `perspective(1600px) rotateX(${(-y * 5).toFixed(2)}deg) rotateY(${(x * 7).toFixed(2)}deg)`; });
-  stage.addEventListener("pointerleave", () => { desk.style.transform = ""; });
-  document.querySelectorAll(".feat > div").forEach((c) => c.addEventListener("pointermove", (e) => { const r = c.getBoundingClientRect(); c.style.setProperty("--mx", e.clientX - r.left + "px"); c.style.setProperty("--my", e.clientY - r.top + "px"); }));
-}
-
-// The demo's widgets live: the real time, and usage bars that move.
-const clockB = desk.querySelector(".wd b"), clockEm = desk.querySelector(".wd em");
-const tick = () => { const d = new Date(); clockB.textContent = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); clockEm.textContent = d.toLocaleDateString("en-US", { weekday: "long" }) + " · 24°"; };
-tick(); setInterval(tick, 15000);
-let deskSeen = true;
-if ("IntersectionObserver" in window) new IntersectionObserver(([e]) => { deskSeen = e.isIntersecting; }).observe(desk);
-if (!calm.matches) {
-  const rows = [...desk.querySelectorAll(".wd .u")], base = [18, 42, 59, 6], swing = [24, 30, 6, 10];
-  setInterval(() => {
-    if (!deskSeen || document.hidden || !desk.classList.contains("tidy")) return;
-    rows.forEach((r, i) => { const v = Math.max(2, Math.min(97, Math.round(base[i] + (Math.random() - 0.5) * swing[i]))); r.querySelector("i").style.setProperty("--v", v + "%"); r.lastElementChild.textContent = v + "%"; });
-  }, 1400);
-  setInterval(() => { if (deskSeen && !document.hidden && !dlg.open) play(); }, 9000); // the story plays again while it is on screen
-  const co = new IntersectionObserver((es) => es.forEach((e) => {
-    if (!e.isIntersecting) return; co.unobserve(e.target);
-    const el = e.target, to = +el.dataset.to, t0 = performance.now();
-    const step = (t) => { const k = Math.min(1, (t - t0) / 1300); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
-    requestAnimationFrame(step);
-  }), { threshold: 0.6 });
-  document.querySelectorAll("[data-to]").forEach((c) => co.observe(c));
-}
-</script>
+<script type="module" src="assets/main.js"></script>
 </body>
 </html>
