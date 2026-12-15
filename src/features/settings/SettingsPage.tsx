@@ -12,7 +12,7 @@ import { Button, Callout, EmptyState, Kbd, SearchBox, Seg, Select, SettingRow, S
 import { PageHead, useJumpTarget } from "../../shared/ui/page";
 import { setAppMode, setMotion, storedMotion, useAppLook, type AppMode } from "../../shared/hooks/useAppLook";
 import { Icon, type IconName } from "../../ui/icons";
-import { isBlack, THEMES } from "../../ui/theme";
+import { THEMES } from "../../ui/theme";
 import { loadLookFile, saveLook } from "./lookFile";
 import { layerErrorText } from "../layer/layerError";
 
@@ -83,10 +83,10 @@ export default function SettingsPage() {
         desc: s.weActive ? "Working with Wallpaper Engine (clear glass over your live wallpaper)" : "Needed for widgets and wallpapers. Off = panels are drawn into the Windows wallpaper",
         control: sw(s.widgetsOn, (v) => void s.setWidgetsOn(v), "Live layer behind icons") },
     ] : []),
-    { id: "app-color", sec: "app", title: "App color", terms: ["theme", "accent", "black", "oled"], control: (
+    { id: "app-color", sec: "app", title: "App color", terms: ["theme", "accent"], control: (
       <div className="ds-swatches" role="radiogroup" aria-label={t("App color")}>
         {THEMES.map((th) => <button key={th.id} type="button" role="radio" className="ds-swatch" aria-checked={s.theme === th.id} aria-label={t(th.label)} data-tip={t(th.label)}
-          style={{ ["--sw" as string]: isBlack(th.id) ? "#000" : `hsl(${th.hue} 85% 55%)` }} onClick={() => s.setTheme(th.id)} />)}
+          style={{ ["--sw" as string]: `hsl(${th.hue} 85% 55%)` }} onClick={() => s.setTheme(th.id)} />)}
       </div>) },
     { id: "app-mode", sec: "app", title: "Light or dark", desc: "Only this window. Groups and widgets have their own look on the Appearance page.", terms: ["dark", "light", "theme", "mode", "system"], control: (
       <Seg<AppMode> value={look.pref} label={t("Light or dark")} onChange={setAppMode} options={[{ id: "system", label: t("Windows setting") }, { id: "dark", label: t("Dark") }, { id: "light", label: t("Light") }]} />) },

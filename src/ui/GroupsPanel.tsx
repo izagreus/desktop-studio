@@ -51,7 +51,13 @@ export function GroupSettings({ s, g, onStyle, onRemoved, hideMembers }: { s: St
       {!fixed && (
         <div className="insp-sec">
           <h3>{t("Icon")}</h3>
-          <div className="grp-icons" role="group" aria-label={t("Icon")}>
+          <p className="insp-sub">{t("Icon color")}</p>
+          <div className="insp-swatches" role="group" aria-label={t("Icon color")} style={{ ["--c" as string]: g.iconColor ?? g.color }}>
+            <button className={`sw same ${g.iconColor ? "" : "on"}`} style={{ background: g.color }} title={t("Same as the group")} aria-label={t("Same as the group")} onClick={() => s.setGroupIconColor(g.id, undefined)} />
+            {SWATCHES.filter((c) => c !== g.color).map((c) => <button key={c} className={`sw ${c === g.iconColor ? "on" : ""}`} style={{ background: c }} aria-label={c} onClick={() => s.setGroupIconColor(g.id, c)} />)}
+            <label className="sw any" title={t("Any color")}><input type="color" value={g.iconColor ?? g.color} onChange={(e) => s.setGroupIconColor(g.id, e.target.value)} aria-label={`${t("Icon color")}: ${g.name}`} /></label>
+          </div>
+          <div className="grp-icons" role="group" aria-label={t("Icon")} style={{ ["--c" as string]: g.iconColor ?? g.color }}>
             <button className={`gi ${icon === null ? "on" : ""}`} title={t("No icon")} aria-label={t("No icon")} onClick={() => s.setGroupIcon(g.id, "none")}><i className="gi-dot" /></button>
             {GROUP_ICON_IDS.map((id) => (
               <button key={id} className={`gi ${icon === id ? "on" : ""} ${suggestGroupIcon(g.name) === id ? "tip" : ""}`} aria-label={id} title={suggestGroupIcon(g.name) === id ? t("Suggested for this name") : undefined}

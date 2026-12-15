@@ -1,4 +1,5 @@
-/** App color themes: each one is a hue that tints the whole window. Black: pure black for OLED screens, white accent, no tint. */
+/** App color themes: each one is a hue that tints the whole window. (The black theme is gone: it clashed with dark mode;
+ *  a saved "black" is no longer a theme, so it opens in blue.) */
 export const THEMES = [
   { id: "blue", label: "Blue", hue: 218 },
   { id: "purple", label: "Purple", hue: 262 },
@@ -6,9 +7,7 @@ export const THEMES = [
   { id: "orange", label: "Orange", hue: 24 },
   { id: "green", label: "Green", hue: 152 },
   { id: "teal", label: "Teal", hue: 186 },
-  { id: "black", label: "Black (OLED)", hue: 0, black: true },
 ] as const;
-export const isBlack = (id: string) => id === "black";
 
 export type ThemeId = (typeof THEMES)[number]["id"];
 
@@ -23,6 +22,5 @@ export function applyTheme(id: ThemeId) {
   const root = document.documentElement.style;
   root.setProperty("--h", String(hue));
   root.setProperty("--h2", String((hue + 30) % 360)); // the second, softer glow
-  document.documentElement.classList.toggle("black", isBlack(id));
   try { localStorage.setItem(KEY, id); } catch { /* private mode: the color still applies now */ }
 }

@@ -26,6 +26,9 @@ export const tools = {
   desktopClicks: (on: boolean) => call<void>("desktop_clicks", { on }),
   /** Windows' "Show desktop icons" is on. */
   iconsShown: () => call<boolean>("desktop_icons_shown"),
+  /** Listen for drags that end on the desktop: icons dragged in Explorer onto a group's panel join that group. */
+  desktopDrops: (on: boolean) => call<void>("desktop_drops", { on }),
+  onDesktopDrop: async (cb: () => void) => (await import("@tauri-apps/api/event")).listen("desktop-drop", () => cb()),
   onDesktopDblClick: async (cb: (p: { x: number; y: number }) => void) => (await import("@tauri-apps/api/event")).listen<{ x: number; y: number }>("desktop-dblclick", (e) => cb(e.payload)),
   /** Windows' folder window; null when cancelled. */
   pickFolder: () => call<string | null>("pick_folder"),

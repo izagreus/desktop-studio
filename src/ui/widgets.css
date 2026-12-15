@@ -92,6 +92,10 @@
 .isl { --ease: cubic-bezier(.3, 1.25, .45, 1); position: relative; margin: 0 auto; box-sizing: border-box; background: var(--isl); font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; user-select: none; cursor: default;
   transition: width .36s var(--ease), height .36s var(--ease), margin-top .36s var(--ease), border-radius .36s ease, background-color .2s; }
 .isl.island { border-radius: 19px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .13); }
+/* The island floats a little below the screen's top edge. That gap is part of it for the mouse: pushing the pointer
+   to the very top opens it, and moving up from it does not close it. Its own window already covers the gap, so
+   nothing behind loses a click it had. */
+.isl-gap { position: absolute; left: 0; right: 0; bottom: 100%; height: calc(-1 * var(--top, -10px)); }
 .isl.island.open { border-radius: 30px; }
 .isl.notch { border-radius: 0 0 14px 14px; }
 .isl.notch.open { border-radius: 0 0 26px 26px; }
@@ -124,6 +128,8 @@
 .isl-bars i { width: 2.5px; height: 100%; border-radius: 2px; background: currentColor; transform: scaleY(.16); transition: transform .05s linear; }
 .isl-song { min-width: 0; flex: 1; font-size: 12px; opacity: .85; overflow: hidden; text-overflow: ellipsis; }
 .isl-song em { font-style: normal; }
+/* Closed notch: the song between the time and the sound bars, centred. */
+.isl.notch:not(.open) .isl-song.mid { padding: 0 10px; text-align: center; white-space: nowrap; }
 .isl.notch:not(.open) .isl-in { display: flex; align-items: center; justify-content: space-between; padding: 0 16px; }
 .isl-side { display: flex; align-items: center; gap: 10px; }
 .isl.island:not(.open) .isl-in { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 16px; }
@@ -247,7 +253,13 @@ html.lite .isl.notch .isl-glass::after { box-shadow: inset 0 -1px 0 rgba(255, 25
 .w-face.pin:hover .w-folder-head .w-folder-sort { opacity: .6; }
 .w-face.pin .w-folder-head .w-folder-sort:hover { opacity: 1; }
 .w-face.pin .w-folder-head .w-folder-drop { opacity: .75; }
+.w-face.pin .w-folder-head .w-folder-pin { opacity: .6; }
+.w-face.pin .w-folder-head .w-folder-pin.on { opacity: 1; color: var(--wc, #3d8bff); }
 .w-folder.open.up { flex-direction: column-reverse; }
+/* The open list's window is as tall as its files, even shorter than the widget: its sizes (cqmin) still follow the
+   widget's full open height (--h0), so a short list keeps the same text and rows. The list fills the window. */
+.w-face.pin:has(> .w-folder.open) { bottom: auto; height: max(100%, var(--h0, 100%)); }
+.w-face.pin > .w-folder.open { height: 100vh; align-self: start; }
 
 /* note widget */
 /* group widget: same box as the folder widget; grid = icons with names under them */
@@ -275,6 +287,22 @@ html.lite .isl.notch .isl-glass::after { box-shadow: inset 0 -1px 0 rgba(255, 25
 .w-note-list li > span { overflow: hidden; text-overflow: ellipsis; }
 .w-note-list li.done > span { text-decoration: line-through; opacity: .55; }
 /* Volume in the open notch / island: speaker, a thin line that thickens under the mouse, the percent. */
+/* The song's position: times at both ends, a thin solid line (no glow, unlike the volume), a small upright handle. */
+.isl-seek { grid-column: 1 / -1; display: flex; align-items: center; gap: 9px; height: 18px; margin-top: -2px; font-size: 10.5px; font-variant-numeric: tabular-nums; animation: isl-in .3s ease-out both; }
+.isl.island .isl-seek { margin-top: 6px; }
+.isl-seek-time { flex: none; min-width: 30px; opacity: .62; }
+.isl-seek-time.end { text-align: end; }
+.isl-seek-track { position: relative; flex: 1; height: 18px; outline: none; touch-action: none; }
+.isl-seek.can .isl-seek-track { cursor: pointer; }
+.isl-seek-track::before, .isl-seek-track .done { content: ""; position: absolute; left: 0; top: 50%; height: 2px; margin-top: -1px; border-radius: 1px; }
+.isl-seek-track::before { right: 0; background: repeating-linear-gradient(90deg, color-mix(in srgb, currentColor 28%, transparent) 0 3px, transparent 3px 5px); }
+.isl-seek-track .done { width: var(--p); background: currentColor; opacity: .85; transition: width .5s linear; }
+.isl-seek.drag .isl-seek-track .done { transition: none; }
+.isl-seek-track .hand { position: absolute; left: var(--p); top: 50%; width: 3px; height: 12px; margin: -6px 0 0 -1.5px; border-radius: 2px; background: currentColor; opacity: 0; transition: opacity .15s, left .5s linear, height .15s, margin .15s; }
+.isl-seek.drag .isl-seek-track .hand { transition: none; }
+.isl-seek.can .isl-seek-track:hover .hand, .isl-seek.drag .hand, .isl-seek.can .isl-seek-track:focus-visible .hand { opacity: 1; height: 14px; margin-top: -7px; }
+.isl-seek.can .isl-seek-track:hover::before, .isl-seek.drag .isl-seek-track::before { background: color-mix(in srgb, currentColor 30%, transparent); }
+.isl-seek.drag .isl-seek-time:first-child { opacity: 1; }
 .isl-vol { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; height: 30px; margin-top: 2px; animation: isl-in .3s ease-out both; }
 .isl-vol-btn { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 14px; background: none; color: inherit; cursor: pointer; opacity: .9; }
 .isl-vol-btn:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
@@ -361,8 +389,23 @@ html.lite .isl.notch .isl-glass::after { box-shadow: inset 0 -1px 0 rgba(255, 25
 
 /* Sound mixer widget: one row per app with sound (icon, name, volume slider, mute). Used on the desktop through its
    own window over the widget (PinView), so the slider and button take the mouse there. */
-.mx-face { position: absolute; inset: 0; box-sizing: border-box; padding: 6cqh 6cqw; display: flex; flex-direction: column; justify-content: center; gap: 3cqh; }
-.mx-row { display: flex; align-items: center; gap: 4cqw; min-height: 0; opacity: .7; }
+/* Fitted (PinView): rows from the top, so the glass can end right under the last one. */
+.w-face.fit .mx-face { justify-content: flex-start; }
+.mx-face .mx-out { width: min(13cqh, 24px); height: min(13cqh, 24px); flex: none; padding: 3px; border: 0; border-radius: 6px; background: none; color: inherit; opacity: .45; cursor: pointer; }
+.mx-face .mx-out:hover, .mx-face .mx-out[aria-expanded="true"] { background: rgba(255, 255, 255, .14); opacity: 1; }
+.mx-face .mx-out svg { width: 100%; height: 100%; display: block; }
+/* Sent to its own device: the button stays visible, in the widget's colour. */
+.mx-face .mx-out.set { opacity: 1; color: var(--mx, #4f9dff); }
+.mx-menu { top: 4px; inset-inline-end: 4px; max-width: calc(100% - 8px); }
+.mx-menu-name { overflow: hidden; text-overflow: ellipsis; }
+.mx-menu-name small { opacity: .6; }
+.mx-face { position: absolute; inset: 0; box-sizing: border-box; padding: 6cqh 6cqw; display: flex; flex-direction: column; justify-content: safe center; gap: 3cqh; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+.mx-face::-webkit-scrollbar { width: 1.6cqmin; }
+.mx-face::-webkit-scrollbar-track { background: transparent; }
+.mx-face::-webkit-scrollbar-thumb { border-radius: 99px; background: rgba(255, 255, 255, .22); }
+.mx-face:hover::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .34); }
+/* Rows keep their own height (never squeezed): more apps than fit scroll. */
+.mx-row { display: flex; align-items: center; gap: 4cqw; flex: none; opacity: .7; }
 .mx-row.on { opacity: 1; }
 .mx-ico { width: min(15cqh, 26px); height: min(15cqh, 26px); flex: none; border-radius: 6px; object-fit: contain; }
 .mx-letter { display: grid; place-items: center; background: rgba(255, 255, 255, .16); font-weight: 700; font-size: min(9cqh, 13px); }

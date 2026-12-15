@@ -87,14 +87,22 @@ export function FolderFace({ w, paused, live, drop }: { w: Widget; paused?: () =
   // click elsewhere, "Hide files" or another folder opening (pins.rs keeps one open). Nothing else moves.
   const folded = !!w.collapsed;
   const [dropped, setDropped] = useState(false);
-  const opened = folded && dropped && !!live;
+  // Kept open (the pin in its header): the list stays dropped, over what is below, and reserves only the bar's cells.
+  const pinned = folded && !!w.pinned;
+  const opened = folded && (dropped || pinned) && !!live;
   const bar = folded && !opened;
+  // Which side the open list goes (pins.rs decides from the room on the screen and the list's height).
+  const [upNow, setUpNow] = useState<boolean | null>(null);
   const setOpen = (on: boolean) => {
     setDropped(on);
     setMenu(null);
-    if (live) void import("@tauri-apps/api/core").then(({ invoke }) => invoke("pin_open", { open: on })).catch(() => {});
+    if (live) void import("@tauri-apps/api/core").then(({ invoke }) => invoke<boolean>("pin_open", { open: on })).then((u) => setUpNow(u)).catch(() => {});
   };
   useEffect(() => { if (!folded && dropped) setOpen(false); }, [folded]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pin = (on: boolean) => {
+    if (!on) setOpen(false);
+    void import("@tauri-apps/api/event").then((ev) => ev.emitTo("main", "folder-pin", { id: w.id, pinned: on })).catch(() => {});
+  };
   useEffect(() => {
     if (!live) return;
     let off: (() => void) | undefined, gone = false;
@@ -169,6 +177,18 @@ export function FolderFace({ w, paused, live, drop }: { w: Widget; paused?: () =
   };
 
   const entries = list?.entries ?? [];
+  // Open from the bar: the window is as tall as its files (up to the room on the screen, then it scrolls). It floats
+  // over what is below, so nothing else moves. Sent in physical px; told again only when it changes.
+  const askedH = useRef(0);
+  useEffect(() => {
+    const root = rootRef.current, b = box.current;
+    if (!opened || !root || !b || !view.step) return;
+    const need = root.offsetHeight - b.clientHeight + Math.max(1, entries.length) * view.step;
+    const h = Math.round(need * devicePixelRatio);
+    if (Math.abs(h - askedH.current) < 2) return;
+    askedH.current = h;
+    void import("@tauri-apps/api/core").then(({ invoke }) => invoke<boolean>("pin_drop_size", { h })).then((u) => setUpNow(u)).catch(() => {});
+  }, [opened, entries.length, view.step]);
   const [from, to] = rowWindow(view.top, view.h, view.step, entries.length);
   const shown = entries.slice(from, to);
   const base = list?.path ?? "";
@@ -219,7 +239,7 @@ export function FolderFace({ w, paused, live, drop }: { w: Widget; paused?: () =
     </button>
   );
   return (
-    <div ref={rootRef} className={`w-folder ${w.size} ${bar ? "is-bar" : ""} ${opened ? "open" : ""} ${opened && drop?.up ? "up" : ""}`} dir={dir} style={{ ["--wc" as string]: w.color }}
+    <div ref={rootRef} className={`w-folder ${w.size} ${bar ? "is-bar" : ""} ${opened ? "open" : ""} ${opened && (upNow ?? drop?.up) ? "up" : ""}`} dir={dir} style={{ ["--wc" as string]: w.color }}
       onContextMenu={usable ? (e) => { e.preventDefault(); if (bar) { if (live) setOpen(true); return; } const p = at(e); openMenu(p.x, p.y, "main"); } : undefined}>
       <div className="w-folder-head">
         <div className="w-folder-name" title={live ? tr("Open folder", undefined, lang) : undefined} onClick={live ? () => open(list?.path ?? w.folder ?? "") : undefined}>
@@ -234,12 +254,14 @@ export function FolderFace({ w, paused, live, drop }: { w: Widget; paused?: () =
             <svg viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4m-3.5 3.5L17 4l3.5 3.5" /></svg>
           </button>
         )}
-        {live && !folded && (
-          <button type="button" className="w-folder-sort" title={tr("Fold to a bar", undefined, lang)} aria-label={tr("Fold to a bar", undefined, lang)} onClick={() => fold(true)} onDoubleClick={(e) => e.stopPropagation()}>
-            <svg viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v6m-3-3 3 3 3-3M12 21v-6m-3 3 3-3 3 3M4 12h16" /></svg>
+        {/* Opened from the bar: a pin keeps it open (and lets it close again). */}
+        {live && opened && (
+          <button type="button" className={`w-folder-sort w-folder-pin ${pinned ? "on" : ""}`} title={tr(pinned ? "Let it close" : "Keep open", undefined, lang)} aria-label={tr("Keep open", undefined, lang)} aria-pressed={pinned}
+            onClick={() => pin(!pinned)} onDoubleClick={(e) => e.stopPropagation()}>
+            <svg viewBox="0 0 24 24" aria-hidden fill={pinned ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3-1-5Z" /><path d="M12 14v6" /></svg>
           </button>
         )}
-        {live && folded && (
+        {live && folded && !pinned && (
           <button type="button" className="w-folder-sort w-folder-drop" title={tr(opened ? "Hide files" : "Show files", undefined, lang)} aria-label={tr(opened ? "Hide files" : "Show files", undefined, lang)} aria-expanded={opened}
             onClick={() => setOpen(!opened)} onDoubleClick={(e) => e.stopPropagation()}>
             <svg viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={opened !== !!drop?.up ? "m6 15 6-6 6 6" : "m6 9 6 6 6-6"} /></svg>
@@ -281,7 +303,7 @@ export function FolderFace({ w, paused, live, drop }: { w: Widget; paused?: () =
               <span className="w-menu-tick" /><span>{tr("Sort by", undefined, lang)}</span><span className="w-menu-chev" aria-hidden>›</span>
             </button>
             {live && <hr />}
-            {live && <button type="button" role="menuitem" className="w-menu-item" onClick={() => { setMenu(null); fold(!folded); }}><span className="w-menu-tick" /><span>{folded ? tr("Full size", undefined, lang) : tr("Fold to a bar", undefined, lang)}</span></button>}
+            {live && <button type="button" role="menuitem" className="w-menu-item" onClick={() => { setMenu(null); if (!folded) fold(true); else pin(!pinned); }}><span className="w-menu-tick" /><span>{tr(pinned ? "Let it close" : "Keep open", undefined, lang)}</span></button>}
           </> : <>
             <div className="w-menu-title">{tr("Sort by", undefined, lang)}</div>
             {SORT_BYS.map((by) => item(sort.by === by, byLabel(by, lang), () => { setMenu(null); setSort(pickBy(sort, by)); }))}

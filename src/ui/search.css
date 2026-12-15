@@ -4,7 +4,6 @@ html.search-page, html.search-page body, html.search-page #root { background: tr
   background: color-mix(in srgb, var(--text) 4%, hsl(var(--h) 30% 97%)); color: var(--text); border: 1px solid var(--line);
   box-shadow: 0 2px 8px rgba(0, 0, 0, .18); font: 14px "Segoe UI Variable Text", "Segoe UI", sans-serif; }
 @media (prefers-color-scheme: dark) { .qs { background: hsl(var(--h) 25% 11%); } }
-html.black .qs { background: #000; border-color: rgba(255, 255, 255, .16); }
 .qs-box { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); color: var(--text-3); }
 .qs-box input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: 500 19px "Segoe UI Variable Display", "Segoe UI", sans-serif; }
 .qs-box input::placeholder { color: var(--text-3); }

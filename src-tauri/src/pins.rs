@@ -34,6 +34,35 @@ pub struct Drop {
     pub y: i32,
     pub h: i32,
     pub up: bool,
+    /// The room it may take on the screen (physical px): the monitor's top and the top of the taskbar. 0 = unknown.
+    #[serde(default)]
+    pub top: i32,
+    #[serde(default)]
+    pub bottom: i32,
+}
+
+/// How tall each folded folder's open list wants to be (physical px), from its number of files: told by its window.
+/// Never taller than the widget's size (small, medium, large): more files scroll inside it.
+static WANT: Mutex<Option<HashMap<String, i32>>> = Mutex::new(None);
+
+fn want_of(label: &str) -> Option<i32> {
+    WANT.lock().ok()?.as_ref()?.get(label).copied()
+}
+
+/// Top, height and side of an open list that wants `want` px: under the bar when it fits, else above it when that
+/// fits, else on the side with more room (it scrolls then). Never shorter than the bar.
+fn drop_rect(bar_y: i32, bar_h: i32, want: i32, top: i32, bottom: i32) -> (i32, i32, bool) {
+    let h = want.max(bar_h);
+    let (down, up) = (bottom - bar_y, bar_y + bar_h - top);
+    if h <= down {
+        (bar_y, h, false)
+    } else if h <= up {
+        (bar_y + bar_h - h, h, true)
+    } else if down >= up {
+        (bar_y, down.max(bar_h), false)
+    } else {
+        (bar_y + bar_h - up, up, true)
+    }
 }
 
 /// The label of the one folded folder that is open now: opening another closes it.
@@ -43,9 +72,22 @@ static CLICK_WATCH: AtomicBool = AtomicBool::new(false);
 /// Where a widget's window goes now: on its widget, or over its dropped list while it is the open one.
 fn rect_of(s: &Spot, open: Option<&str>) -> (i32, i32, i32, i32) {
     match &s.drop {
-        Some(d) if open == Some(label_of(&s.id).as_str()) => (s.x, d.y, s.w, d.h),
+        Some(d) if open == Some(label_of(&s.id).as_str()) || kept_open(s) => match want_of(&label_of(&s.id)) {
+            Some(want) if d.bottom > d.top => {
+                let (y, h, _) = drop_rect(s.y, s.h, want.min(d.h), d.top, d.bottom);
+                (s.x, y, s.w, h)
+            }
+            _ => (s.x, d.y, s.w, d.h),
+        },
         _ => (s.x, s.y, s.w, s.h),
     }
+}
+
+#[cfg(test)]
+fn sized_rect(s: &Spot, want: i32) -> (i32, i32, i32, i32) {
+    let d = s.drop.as_ref().expect("drop");
+    let (y, h, _) = drop_rect(s.y, s.h, want.min(d.h), d.top, d.bottom);
+    (s.x, y, s.w, h)
 }
 
 fn open_now() -> Option<String> {
@@ -58,11 +100,40 @@ fn spot_of(label: &str) -> Option<Spot> {
 }
 
 /// A folded folder opens (its window grows over what is below or above it) or closes. Opening one closes the other.
+/// A folder kept open (the pin in its header): its list stays dropped whatever else opens or is clicked.
+fn kept_open(s: &Spot) -> bool {
+    s.widget.get("pinned").and_then(Value::as_bool) == Some(true)
+}
+
+/// Whether the open list of this window goes above its bar (its page lays the list out from the bottom then).
+fn opens_up(label: &str) -> bool {
+    let Some(s) = spot_of(label) else { return false };
+    let Some(d) = &s.drop else { return false };
+    match want_of(label) {
+        Some(want) if d.bottom > d.top => drop_rect(s.y, s.h, want.min(d.h), d.top, d.bottom).2,
+        _ => d.up,
+    }
+}
+
+/// A folded folder's page tells how tall its open list wants to be (physical px: rows × files). Kept for the next
+/// opening too; the open window takes it at once. Answers whether the list goes above the bar.
 #[tauri::command]
-pub fn pin_open(app: AppHandle, window: tauri::Window, open: bool) {
+pub fn pin_drop_size(app: AppHandle, window: tauri::Window, h: i32) -> bool {
+    let me = window.label().to_string();
+    if let Ok(mut w) = WANT.lock() {
+        w.get_or_insert_with(HashMap::new).insert(me.clone(), h.max(1));
+    }
+    if open_now().as_deref() == Some(me.as_str()) {
+        put(&app, &me);
+    }
+    opens_up(&me)
+}
+
+#[tauri::command]
+pub fn pin_open(app: AppHandle, window: tauri::Window, open: bool) -> bool {
     let me = window.label().to_string();
     let before = {
-        let Ok(mut o) = OPEN.lock() else { return };
+        let Ok(mut o) = OPEN.lock() else { return false };
         let before = o.clone();
         if open {
             *o = Some(me.clone());
@@ -79,6 +150,7 @@ pub fn pin_open(app: AppHandle, window: tauri::Window, open: bool) {
         let app = app.clone();
         crate::diag::spawn("pin-clicks", move || click_watch(app));
     }
+    opens_up(&me)
 }
 
 /// Closes an open folder: tells its page, and its window goes back onto the bar.
@@ -201,10 +273,19 @@ pub fn pin_spot(window: tauri::Window) -> Option<Spot> {
 fn watch(app: AppHandle) {
     loop {
         // Only spots whose layer window is still there and showing.
+        // Which layers show, asked with no lock held: is_visible waits for the main thread, and the commands the
+        // pin windows call there (pin_open, pin_drop_size, pin_spot) take this lock. Holding it while asking froze the app.
+        let layers: Vec<String> = match SPOTS.lock() {
+            Ok(all) => all.as_ref().map(|m| m.keys().cloned().collect()).unwrap_or_default(),
+            Err(_) => return,
+        };
+        let gone: Vec<String> = layers.into_iter().filter(|l| !app.get_webview_window(l).is_some_and(|w| w.is_visible().unwrap_or(false))).collect();
         let spots: Vec<Spot> = {
             let Ok(mut all) = SPOTS.lock() else { return };
             let map = all.get_or_insert_with(HashMap::new);
-            map.retain(|layer, _| app.get_webview_window(layer).is_some_and(|w| w.is_visible().unwrap_or(false)));
+            for l in &gone {
+                map.remove(l);
+            }
             map.values().flatten().cloned().collect()
         };
         let clean = crate::clean::active(&app);
@@ -321,13 +402,29 @@ mod tests {
             w: 300,
             h: 100,
             widget: serde_json::Value::Null,
-            drop: Some(super::Drop { y: 200, h: 400, up: true }),
+            drop: Some(super::Drop { y: 200, h: 400, up: true, top: 0, bottom: 0 }),
         };
         assert_eq!(super::rect_of(&s, None), (10, 500, 300, 100));
         assert_eq!(super::rect_of(&s, Some("pin-b")), (10, 500, 300, 100));
         assert_eq!(super::rect_of(&s, Some("pin-a")), (10, 200, 300, 400));
+        let kept = super::Spot { widget: serde_json::json!({ "pinned": true }), ..s.clone() };
+        assert_eq!(super::rect_of(&kept, None), (10, 200, 300, 400)); // kept open: open whatever else is
+                                                                      // Few files: shorter than its size. Many: its size (400 here), and the list scrolls.
+        let sized = super::Spot { drop: Some(super::Drop { y: 500, h: 400, up: false, top: 0, bottom: 2000 }), ..s.clone() };
+        assert_eq!(super::sized_rect(&sized, 150), (10, 500, 300, 150));
+        assert_eq!(super::sized_rect(&sized, 1200), (10, 500, 300, 400));
         let plain = super::Spot { drop: None, ..s };
         assert_eq!(super::rect_of(&plain, Some("pin-a")), (10, 500, 300, 100));
+    }
+
+    #[test]
+    fn the_open_list_is_as_tall_as_its_files() {
+        // A bar at 500 (60 tall) on a screen from 0 to 1000.
+        assert_eq!(super::drop_rect(500, 60, 200, 0, 1000), (500, 200, false)); // few files: short, below
+        assert_eq!(super::drop_rect(500, 60, 30, 0, 1000), (500, 60, false)); // never shorter than the bar
+        assert_eq!(super::drop_rect(500, 60, 520, 0, 1000), (40, 520, true)); // no room below: above
+        assert_eq!(super::drop_rect(500, 60, 900, 0, 1000), (0, 560, true)); // too many: the bigger side, scrolls
+        assert_eq!(super::drop_rect(100, 60, 2000, 0, 1000), (100, 900, false));
     }
 
     #[test]

@@ -637,6 +637,29 @@ pub struct Media {
     title: String,
     artist: String,
     playing: bool,
+    /// Where the song is now and how long it is, in seconds; 0 when the app does not say (no seek bar then).
+    position: f64,
+    duration: f64,
+    /// The app lets the position be changed.
+    seekable: bool,
+}
+
+/// Where a song is now (seconds), from what the app last reported: its position then plus the time since, while playing.
+/// Ticks are 100 ns, as Windows counts them. Kept inside the song.
+pub fn position_now(start: i64, end: i64, pos: i64, updated: i64, now: i64, playing: bool) -> (f64, f64) {
+    let duration = (end - start).max(0) as f64 / 1e7;
+    if duration <= 0.0 {
+        return (0.0, 0.0);
+    }
+    let since = if playing && updated > 0 { (now - updated).max(0) } else { 0 };
+    let at = ((pos - start + since) as f64 / 1e7).clamp(0.0, duration);
+    (at, duration)
+}
+
+/// Now in Windows' time (100 ns ticks since 1601).
+fn now_ticks() -> i64 {
+    let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() / 100).unwrap_or(0) as i64;
+    unix + 116_444_736_000_000_000
 }
 
 #[cfg(windows)]
@@ -654,7 +677,30 @@ mod media {
     pub fn now() -> windows::core::Result<Media> {
         let s = session()?;
         let p = s.TryGetMediaPropertiesAsync()?.get()?;
-        Ok(Media { title: p.Title()?.to_string(), artist: p.Artist()?.to_string(), playing: s.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing })
+        let info = s.GetPlaybackInfo()?;
+        let playing = info.PlaybackStatus()? == Status::Playing;
+        let seekable = info.Controls().and_then(|c| c.IsPlaybackPositionEnabled()).unwrap_or(false);
+        let (position, duration) = s
+            .GetTimelineProperties()
+            .and_then(|t| {
+                Ok(super::position_now(
+                    t.StartTime()?.Duration,
+                    t.EndTime()?.Duration,
+                    t.Position()?.Duration,
+                    t.LastUpdatedTime()?.UniversalTime,
+                    super::now_ticks(),
+                    playing,
+                ))
+            })
+            .unwrap_or((0.0, 0.0));
+        Ok(Media { title: p.Title()?.to_string(), artist: p.Artist()?.to_string(), playing, position, duration, seekable })
+    }
+
+    /// Asks the app to go to this point of the song (seconds from its start).
+    pub fn seek(secs: f64) -> windows::core::Result<bool> {
+        let s = session()?;
+        let start = s.GetTimelineProperties().and_then(|t| t.StartTime()).map(|t| t.Duration).unwrap_or(0);
+        s.TryChangePlaybackPositionAsync(start + (secs.max(0.0) * 1e7) as i64)?.get()
     }
 
     /// The cover picture of the current song: (title, artist, bytes).
@@ -749,12 +795,44 @@ mod tests {
         assert_eq!(super::bare::style(0x14C9_0000), 0x9400_0000);
     }
 
+    /// Read-only: prints the song Windows reports, where it is and if it can be moved. Run by hand with --ignored.
+    #[test]
+    #[ignore]
+    fn read_media() {
+        let m = super::media::now().expect("a media session");
+        println!("playing={} position={:.1} duration={:.1} seekable={} title_len={}", m.playing, m.position, m.duration, m.seekable, m.title.len());
+    }
+
+    #[test]
+    fn song_position_moves_on_while_playing() {
+        let s = 10_000_000; // a song from 1 s to 181 s (3 minutes)
+        let e = 181 * 10_000_000;
+        // Reported at 61 s, 5 s ago: playing it is at 65 s; paused it stays at 60 s.
+        assert_eq!(super::position_now(s, e, 61 * 10_000_000, 1_000, 1_000 + 5 * 10_000_000, true), (65.0, 180.0));
+        assert_eq!(super::position_now(s, e, 61 * 10_000_000, 1_000, 1_000 + 5 * 10_000_000, false), (60.0, 180.0));
+        // Never past the end, and nothing when the app gives no length.
+        assert_eq!(super::position_now(s, e, 180 * 10_000_000, 1_000, 1_000 + 60 * 10_000_000, true), (180.0, 180.0));
+        assert_eq!(super::position_now(0, 0, 0, 0, 0, true), (0.0, 0.0));
+    }
+
     #[test]
     fn knows_pictures() {
         assert_eq!(super::picture_type(&[0xFF, 0xD8, 0xFF, 0]), Some("image/jpeg"));
         assert_eq!(super::picture_type(b"RIFF1234WEBPVP8 "), Some("image/webp"));
         assert_eq!(super::picture_type(b"<svg onload=x>"), None);
         assert_eq!(super::picture_type(&[]), None);
+    }
+}
+
+/// Moves the playing song to this point (seconds). Only when the user drags or clicks the seek bar.
+#[tauri::command]
+pub async fn media_seek(secs: f64) -> bool {
+    #[cfg(windows)]
+    return tauri::async_runtime::spawn_blocking(move || media::seek(secs).unwrap_or(false)).await.unwrap_or(false);
+    #[cfg(not(windows))]
+    {
+        let _ = secs;
+        false
     }
 }
 

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { tools } from "../platform/tools";
+import { sortOf } from "../core/folderView";
+import type { FolderSortBy } from "../core/widgets";
 import { t } from "../core/i18n";
 import { Confirm } from "./Confirm";
 import { USAGE_EVERY, USAGE_PARTS, usageShows, type UsagePart, clampNote, CLOCK_FACES, itemsToText, NOTE_ITEMS_MAX, NOTE_TEXT_MAX, NOTE_TITLE_MAX, noGlass, textToItems, type NoteItem, type Widget, type WidgetKind, type WidgetSize } from "../core/widgets";
@@ -200,7 +202,7 @@ export function WidgetSettings({ s, w, onStyle, onRemoved }: { s: Studio; w: Wid
           <small>{t("Double-click a file on the desktop to open it.")}</small>
         </div>
       )}
-      {w.kind === "folder" && <Check label="Fold to a bar" on={!!w.collapsed} set={(c) => (c ? set({ collapsed: true }) : void s.placeWidget(w.id, { patch: { collapsed: false } }))} />}
+      {w.kind === "folder" && <FolderSortPicker w={w} set={set} />}
       {w.kind === "note" && <NoteEditor key={w.id} w={w} set={set} />}
       <div className="insp-sec"><h3>{t("Size")}</h3><Seg label={t("Size")} value={w.size} options={SIZES} onPick={(size) => s.placeWidget(w.id, { size })} /></div>
       {w.kind === "clock" && (w.face === "digital" || w.face === "flip") && <Check label="12-hour" on={!!w.hour12} set={(hour12) => set({ hour12 })} />}
@@ -250,5 +252,22 @@ function SpecsCopy({ onError }: { onError: (e: string) => void }) {
       <button className="btn small" onClick={copy}>{done ? t("Copied ✓") : t("Copy all")}</button>
       <p className="hint">{t("Click a part on the desktop to copy it, or the title to copy them all.")}</p>
     </>
+  );
+}
+
+const SORT_BY: { id: FolderSortBy; label: string }[] = [
+  { id: "name", label: "Name" }, { id: "modified", label: "Date modified" }, { id: "created", label: "Date created" }, { id: "size", label: "Size" }, { id: "type", label: "Type" },
+];
+/** The folder widget's order, the same choices as its own "Sort by" menu (right-click on the widget). */
+function FolderSortPicker({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }) {
+  const cur = sortOf(w.sort);
+  return (
+    <div className="insp-sec"><h3>{t("Sort by")}</h3>
+      <label className="check">{t("Sort by")}
+        <select value={cur.by} onChange={(e) => set({ sort: { ...cur, by: e.target.value as FolderSortBy } })}>{SORT_BY.map((o) => <option key={o.id} value={o.id}>{t(o.label)}</option>)}</select>
+      </label>
+      <Check label="Descending" on={cur.desc} set={(desc) => set({ sort: { ...cur, desc } })} />
+      <Check label="Folders first" on={cur.foldersFirst} set={(foldersFirst) => set({ sort: { ...cur, foldersFirst } })} />
+    </div>
   );
 }

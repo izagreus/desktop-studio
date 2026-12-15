@@ -21,7 +21,8 @@ export interface IslandInfo { above?: boolean; skip?: string[]; /** tuck away ov
 /** From Windows: battery (null without one), apps using the microphone / camera now, the microphone's mute. */
 export interface IslandVolume { level: number; muted: boolean }
 export interface IslandStatus { battery: { percent: number; charging: boolean; plugged: boolean } | null; mic: string[]; camera: string[]; micMuted: boolean | null }
-export interface Media { title: string; artist: string; playing: boolean }
+/** `position` / `duration`: seconds, 0 when the app does not say; `seekable`: the app lets the position change. */
+export interface Media { title: string; artist: string; playing: boolean; position: number; duration: number; seekable: boolean }
 export interface Art { title: string; artist: string; url: string }
 
 export const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -41,9 +42,11 @@ export const island = {
   set: (info: IslandInfo | null) => call<void>("island_set", { info }),
   info: () => (isTauri() ? call<IslandInfo | null>("island_info") : Promise.resolve(sample())),
   size: (w: number, h: number) => (isTauri() ? call<void>("island_size", { w, h }) : Promise.resolve()),
-  media: () => (isTauri() ? call<Media | null>("media_now") : Promise.resolve(q().has("silent") ? null : { title: "A fairly long song name that gets cut", artist: "Sample artist", playing: true })),
+  media: () => (isTauri() ? call<Media | null>("media_now") : Promise.resolve(q().has("silent") ? null : { title: "A fairly long song name that gets cut", artist: "Sample artist", playing: true, position: 72, duration: 214, seekable: true })),
   /** The cover Windows has for the song; null when the app playing it gives none. */
   art: () => (isTauri() ? call<Art | null>("media_art") : Promise.resolve(q().has("noart") || q().has("silent") ? null : sampleArt())),
+  /** Moves the song to this point (seconds). Only when the user drags or clicks the seek bar. */
+  seek: (secs: number) => (isTauri() ? call<boolean>("media_seek", { secs }) : Promise.resolve(true)),
   press: (key: "prev" | "toggle" | "next") => (isTauri() ? call<boolean>("media_press", { key }) : Promise.resolve(true)),
   /** Four bar heights (0 to 1, bass to treble) of what the PC is playing, about 30 times a second while on. */
   levels: (on: boolean) => (isTauri() ? call<void>("island_levels", { on }) : Promise.resolve()),

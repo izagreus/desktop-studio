@@ -37,7 +37,7 @@ export function useWidgetActions({ layout, grid, state, opts, avoid, panelsOn, c
     const cell = size && freeWidgetCell(kind, size, free, grid, opts, avoid);
     if (!size || !cell) { onError(t("There is no free space on the desktop for another widget.")); return null; }
     const lang = getLang();
-    const w: Widget = { id: newId("widget"), kind, cell, size, color: SWATCHES[0], lang, ...(kind === "clock" ? { face: "digital" } : kind === "calendar" ? { hijri: lang === "ar" } : kind === "note" ? { color: "#f5c84c", note: "" } : {}) };
+    const w: Widget = { id: newId("widget"), kind, cell, size, color: SWATCHES[0], lang, ...(kind === "clock" ? { face: "digital" } : kind === "calendar" ? { hijri: lang === "ar" } : kind === "note" ? { color: "#f5c84c", note: "" } : kind === "folder" ? { collapsed: true } : {}) };
     setFeatures((f) => (f.widgets ? f : { ...f, widgets: true })); // adding one means they should show
     updateWidgets((ws) => [...ws, w]);
     lastAdded.current = w;

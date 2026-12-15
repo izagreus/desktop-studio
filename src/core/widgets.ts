@@ -40,8 +40,12 @@ export interface Widget {
   folder?: string;
   /** Folder widget folded to its bar: one row of cells; its list drops down over what is below when opened. */
   collapsed?: boolean;
+  /** Folder widget on its bar, kept open: its list stays dropped over what is below (it reserves only the bar's cells). */
+  pinned?: boolean;
   /** Folder widget: its order, like Explorer's "Sort by" (unset = newest first). */
   sort?: FolderSort;
+  /** Stays where it is when the whole desktop is arranged (see arrangeDesktop.ts). */
+  locked?: boolean;
   /** The screen it was put on (unset: the main screen). Drawn on the main screen while that screen is away. */
   display?: import("./displays").DisplayRef;
   /** Note widget: its title and text (kept in the app's settings, never in a file of its own). */
@@ -118,6 +122,10 @@ export const WIDGET_SIZES: Record<WidgetKind, Record<WidgetSize, { w: number; h:
 };
 
 /** The cells a widget takes in this size: a folder folded to its bar is one row high. */
+/** One look for every folder widget: its bar, whose list opens over what is below. A folder saved fully open (the old
+ *  mode that held all its cells) becomes a bar kept open (pinned), so it still shows its files. */
+export const folderLook = (w: Widget): Widget => (w.kind === "folder" && !w.collapsed ? { ...w, collapsed: true, pinned: true } : w);
+
 export function spanOf(w: Pick<Widget, "kind" | "collapsed">, size: WidgetSize): { w: number; h: number } {
   const s = WIDGET_SIZES[w.kind][size];
   return w.kind === "folder" && w.collapsed ? { w: s.w, h: 1 } : s;
@@ -283,3 +291,12 @@ export function parseWeather(j: any, at: number): Weather {
 }
 
 export const degrees = (celsius: number, fahrenheit?: boolean) => `${Math.round(fahrenheit ? celsius * 1.8 + 32 : celsius)}°`;
+
+/** Size of a widget's live preview in the app: the same proportions as its cells on the desktop (a folded folder is
+ *  one row high), scaled down to fit the preview area. Faces size their text by their own box, so it stays readable. */
+export function previewBox(w: Pick<Widget, "kind" | "collapsed" | "size">, max = { w: 520, h: 280 }, cell = { w: 76, h: 96 }) {
+  const span = spanOf(w, w.size ?? "m");
+  const bw = span.w * cell.w, bh = span.h * cell.h;
+  const k = Math.min(1, max.w / bw, max.h / bh);
+  return { w: Math.round(bw * k), h: Math.round(bh * k) };
+}

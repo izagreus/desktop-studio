@@ -23,6 +23,13 @@ export function useGroupActions({ state, workspace, setWorkspace, mark, changed 
   const updateGroups = (fn: (g: Group[]) => Group[], key = "") => { mark(key); editGroups(fn); };
   const editGroups = (fn: (g: Group[]) => Group[]) => setWorkspace((ws) => (ws ? { ...ws, groups: fn(ws.groups.map((g) => ({ ...g }))) } : ws));
   const setGroupIcon = (id: string, icon: string | undefined) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, icon } : g)), "icon:" + id);
+  /** The icon's own colour; undefined = the group's colour again. */
+  const setGroupIconColor = (id: string, color: string | undefined) => updateGroups((gs) => gs.map((g) => {
+    if (g.id !== id) return g;
+    const next: Group = { ...g, iconColor: color };
+    if (!color) delete next.iconColor;
+    return next;
+  }), "icon-color:" + id);
   const setGroupRules = (id: string, text: string) => updateGroups((gs) => gs.map((g) => {
     if (g.id !== id) return g;
     const rules = parseRules(text);
@@ -105,5 +112,5 @@ export function useGroupActions({ state, workspace, setWorkspace, mark, changed 
     setWorkspace((ws) => ({ ...suggestWorkspace(state.items), style: ws?.style, widgets: ws?.widgets }));
     changed(false);
   };
-  return { updateGroups, setGroupIcon, setGroupRules, sortByRules, renameGroup, recolorGroup, addGroup, removeGroup, moveGroup, assignItem, sortLooseIcons, resetGroups };
+  return { updateGroups, setGroupIcon, setGroupIconColor, setGroupRules, sortByRules, renameGroup, recolorGroup, addGroup, removeGroup, moveGroup, assignItem, sortLooseIcons, resetGroups };
 }

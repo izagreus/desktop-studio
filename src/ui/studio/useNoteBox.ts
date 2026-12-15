@@ -55,6 +55,8 @@ export function useNoteBox(ref: MutableRefObject<NoteBoxActions>, lastAdded: Mut
         if (p.collapsed) ref.current.setWidget(p.id, { collapsed: true });
         else ref.current.placeWidget(p.id, { patch: { collapsed: false } });
       }),
+      // Folder widget: kept open (pinned from its own header) or back to opening and closing.
+      ev.listen<{ id: string; pinned: boolean }>("folder-pin", ({ payload: p }) => ref.current.setWidget(p.id, { collapsed: true, pinned: p.pinned })),
       ev.listen<{ id: string }>("note-delete", ({ payload: p }) => ref.current.removeWidget(p.id)),
       ev.listen<Spot>("note-place", ({ payload: p }) => ref.current.moveNote(p)),
       ev.listen<Spot>("note-drag", ({ payload: p }) => ref.current.noteDrag(p)),

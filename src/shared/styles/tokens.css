@@ -1,6 +1,6 @@
 /* Desktop Studio design tokens (from the approved Prototype B design).
    Scoped to .shell (the studio window): the widget layer, island, pins, search and note windows keep their own CSS.
-   --h is the app colour hue set by theme.ts; html.black is the OLED theme. Dark is the default look;
+   --h is the app colour hue set by theme.ts. Dark is the default look;
    light follows Windows (prefers-color-scheme) or the App Appearance choice (data-mode). */
 .shell {
   --bg-app: hsl(var(--h) 45% 7%);
@@ -86,12 +86,6 @@
   --shadow-2: 0 6px 18px rgba(20, 36, 80, 0.12), 0 1px 3px rgba(20, 36, 80, 0.1);
   --shadow-3: 0 18px 48px rgba(20, 36, 80, 0.2), 0 2px 8px rgba(20, 36, 80, 0.12);
   color-scheme: light;
-}
-/* OLED black: pure black surfaces, white accent. */
-html.black .shell {
-  --bg-app: #000; --bg-app-2: #000; --surface-1: #0a0a0a; --surface-2: #121212; --surface-3: #1c1c1c; --surface-pop: #101010;
-  --accent: #ffffff; --accent-strong: #e8e8e8; --accent-hover: #fff; --accent-soft: rgb(255 255 255 / 0.14); --accent-softer: rgb(255 255 255 / 0.07);
-  --text-on-accent: #000; --border-1: rgb(255 255 255 / 0.09); --border-2: rgb(255 255 255 / 0.16); --border-3: rgb(255 255 255 / 0.28);
 }
 @media (prefers-reduced-motion: reduce) {
   .shell { --dur-fast: 0ms; --dur-base: 0ms; --dur-slow: 0ms; }

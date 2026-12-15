@@ -8,7 +8,7 @@ export const PINNED: ReadonlySet<WidgetKind> = new Set<WidgetKind>(["mixer", "sp
 /** The window label for a widget, as pins.rs makes it. */
 export const labelOf = (id: string) => "pin-" + id.replace(/[^A-Za-z0-9_-]/g, "_");
 /** `drop`: a folder folded to its bar, where its window goes while open (physical px; `up` = above the bar). */
-export interface Spot { id: string; x: number; y: number; w: number; h: number; widget: Widget; drop?: { y: number; h: number; up: boolean } }
+export interface Spot { id: string; x: number; y: number; w: number; h: number; widget: Widget; drop?: { y: number; h: number; up: boolean; top: number; bottom: number } }
 
 export const pins = {
   /** From a desktop layer page: where its pinned widgets are (physical screen px). */

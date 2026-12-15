@@ -2,12 +2,12 @@
 // Pure: no DOM. Loading never changes group membership, so it cannot send icons to other groups.
 import type { Workspace, Group } from "./types";
 import type { PanelStyle, GroupStyle } from "./style";
-import type { Widget } from "./widgets";
+import { folderLook, type Widget } from "./widgets";
 import type { Wallpaper } from "./wallpapers";
 
 export const LOOK_APP = "desktop-studio-look";
 
-export interface LookGroup { id: string; name: string; color: string; icon?: string; style?: GroupStyle }
+export interface LookGroup { id: string; name: string; color: string; icon?: string; iconColor?: string; style?: GroupStyle }
 
 export interface LookFile {
   app: typeof LOOK_APP;
@@ -34,7 +34,7 @@ export function makeLook(ws: Workspace, extras: LookExtras): LookFile {
     app: LOOK_APP,
     version: 1,
     style: ws.style,
-    groups: ws.groups.map((g) => ({ id: g.id, name: g.name, color: g.color, ...(g.icon ? { icon: g.icon } : {}), ...(g.style ? { style: g.style } : {}) })),
+    groups: ws.groups.map((g) => ({ id: g.id, name: g.name, color: g.color, ...(g.icon ? { icon: g.icon } : {}), ...(g.iconColor ? { iconColor: g.iconColor } : {}), ...(g.style ? { style: g.style } : {}) })),
     // A folder widget's folder lives on one PC: on another it shows Downloads.
     // A note's text is private; a group widget's group may not exist there (it then asks to pick one).
     widgets: (ws.widgets ?? []).map(({ folder: _folder, note: _note, ...w }) => w),
@@ -56,7 +56,7 @@ export function parseLook(text: string): LookFile | null {
   if (!isObj(raw) || raw.app !== LOOK_APP) return null;
   const groups: LookGroup[] = (Array.isArray(raw.groups) ? raw.groups : []).flatMap((g) =>
     isObj(g) && typeof g.id === "string" && typeof g.name === "string" && isColor(g.color)
-      ? [{ id: g.id, name: g.name.slice(0, 80), color: g.color, ...(typeof g.icon === "string" ? { icon: g.icon } : {}), ...(isObj(g.style) ? { style: g.style as GroupStyle } : {}) }]
+      ? [{ id: g.id, name: g.name.slice(0, 80), color: g.color, ...(typeof g.icon === "string" ? { icon: g.icon } : {}), ...(typeof g.iconColor === "string" && /^#[0-9a-f]{6}$/i.test(g.iconColor) ? { iconColor: g.iconColor } : {}), ...(isObj(g.style) ? { style: g.style as GroupStyle } : {}) }]
       : []);
   const widgets = (Array.isArray(raw.widgets) ? raw.widgets : []).filter((w): w is Widget =>
     isObj(w) && typeof w.id === "string" && WIDGET_KINDS.includes(w.kind as string) && isObj(w.cell)
@@ -87,8 +87,9 @@ export function applyLook(ws: Workspace, look: LookFile): Workspace {
     if (!m) return g;
     const next: Group = { ...g, color: m.color };
     if (m.icon) next.icon = m.icon; else delete next.icon;
+    if (m.iconColor) next.iconColor = m.iconColor; else delete next.iconColor;
     if (m.style) next.style = m.style; else delete next.style;
     return next;
   });
-  return { ...ws, groups, style: look.style ?? ws.style, widgets: look.widgets };
+  return { ...ws, groups, style: look.style ?? ws.style, widgets: look.widgets.map(folderLook) };
 }

@@ -1,14 +1,20 @@
-//! Double-clicks on an empty spot of the desktop, used to open a file from a folder widget.
+//! Double-clicks on an empty spot of the desktop, used to open a file from a folder widget, and the end of a drag that
+//! started on the desktop (an icon dragged onto a group's panel joins that group).
 //! A low-level mouse hook only notes where clicks happen; it never blocks or changes one.
-//! The hook is off while a full-screen app or game runs, and whenever no folder widget is on the desktop.
+//! The hook is off while a full-screen app or game runs, and whenever neither is wanted.
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter};
 
 static WANTED: AtomicBool = AtomicBool::new(false);
+/** Report drags that end on the desktop (arranging is on). */
+static DROPS: AtomicBool = AtomicBool::new(false);
 static STARTED: AtomicBool = AtomicBool::new(false);
-static CLICKS: Mutex<Option<std::sync::mpsc::Sender<(i32, i32, u32)>>> = Mutex::new(None);
+/** (x, y, time, button went down) from the hook to the worker. */
+static CLICKS: Mutex<Option<std::sync::mpsc::Sender<(i32, i32, u32, bool)>>> = Mutex::new(None);
+/** A drag counts once the button comes up this many pixels away from where it went down. */
+const DRAG_SLOP: i32 = 10;
 
 #[derive(Serialize, Clone)]
 pub struct Point {
@@ -23,6 +29,20 @@ pub fn desktop_clicks(app: AppHandle, on: bool) {
     if on && !STARTED.swap(true, Ordering::SeqCst) {
         start(app);
     }
+}
+
+/// Turns the report of drags ending on the desktop on or off ("desktop-drop" to the main window).
+#[tauri::command]
+pub fn desktop_drops(app: AppHandle, on: bool) {
+    DROPS.store(on, Ordering::SeqCst);
+    if on && !STARTED.swap(true, Ordering::SeqCst) {
+        start(app);
+    }
+}
+
+/// The button came up far enough from where it went down to be a drag, not a click.
+pub fn is_drag(down: (i32, i32), up: (i32, i32), slop: i32) -> bool {
+    (up.0 - down.0).abs() > slop || (up.1 - down.1).abs() > slop
 }
 
 /// When the app starts: icons left hidden by v0.1.20's double-click hiding come back.
@@ -68,7 +88,7 @@ pub fn is_double(first: (i32, i32, u32), second: (i32, i32, u32), max_ms: u32, s
 }
 
 fn start(app: AppHandle) {
-    let (tx, rx) = std::sync::mpsc::channel::<(i32, i32, u32)>();
+    let (tx, rx) = std::sync::mpsc::channel::<(i32, i32, u32, bool)>();
     *CLICKS.lock().unwrap() = Some(tx);
     // Worker: decides what a click was. Slow checks (asking Explorer) happen here, never in the hook.
     crate::diag::spawn("desktop-clicks", move || {
@@ -77,12 +97,28 @@ fn start(app: AppHandle) {
         #[cfg(not(windows))]
         let max = 500u32;
         let mut last: Option<(i32, i32, u32)> = None;
-        while let Ok(click) = rx.recv() {
+        let mut down_at: Option<(i32, i32)> = None; // where the button went down on the desktop
+        while let Ok((x, y, time, is_down)) = rx.recv() {
+            let click = (x, y, time);
             #[cfg(windows)]
             let desktop = unsafe { on_desktop(click.0, click.1) };
             #[cfg(not(windows))]
             let desktop = false;
-            if !desktop {
+            if is_down {
+                down_at = desktop.then_some((x, y));
+                continue;
+            }
+            // A drag that started on the desktop: Explorer drops the icons a moment after the button comes up.
+            if let Some(d) = down_at.take().filter(|d| is_drag(*d, (x, y), DRAG_SLOP)) {
+                last = None;
+                if DROPS.load(Ordering::SeqCst) {
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                    let _ = app.emit_to("main", "desktop-drop", Point { x, y });
+                }
+                let _ = d;
+                continue;
+            }
+            if !desktop || !WANTED.load(Ordering::SeqCst) {
                 last = None;
                 continue;
             }
@@ -110,12 +146,13 @@ unsafe extern "system" fn mouse(
     w: windows::Win32::Foundation::WPARAM,
     l: windows::Win32::Foundation::LPARAM,
 ) -> windows::Win32::Foundation::LRESULT {
-    use windows::Win32::UI::WindowsAndMessaging::{CallNextHookEx, HC_ACTION, MSLLHOOKSTRUCT, WM_LBUTTONUP};
-    if code == HC_ACTION as i32 && w.0 as u32 == WM_LBUTTONUP {
+    use windows::Win32::UI::WindowsAndMessaging::{CallNextHookEx, HC_ACTION, MSLLHOOKSTRUCT, WM_LBUTTONDOWN, WM_LBUTTONUP};
+    let msg = w.0 as u32;
+    if code == HC_ACTION as i32 && (msg == WM_LBUTTONUP || msg == WM_LBUTTONDOWN) {
         let m = &*(l.0 as *const MSLLHOOKSTRUCT);
         if let Ok(g) = CLICKS.try_lock() {
             if let Some(tx) = g.as_ref() {
-                let _ = tx.send((m.pt.x, m.pt.y, m.time));
+                let _ = tx.send((m.pt.x, m.pt.y, m.time, msg == WM_LBUTTONDOWN));
             }
         }
     }
@@ -134,7 +171,7 @@ unsafe fn hook_loop() {
         if std::time::Instant::now() >= next_check {
             next_check = std::time::Instant::now() + std::time::Duration::from_millis(1500);
             // Off while a full-screen app or game runs: nothing on the desktop to click then.
-            let want = WANTED.load(Ordering::SeqCst) && !crate::island::fullscreen();
+            let want = (WANTED.load(Ordering::SeqCst) || DROPS.load(Ordering::SeqCst)) && !crate::island::fullscreen();
             match (want, hook) {
                 (true, None) => hook = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse), None, 0).ok(),
                 (false, Some(h)) => {
@@ -155,7 +192,14 @@ unsafe fn hook_loop() {
 
 #[cfg(test)]
 mod tests {
-    use super::is_double;
+    use super::{is_double, is_drag};
+
+    #[test]
+    fn a_drag_moves_further_than_a_click() {
+        assert!(!is_drag((100, 100), (104, 97), 10));
+        assert!(is_drag((100, 100), (100, 160), 10));
+        assert!(is_drag((100, 100), (89, 100), 10));
+    }
 
     #[test]
     fn double_clicks_are_close_in_time_and_place() {
