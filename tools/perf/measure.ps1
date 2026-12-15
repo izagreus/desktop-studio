@@ -103,7 +103,10 @@ function Start-Measured {
   # Startup = the moment the visible-window count reached its final value and stayed there.
   $ready = $null
   for ($i = $counts.Count - 1; $i -ge 0; $i--) { if ($counts[$i].n -ne $final) { break }; $ready = $counts[$i].t }
-  [pscustomobject]@{ pid = $proc.Id; firstWindowMs = [math]::Round($first); allWindowsMs = [math]::Round($ready); windows = $final }
+  # Also the first moment every window was up (a notch that shows and hides with the music, or a late widget window,
+  # moves "stayed" later without the start being slow).
+  $full = ($counts | Where-Object { $_.n -ge $final } | Select-Object -First 1).t
+  [pscustomobject]@{ pid = $proc.Id; firstWindowMs = [math]::Round($first); allWindowsFirstMs = [math]::Round($full); allWindowsMs = [math]::Round($ready); windows = $final }
 }
 
 $result = [ordered]@{ label = $Label; exe = $Exe; when = (Get-Date).ToString("s"); cores = [Environment]::ProcessorCount
@@ -116,7 +119,7 @@ for ($r = 1; $r -le $StartupRuns; $r++) {
   Stop-Studio
   $s = Start-Measured
   $starts += $s
-  Write-Host "startup $r : first window $($s.firstWindowMs) ms, all $($s.windows) windows $($s.allWindowsMs) ms"
+  Write-Host "startup $r : first window $($s.firstWindowMs) ms, all $($s.windows) windows up at $($s.allWindowsFirstMs) ms, steady at $($s.allWindowsMs) ms"
 }
 $result.startup = $starts
 $hostPid = $starts[-1].pid

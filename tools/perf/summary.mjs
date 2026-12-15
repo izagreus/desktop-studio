@@ -3,12 +3,14 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
-const load = (f) => JSON.parse(readFileSync(f, "utf8").replace(/^﻿/, ""));
+// measure.ps1 writes UTF-16 from Windows PowerShell 5.1 (and UTF-8 elsewhere).
+const load = (f) => { const b = readFileSync(f); const t = b[0] === 0xff && b[1] === 0xfe ? b.toString("utf16le") : b.toString("utf8"); return JSON.parse(t.replace(/^\uFEFF/, "")); };
 const glob = (pat) => { const dir = dirname(pat), re = new RegExp("^" + basename(pat).replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$"); return readdirSync(dir).filter((f) => re.test(f)).sort().map((f) => join(dir, f)); };
 const med = (xs) => { const s = [...xs].sort((x, y) => x - y); return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
 const metrics = [
   ["startup: first window, ms", (r) => med(r.startup.map((s) => s.firstWindowMs))],
-  ["startup: all windows up, ms", (r) => med(r.startup.map((s) => s.allWindowsMs))],
+  ["startup: all windows up (first time), ms", (r) => med(r.startup.map((s) => s.allWindowsFirstMs ?? NaN))],
+  ["startup: window count steady, ms", (r) => med(r.startup.map((s) => s.allWindowsMs))],
   ["idle CPU, % of all cores", (r) => r.idle.cpuPct],
   ["private working set, MB", (r) => r.idle.totals.pwsMB],
   ["  WebView2, MB", (r) => r.idle.webview.pwsMB],
