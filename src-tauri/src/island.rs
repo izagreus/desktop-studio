@@ -208,19 +208,22 @@ pub fn toggle_skip(app: &AppHandle) {
 /// The toolkit's flag is not enough: the window is owned by the desktop window, and when the desktop is clicked Windows
 /// moves it down with its owner and drops the real always-on-top style while the flag still says "on". The notch then
 /// sat behind apps until the setting was turned off and on. So the real style is read and put back when it is lost.
-fn set_topmost(w: &tauri::WebviewWindow, on: bool) {
+/// `told` is what this watcher last set the toolkit's flag to (only it sets it), so the flag is not asked for every round:
+/// that waits on the main thread. `me` is the window's handle when known.
+fn set_topmost(w: &tauri::WebviewWindow, on: bool, me: Option<isize>, told: &mut Option<bool>) {
     WANT_TOP.store(on, std::sync::atomic::Ordering::Relaxed);
-    if w.is_always_on_top().ok() != Some(on) {
+    if *told != Some(on) {
         let _ = w.set_always_on_top(on);
+        *told = Some(on);
         return;
     }
     #[cfg(windows)]
-    if let Ok(h) = w.hwnd() {
+    if let Some(h) = me.or_else(|| w.hwnd().ok().map(|h| h.0 as isize)) {
         use windows::Win32::Foundation::HWND;
         use windows::Win32::UI::WindowsAndMessaging::{
             GetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_EX_TOPMOST,
         };
-        let h = HWND(h.0);
+        let h = HWND(h as *mut _);
         let real = unsafe { GetWindowLongPtrW(h, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0;
         if real != on {
             // The toolkit's flag already matches `on`, so it keeps this and does not undo it.
@@ -270,6 +273,71 @@ fn cut_soon(app: &AppHandle, w: &tauri::WebviewWindow, force: bool) {
 /// The gap above the floating island is drawn by the page, so switching between notch and island never moves the window.
 /// Returns true when the window had to change.
 fn place(app: &AppHandle, w: &tauri::WebviewWindow) -> bool {
+    place_at(app, w, None)
+}
+
+/// The island window's handle, remembered: asking the window toolkit for it, or for the window's place, size, scale,
+/// visibility or minimised state, waits on the main thread, and the watcher asks several of these four times a second.
+/// A handle that no longer names a window (the window was made again) is asked for once more.
+fn handle(kept: &mut isize, w: &tauri::WebviewWindow) -> Option<isize> {
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::IsWindow;
+        if *kept != 0 && unsafe { IsWindow(Some(HWND(*kept as *mut _))) }.as_bool() {
+            return Some(*kept);
+        }
+        *kept = w.hwnd().ok()?.0 as isize;
+        Some(*kept)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (kept, w);
+        None
+    }
+}
+
+/// Position, size and scale of the window: from Windows when the handle is known, else from the toolkit.
+fn frame_of(w: &tauri::WebviewWindow, me: Option<isize>) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>, f64)> {
+    #[cfg(windows)]
+    if let Some(h) = me {
+        use windows::Win32::Foundation::{HWND, RECT};
+        use windows::Win32::UI::HiDpi::GetDpiForWindow;
+        use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+        let h = HWND(h as *mut _);
+        let mut r = RECT::default();
+        let dpi = unsafe { GetDpiForWindow(h) };
+        if dpi > 0 && unsafe { GetWindowRect(h, &mut r) }.is_ok() {
+            return Some((PhysicalPosition::new(r.left, r.top), PhysicalSize::new((r.right - r.left) as u32, (r.bottom - r.top) as u32), dpi as f64 / 96.0));
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = me;
+    Some((w.outer_position().ok()?, w.inner_size().ok()?, w.scale_factor().ok()?))
+}
+
+/// The window is visible / minimised, asked of Windows when the handle is known.
+fn shown(w: &tauri::WebviewWindow, me: Option<isize>) -> bool {
+    #[cfg(windows)]
+    if let Some(h) = me {
+        return unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(windows::Win32::Foundation::HWND(h as *mut _)) }.as_bool();
+    }
+    #[cfg(not(windows))]
+    let _ = me;
+    w.is_visible().unwrap_or(false)
+}
+
+fn minimised(w: &tauri::WebviewWindow, me: Option<isize>) -> bool {
+    #[cfg(windows)]
+    if let Some(h) = me {
+        return unsafe { windows::Win32::UI::WindowsAndMessaging::IsIconic(windows::Win32::Foundation::HWND(h as *mut _)) }.as_bool();
+    }
+    #[cfg(not(windows))]
+    let _ = me;
+    w.is_minimized().unwrap_or(false)
+}
+
+fn place_at(app: &AppHandle, w: &tauri::WebviewWindow, me: Option<isize>) -> bool {
     let size = FULL;
     // The chosen screen while it is connected; otherwise Windows' main screen (or any screen while that is unknown).
     let chosen = island_at().and_then(|(x, y)| app.available_monitors().ok()?.into_iter().find(|m| m.position().x == x && m.position().y == y));
@@ -278,15 +346,15 @@ fn place(app: &AppHandle, w: &tauri::WebviewWindow) -> bool {
     let (pw, ph) = ((size.0 * k).round() as u32, (size.1 * k).round() as u32);
     let x = m.position().x + (m.size().width as i32 - pw as i32) / 2;
     let y = m.position().y;
-    if w.outer_position().ok() == Some(PhysicalPosition::new(x, y)) && w.inner_size().ok() == Some(PhysicalSize::new(pw, ph)) {
+    if frame_of(w, me).is_some_and(|(at, now, _)| at == PhysicalPosition::new(x, y) && now == PhysicalSize::new(pw, ph)) {
         return false;
     }
     #[cfg(windows)]
-    if let Ok(h) = w.hwnd() {
-        use windows::Win32::Foundation::HWND;
+    if let Some(h) = me.or_else(|| w.hwnd().ok().map(|h| h.0 as isize)) {
         use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER};
+        let h = windows::Win32::Foundation::HWND(h as *mut _);
         // One call: size and position change together, without a jump in between.
-        let _ = unsafe { SetWindowPos(HWND(h.0), None, x, y, pw as i32, ph as i32, SWP_NOACTIVATE | SWP_NOZORDER) };
+        let _ = unsafe { SetWindowPos(h, None, x, y, pw as i32, ph as i32, SWP_NOACTIVATE | SWP_NOZORDER) };
     }
     #[cfg(not(windows))]
     {
@@ -470,15 +538,14 @@ pub async fn island_set(app: AppHandle, state: tauri::State<'_, IslandState>, in
 /// The notch is open (taller than closed) and the mouse is outside it. The page closes it on "mouse left", but a
 /// window that never takes focus can miss that event (a fast move, or Win+D giving the desktop the focus) and then it
 /// stayed open and stuck; the watcher asks it to close instead.
-fn cursor_left(app: &AppHandle, w: &tauri::WebviewWindow) -> bool {
+fn cursor_left(app: &AppHandle, w: &tauri::WebviewWindow, me: Option<isize>) -> bool {
     #[cfg(windows)]
     {
-        let Ok(k) = w.scale_factor() else { return false };
+        let Some((pos, full, k)) = frame_of(w, me) else { return false };
         let cut = app.state::<IslandState>().0.lock().map(|s| s.cut).unwrap_or_default();
         if (cut.1 as f64) <= (SMALL.1 + 30.0) * k {
             return false;
         }
-        let (Ok(pos), Ok(full)) = (w.outer_position(), w.inner_size()) else { return false };
         let mut p = windows::Win32::Foundation::POINT::default();
         if unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut p) }.is_err() {
             return false;
@@ -488,7 +555,7 @@ fn cursor_left(app: &AppHandle, w: &tauri::WebviewWindow) -> bool {
     }
     #[cfg(not(windows))]
     {
-        let _ = (app, w);
+        let _ = (app, w, me);
         false
     }
 }
@@ -500,7 +567,9 @@ fn watch(app: AppHandle) {
     let mut fronted = false; // an app window is in front, under the notch (it turns solid, and may tuck away)
     let mut told = false;
     let mut seen: Option<(isize, String)> = None; // the last window in use and its program, read again only when it changes
+    let (mut kept, mut topped, mut round): (isize, Option<bool>, u32) = (0, None, 0);
     loop {
+        round = round.wrapping_add(1);
         let (above, skip) = {
             let state = app.state::<IslandState>();
             // A panic elsewhere while holding the lock must not stop the notch for good.
@@ -566,10 +635,17 @@ fn watch(app: AppHandle) {
             }
             // Owned by the desktop window, like the widget pins: "Show desktop" (Win+D) then leaves it alone instead of
             // minimising it with the apps. Set again after an Explorer restart (the desktop window is new then).
+            let me = handle(&mut kept, &w);
+            #[cfg(windows)]
+            match me {
+                Some(h) => unsafe { crate::pins::keep_on_desktop_raw(windows::Win32::Foundation::HWND(h as *mut _)) },
+                None => crate::pins::keep_on_desktop(&w),
+            }
+            #[cfg(not(windows))]
             crate::pins::keep_on_desktop(&w);
             // Never minimised on purpose (no minimise button). If something still did it, bring it back and hide/show
             // it once: WebView2 pauses a minimised page, and a plain restore could leave the notch frozen.
-            if w.is_minimized().unwrap_or(false) {
+            if minimised(&w, me) {
                 crate::pins::show_quietly(&w);
                 let _ = w.hide();
                 crate::pins::show_quietly(&w);
@@ -586,7 +662,7 @@ fn watch(app: AppHandle) {
                 !seen.as_ref().is_some_and(|(_, exe)| !exe.is_empty() && skip.contains(exe))
             };
             let rest = !over && fullscreen_on_main();
-            if !w.is_visible().unwrap_or(false) {
+            if !shown(&w, me) {
                 crate::pins::show_quietly(&w);
             }
             if rest != resting {
@@ -603,17 +679,25 @@ fn watch(app: AppHandle) {
                 fronted = front;
                 let _ = app.emit_to("island", "island-over", front);
             }
-            if !rest && cursor_left(&app, &w) {
+            if !rest && cursor_left(&app, &w, me) {
                 let _ = app.emit_to("island", "island-leave", ());
             }
             if !rest {
-                let moved = place(&app, &w);
+                // The place is worked out from the screens about once a second: they rarely change, and asking for them
+                // waits on the main thread.
+                let moved = round % 4 == 1 && place_at(&app, &w, me);
                 let stale = app.state::<IslandState>().0.lock().is_ok_and(|s| s.cut_for != s.size);
                 if moved || stale {
                     cut_soon(&app, &w, moved);
                 }
-                set_topmost(&w, over);
+                set_topmost(&w, over, me, &mut topped);
                 if !over {
+                    #[cfg(windows)]
+                    match me {
+                        Some(h) => sit_on_desktop_raw(h),
+                        None => sit_on_desktop(&w),
+                    }
+                    #[cfg(not(windows))]
                     sit_on_desktop(&w);
                 }
             }

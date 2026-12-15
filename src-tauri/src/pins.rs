@@ -433,7 +433,7 @@ pub(crate) fn keep_on_desktop(w: &tauri::WebviewWindow) {
 
 /// keep_on_desktop with the handle already known.
 #[cfg(windows)]
-unsafe fn keep_on_desktop_raw(me: windows::Win32::Foundation::HWND) {
+pub(crate) unsafe fn keep_on_desktop_raw(me: windows::Win32::Foundation::HWND) {
     {
         use windows::Win32::UI::WindowsAndMessaging::{
             GetWindow, GetWindowLongPtrW, SetWindowLongPtrW, GWLP_HWNDPARENT, GWL_EXSTYLE, GW_OWNER, WS_EX_NOACTIVATE,
