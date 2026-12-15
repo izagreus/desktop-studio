@@ -13,7 +13,7 @@ import { desktopDrops } from "../core/desktopDrop";
 import { normalizeWallpaper, normalizeWallScreens, WALL_SCREENS, wallFor, wallMoves, type Wallpaper, type WallScreens } from "../core/wallpapers";
 import { ALL_ON, normalizeFeatures, type Features, dueProfile, mapWaiting, NO_PROFILES, normalizeProfiles } from "../core/profiles";
 import { computeLayout, DEFAULT_LAYOUT, DUPES, islandArea, ISLAND_SIZE, PANEL_SPACING, UNSORTED } from "../core/layout";
-import { arrangeDesktop } from "../core/arrangeDesktop";
+import { arrangeDesktop, moveWidgetsAside } from "../core/arrangeDesktop";
 import { planFromLayout, planFromSnapshot } from "../core/plan";
 import { snapshotFromState } from "../core/snapshots";
 import { WIDGET_GAP, groupStyle, normalizeStyle } from "../core/style";
@@ -463,13 +463,18 @@ export function useStudio() {
 
   /** "Arrange Desktop": groups, icons and widgets put in order together (locked ones stay), one Undo step. It moves the
    *  icons once even while the "Arrange icons" switch is off; the switch itself is not changed. */
-  const arrangeDesktopAll = () => {
-    if (!workspace || !grid || !layout || busy) return;
-    if (!state) return;
-    setWorkspace(arrangeDesktop(workspace, { items: state.items, dupes, current: layout, grid, opts, avoid }));
+  /** Returns the names of the groups / widgets that don't fit at their size (then nothing moved), or [] when done. */
+  const arrangeDesktopAll = (): string[] => {
+    if (!workspace || !grid || !layout || busy || !state) return [];
+    const r = arrangeDesktop(workspace, { items: state.items, dupes, current: layout, grid, opts, avoid });
+    if (r.missing.length) {
+      return r.missing.map((id) => workspace.groups.find((g) => g.id === id)?.name ?? workspace.widgets?.find((w) => w.id === id)?.kind ?? id);
+    }
+    setWorkspace(r.workspace);
     forceOnce.current = true;
     immediate.current = true;
     changed(); // one Undo step
+    return [];
   };
   /** Lock or unlock a group or widget in place for Arrange Desktop. */
   const setLocked = (kind: "group" | "widget", id: string, locked: boolean) => {
@@ -574,7 +579,19 @@ export function useStudio() {
   });
 
   // ---------------- arrangement ----------------
-  const { setArrange, setIconsPerRow, pinGroup, resizeGroup, tidyUp } = useArrangeActions({ layout, updateGroups, setOpts, immediate, changed });
+  const { setArrange: setGroupArrange, setIconsPerRow, pinGroup, resizeGroup, tidyUp } = useArrangeActions({ layout, updateGroups, setOpts, immediate, changed });
+  /** A new arrangement (Left, Right, Spread...): the groups follow it, and the widgets on this screen move out of their way
+   *  (to the edge with fewer groups), at their own size. Without this, widgets on the side the groups go to keep them out. */
+  const setArrange = (patch: Partial<LayoutOptions>) => {
+    if (state && workspace && grid && layout?.widgets?.length) {
+      const next: LayoutOptions = { ...opts, ...patch, kind: "panels" };
+      const groupsOnly = { ...workspace, groups: workspace.groups.map(({ pin: _p, ...g }) => (g.locked && _p ? { ...g, pin: _p } : g)), widgets: layout.widgets.filter((f) => f.widget.locked).map((f) => f.widget) };
+      const planned = computeLayout(state.items, groupsOnly, grid, next, avoid, dupes);
+      const moved = moveWidgetsAside(workspace, { groupFrames: planned.frames, widgets: layout.widgets, grid, opts: next, avoid });
+      if (moved.widgets !== workspace.widgets) setWorkspace((w) => (w ? { ...w, widgets: w.widgets?.map((x) => moved.widgets?.find((m) => m.id === x.id) ?? x) } : w));
+    }
+    setGroupArrange(patch);
+  };
 
   // ---------------- look (never moves icons) ----------------
   const { setStyle, setGroupStyle, applyPreset, resetGroupStyle } = useLookActions({ setWorkspace, mark });

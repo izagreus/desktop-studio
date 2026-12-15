@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { singleMonitor4k } from "../fixtures";
-import { arrangeDesktop } from "./arrangeDesktop";
+import { arrangeDesktop, moveWidgetsAside } from "./arrangeDesktop";
 import { suggestWorkspace } from "./categorize";
 import { monitorGrid } from "./grid";
 import { cellCollisions, computeLayout, DEFAULT_LAYOUT } from "./layout";
@@ -32,9 +32,10 @@ function boxes(lay: ReturnType<typeof computeLayout>) {
     ...(lay.widgets ?? []).map((f) => ({ id: f.widget.id, ...f.cells })),
   ];
 }
-const extent = (bs: Rect[]) => Math.max(...bs.map((b) => b.x + b.w)) - Math.min(...bs.map((b) => b.x));
 const arrange = (s: ReturnType<typeof setup>, ws = s.ws, opts = s.opts, avoid: Rect[] = []) => {
-  const next = arrangeDesktop(ws, { items: s.state.items, current: computeLayout(s.state.items, ws, s.grid, opts, avoid), grid: s.grid, opts, avoid });
+  const r = arrangeDesktop(ws, { items: s.state.items, current: computeLayout(s.state.items, ws, s.grid, opts, avoid), grid: s.grid, opts, avoid });
+  expect(r.missing).toEqual([]);
+  const next = r.workspace;
   return { next, lay: computeLayout(s.state.items, next, s.grid, opts, avoid) };
 };
 
@@ -61,17 +62,44 @@ describe("Arrange Desktop", () => {
     }
   });
 
-  it("takes less of the screen than the usual layout and keeps it at the edge, leaving one free area", () => {
+  it("puts the groups in clean columns on the left edge, the widgets on the right edge, and leaves the middle free", () => {
     const s = setup();
-    const plain = computeLayout(s.state.items, { ...s.ws, groups: s.ws.groups.map(({ pin: _p, width: _w, ...g }) => g) }, s.grid, s.opts);
     const { lay } = arrange(s);
-    const packed = boxes(lay).filter((b) => b.id !== "kept"); // the locked weather widget stays where it was
-    expect(Math.min(...packed.map((b) => b.x))).toBeLessThanOrEqual(1); // against the left edge (its margin column)
-    expect(extent(packed)).toBeLessThanOrEqual(extent(boxes(plain).filter((b) => b.id !== "kept")));
-    // Everything right of the packed area is empty wallpaper.
-    const edge = Math.max(...packed.map((b) => b.x + b.w));
-    expect(packed.every((b) => b.x + b.w <= edge)).toBe(true);
-    expect(edge).toBeLessThan(s.grid.cols * 0.75);
+    const groups = lay.frames.map((f) => ({ x: f.cells.x, w: f.cells.w }));
+    const widgets = (lay.widgets ?? []).filter((f) => f.widget.id !== "kept").map((f) => f.cells); // the locked one stays
+    expect(Math.min(...groups.map((g) => g.x))).toBeLessThanOrEqual(1); // against the left edge (its margin column)
+    expect(Math.max(...widgets.map((w) => w.x + w.w))).toBeGreaterThanOrEqual(s.grid.cols - 1); // against the right edge
+    // Clean columns: every group starts on one of a few column lines, all the usual width.
+    const lines = new Set(groups.map((g) => g.x));
+    expect(lines.size).toBeLessThanOrEqual(Math.ceil(groups.length / 2));
+    // The middle is free: the groups end before the widgets start, with wallpaper between them.
+    const groupsEnd = Math.max(...groups.map((g) => g.x + g.w));
+    const widgetsStart = Math.min(...widgets.map((w) => w.x));
+    expect(widgetsStart - groupsEnd).toBeGreaterThanOrEqual(s.grid.cols * 0.25);
+  });
+  it("changes only positions: every size, icons per row, look and setting stays exactly the same", () => {
+    const s = setup();
+    const before = computeLayout(s.state.items, s.ws, s.grid, s.opts);
+    const { next, lay } = arrange(s);
+    // The workspace: groups differ only in their pin, widgets only in their cell; nothing else in it changed.
+    const noPin = ({ pin: _p, ...g }: Workspace["groups"][number]) => g;
+    expect(next.groups.map(noPin)).toEqual(s.ws.groups.map(noPin));
+    expect(next.widgets!.map(({ cell: _c, ...w }) => w)).toEqual(s.ws.widgets!.map(({ cell: _c, ...w }) => w));
+    expect({ ...next, groups: [], widgets: [] }).toEqual({ ...s.ws, groups: [], widgets: [] });
+    // On the screen: every group and widget has the same size (icons per row x rows) as before.
+    const size = (l: typeof lay) => Object.fromEntries([...l.frames.map((f) => [f.groupId, [f.cells.w, f.cells.h]]), ...(l.widgets ?? []).map((f) => [f.widget.id, [f.cells.w, f.cells.h]])]);
+    expect(size(lay)).toEqual(size(before));
+    // Group membership is the same, and every icon is still placed.
+    expect(next.assignments).toEqual(s.ws.assignments);
+    expect(Object.keys(lay.placements).sort()).toEqual(Object.keys(before.placements).sort());
+  });
+
+  it("moves nothing and names what does not fit when there is not enough room", () => {
+    const s = setup();
+    const tiny = { ...s.grid, rows: 4, cols: 12 };
+    const r = arrangeDesktop(s.ws, { items: s.state.items, current: computeLayout(s.state.items, s.ws, s.grid, s.opts), grid: tiny, opts: s.opts });
+    expect(r.missing.length).toBeGreaterThan(0);
+    expect(r.workspace).toBe(s.ws);
   });
 
   it("gives the same result when pressed again", () => {
@@ -121,19 +149,34 @@ describe("Arrange Desktop", () => {
     for (const a of bs) for (const b of bs) if (a !== b) expect(hit(a, b)).toBe(false);
   });
 
-  it("an empty group gets a small drop box in the panels layout, and an icon dropped on the desktop lands in it", async () => {
-    const { desktopDrops } = await import("./desktopDrop");
-    const { cellToPoint } = await import("./grid");
+  it("a group with no icons is not shown on the desktop", () => {
     const { state, grid, opts, ws } = setup();
-    const empty = { ...ws, groups: [...ws.groups.map(({ pin: _p, width: _w, ...g }) => g), { id: "new", name: "New", color: "#456", order: 99, itemOrder: [] }] };
-    const lay = computeLayout(state.items, empty, grid, opts);
-    const f = lay.frames.find((x) => x.groupId === "new")!;
-    expect([f.cells.w, f.cells.h]).toEqual([2, 1]);
-    expect(cellCollisions(lay.placements)).toEqual([]);
-    expect(computeLayout(state.items, empty, grid, { ...opts, kind: "columns" }).frames.some((x) => x.groupId === "new")).toBe(false);
-    // "This PC" dragged in Explorer onto the empty box joins the group.
-    const it = state.items[0];
-    const drops = desktopDrops({ [it.id]: it.position }, { [it.id]: cellToPoint(grid, { col: f.cells.x, row: f.cells.y }) }, lay, grid);
-    expect(drops).toEqual([{ id: it.id, groupId: "new", beforeId: null }]);
+    const empty = { ...ws, groups: [...ws.groups, { id: "new", name: "New", color: "#456", order: 99, itemOrder: [] }] };
+    const next = arrangeDesktop(empty, { items: state.items, current: computeLayout(state.items, empty, grid, opts), grid, opts }).workspace;
+    expect(computeLayout(state.items, next, grid, opts).frames.some((x) => x.groupId === "new")).toBe(false);
+    expect(next.groups.find((g) => g.id === "new")?.pin).toBeUndefined();
+  });
+
+  it("a layout option moves the widgets out of the groups' way, so Right, Spread, Board, Center and Edges really differ", () => {
+    const s = setup();
+    // Widgets on the right, like after Arrange Desktop.
+    const ws: Workspace = { ...s.ws, groups: s.ws.groups.map(({ pin: _p, width: _w, ...g }) => g),
+      widgets: [w("specs", "specs", s.grid.cols - 5, 0), w("clock", "clock", s.grid.cols - 4, 3), w("cal", "calendar", s.grid.cols - 4, 5), w("mix", "mixer", s.grid.cols - 7, 0, { size: "s" })] };
+    const shapes = new Set<string>();
+    for (const patch of [{ panelArrange: "stack", anchor: "left" }, { panelArrange: "stack", anchor: "right" }, { panelArrange: "spread" }, { panelArrange: "board" }, { panelArrange: "center" }, { panelArrange: "edges" }] as const) {
+      const opts = { ...s.opts, ...patch, panelSpacing: "compact" } as LayoutOptions;
+      const before = computeLayout(s.state.items, ws, s.grid, opts);
+      const groupsOnly = { ...ws, widgets: [] };
+      const planned = computeLayout(s.state.items, groupsOnly, s.grid, opts);
+      const next = moveWidgetsAside(ws, { groupFrames: planned.frames, widgets: before.widgets!, grid: s.grid, opts });
+      const lay = computeLayout(s.state.items, next, s.grid, opts);
+      // The groups land where the arrangement wants them (as with no widgets at all), the widgets keep their size, nothing overlaps.
+      expect(lay.frames.map((f) => [f.groupId, f.cells.x, f.cells.y])).toEqual(planned.frames.map((f) => [f.groupId, f.cells.x, f.cells.y]));
+      for (const f of lay.widgets!) { const was = before.widgets!.find((b) => b.widget.id === f.widget.id)!; expect([f.cells.w, f.cells.h]).toEqual([was.cells.w, was.cells.h]); }
+      const bs = boxes(lay);
+      for (const a of bs) for (const b of bs) if (a !== b) expect(hit(a, b)).toBe(false);
+      shapes.add(JSON.stringify(lay.frames.map((f) => [f.cells.x, f.cells.y])));
+    }
+    expect(shapes.size).toBe(6);
   });
 });

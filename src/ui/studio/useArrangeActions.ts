@@ -13,7 +13,7 @@ export interface ArrangeDeps {
 
 export function useArrangeActions({ layout, updateGroups, setOpts, immediate, changed }: ArrangeDeps) {
   const setArrange = (patch: Partial<LayoutOptions>) => {
-    updateGroups((gs) => gs.map(({ pin: _p, ...g }) => g)); // let groups follow the new arrangement
+    updateGroups((gs) => gs.map(({ pin: _p, ...g }) => (g.locked && _p ? { ...g, pin: _p } : g))); // follow the new arrangement (locked ones stay)
     setOpts((o) => ({ ...o, ...patch, kind: "panels" }));
     immediate.current = true; // a button click, not a slider drag: no debounce
     changed(false);

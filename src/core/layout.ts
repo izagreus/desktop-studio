@@ -336,7 +336,7 @@ export function computeLayout(items: DesktopItem[], ws: Workspace, grid: Monitor
     res.warnings.push("Monitor work area has no usable grid cells.");
     return res;
   }
-  const groups = orderedGroups(items, ws, opts, dupes, opts.kind === "panels");
+  const groups = orderedGroups(items, ws, opts, dupes);
   const ctx: Ctx = { res, frameOf: new Map() };
   if (opts.kind === "panels") res.widgets = widgetFrames(ws, grid, opts, avoid);
   if (opts.kind === "panels") panels(groups, grid, opts, ctx, nameRow(ws), avoid);

@@ -123,8 +123,8 @@ export default function GroupsPage() {
               <div className="sh-work"><div className="sh-work-in">
               {!fixed && <GroupLive g={g} members={gm} />}
               <div className="sh-edit">
-              {!fixed && <div className={`gp-mode ${g.rules?.length ? "auto" : ""}`}><Icon name={g.rules?.length ? "wand" : "hand"} size={18} />
-                <span>{g.rules?.length ? t("Automatic: new icons that fit this group’s sorting rules come here. Icons you move by hand stay where you put them.") : t("Manual: icons only come here when you move them.")}</span></div>}
+              {!fixed && g.rules?.length ? <div className="gp-mode auto"><Icon name="wand" size={18} />
+                <span>{t("Automatic: new icons that fit this group’s sorting rules come here. Icons you move by hand stay where you put them.")}</span></div> : null}
               <section className="ds-section">
                 <div className="ds-section-head"><h3 className="ds-t-section">{t("Icons in this group")} <span className="ds-t-meta">{gm.length}</span></h3></div>
                 {gm.length ? <MemberList items={gm} from={fixed ? null : g.id} targets={realGroups} picked={picked} setPicked={setPicked} onMove={move}

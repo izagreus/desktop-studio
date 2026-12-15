@@ -141,7 +141,11 @@ export function Shell({ s, up }: { s: Studio; up: Updates }) {
             </button>
             {s.isLive && <Button kind="primary" icon="wand" className="sh-arrange-all" disabled={s.busy || s.editing || !s.layout} data-test="arrange-desktop"
               onClick={() => ui.confirm({ title: t("Arrange Desktop?"), body: t("Your desktop icons, groups and widgets will be automatically arranged."), yes: t("Arrange"),
-                onYes: () => { s.arrangeDesktop(); ui.note(t("Desktop arranged."), { label: t("Undo"), run: s.undo }); } })}>{t("Arrange Desktop")}</Button>}
+                onYes: () => {
+                  const missing = s.arrangeDesktop();
+                  if (missing.length) ui.note(t("Not enough room to arrange {names} at their current size. Nothing was moved or resized.", { names: missing.join(", ") }));
+                  else ui.note(t("Desktop arranged."), { label: t("Undo"), run: s.undo });
+                } })}>{t("Arrange Desktop")}</Button>}
             <StatusControl s={s} />
             {s.isLive && (s.editing
               ? <Button kind="primary" icon="check" onClick={() => void s.closeEdit()}>{t("Done editing")}</Button>
