@@ -1,24 +1,24 @@
 {
-  "version": "0.1.35",
-  "date": "2026-12-14",
-  "notes": "https://github.com/izagreus/desktop-studio/releases/tag/v0.1.35",
+  "version": "0.1.36",
+  "date": "2026-12-15",
+  "notes": "https://github.com/izagreus/desktop-studio/releases/tag/v0.1.36",
   "exe": {
-    "url": "https://github.com/izagreus/desktop-studio/releases/download/v0.1.35/Desktop.Studio_0.1.35_x64-setup.exe",
-    "name": "Desktop.Studio_0.1.35_x64-setup.exe",
-    "size": 4191216
+    "url": "https://github.com/izagreus/desktop-studio/releases/download/v0.1.36/Desktop.Studio_0.1.36_x64-setup.exe",
+    "name": "Desktop.Studio_0.1.36_x64-setup.exe",
+    "size": 4212574
   },
-  "downloads": 143,
+  "downloads": 149,
   "highlights": {
-    "version": "0.1.35",
+    "version": "0.1.36",
     "ar": [
-      "واجهة جديدة: قائمة جانبية وصفحة لكل قسم",
-      "بحث في الإعدادات يفهم العربية والإنجليزية",
-      "تراجع وإعادة لنقل الأيقونات والملفات الشخصية"
+      "زر «ترتيب سطح المكتب»: المجموعات يسارًا والأدوات يمينًا دون تغيير أي حجم",
+      "معاينة حية للأدوات والمجموعات والنتوء أثناء التعديل",
+      "خلفية متحركة تتوقف ما دامت التطبيقات مفتوحة"
     ],
     "en": [
-      "A new look: a sidebar with a page for each part",
-      "Settings search that understands Arabic and English",
-      "Undo and Redo for moving icons and switching profiles"
+      "Arrange Desktop: groups on the left, widgets on the right, no size changed",
+      "A live preview of widgets, groups and the notch as you edit",
+      "A moving wallpaper rests while apps are open"
     ]
   }
 }
