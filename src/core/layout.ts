@@ -362,7 +362,7 @@ export function computeLayout(items: DesktopItem[], ws: Workspace, grid: Monitor
   else dock(groups, grid, opts, ctx);
 
   if (opts.anchor === "right" && (opts.kind === "columns" || opts.kind === "zones")) mirror(res, grid.cols, ctx.frameOf);
-  parkTransient(res, items.filter(isTransient), grid, avoid);
+  parkTransient(res, items.filter((it) => isTransient(it) && !isTemporary(it)), grid, avoid); // Drive's .tmp folders have their group (TEMP)
   return res;
 }
 

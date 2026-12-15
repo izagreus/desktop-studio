@@ -8,7 +8,7 @@ import { glassScene, panelBox } from "./glass";
 import { cornerRadius, DEFAULT_STYLE, groupStyle, normalizeStyle, overriddenKeys, panelCss, presetOf, rgba, STYLE_PRESETS } from "./style";
 import { cellToPoint, inferGridOrigin, monitorGrid } from "./grid";
 import { buildItems, identityKey } from "./identity";
-import { cellCollisions, computeLayout, DEFAULT_LAYOUT, isTransient, islandArea } from "./layout";
+import { cellCollisions, computeLayout, DEFAULT_LAYOUT, isTransient, islandArea, TEMP } from "./layout";
 import { planFromLayout, planFromSnapshot } from "./plan";
 import { stateFromScan } from "./scan";
 import { MemorySnapshotStore, snapshotFromState } from "./snapshots";
@@ -973,6 +973,24 @@ describe("temporary files (Word ~$ owner files)", () => {
     expect(with2.placements["tmp-owner"].col).toBe(grid.cols - 1);
     expect(with2.placements["tmp-wrl"].col).toBe(grid.cols - 1);
     expect(cellCollisions(with2.placements)).toEqual([]);
+  });
+
+  it("Google Drive's hidden .tmp folders sit inside the Temporary files group, not in the corner", () => {
+    const s = single();
+    const base = s.items.find((i) => i.kind === "folder") ?? s.items[0];
+    const dir = base.parsingPath.slice(0, base.parsingPath.lastIndexOf("\\") + 1);
+    const up = { ...base, id: "drive-up", name: ".tmp.driveupload", parsingPath: dir + ".tmp.driveupload", kind: "folder" as const, hidden: true };
+    const down = { ...base, id: "drive-down", name: ".tmp.drivedownload", parsingPath: dir + ".tmp.drivedownload", kind: "folder" as const, hidden: true };
+    const ws = suggestWorkspace(s.items);
+    const grid = monitorGrid(s, s.monitors[0]);
+    const out = computeLayout([...s.items, up, down], ws, grid, { ...DEFAULT_LAYOUT, kind: "panels", panelWidth: 3 });
+    const f = out.frames.find((x) => x.groupId === TEMP.id)!;
+    expect(f).toBeTruthy();
+    for (const id of ["drive-up", "drive-down"]) {
+      const c = out.placements[id];
+      expect(c.col >= f.cells.x && c.col < f.cells.x + f.cells.w && c.row >= f.cells.y && c.row < f.cells.y + f.cells.h).toBe(true);
+    }
+    expect(cellCollisions(out.placements)).toEqual([]);
   });
 
   it("a normal hidden file is still arranged in its group", () => {
