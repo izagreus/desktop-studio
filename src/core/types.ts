@@ -71,6 +71,12 @@ export interface Group {
   rules?: string[];
   /** Stays where it is when the whole desktop is arranged (see arrangeDesktop.ts). */
   locked?: boolean;
+  /** Smart group: NEW icons that fit it (its kinds, its sorting rules) come here on their own. Icons already on the
+   *  desktop are never moved by it. Unset only in settings from before smart groups (see smart.ts isSmart). */
+  auto?: boolean;
+  /** Kinds of icons a smart group receives (ids of categorize.ts CATEGORIES, e.g. "games"). Tied to the group's id,
+   *  never to its name. */
+  categories?: string[];
 }
 
 export interface Workspace {
@@ -82,8 +88,19 @@ export interface Workspace {
   /** The groups' own colours from before a look with a palette recoloured them (groupId -> colour); picking a look
    *  without a palette puts them back. */
   colorsBefore?: Record<string, string>;
-  /** itemId -> groupId */
+  /** itemId -> groupId. Its keys are also the inventory of every icon the app has seen: an icon not listed is new. */
   assignments: Record<string, string>;
+  /** Icons the user put in a group (or in Unsorted) by hand: sorting never moves them again. */
+  manual?: Record<string, true>;
+  /** Ids of groups the user deleted: sorting never makes them again. */
+  deleted?: string[];
+  /** New icons sorted a moment ago and not placed on the desktop yet (see smart.ts settleIncoming). */
+  incoming?: string[];
+  /** New icons that had no safe place in their group: they wait in the free corner, so nothing else moves, until the
+   *  next change the user makes arranges the desktop again. */
+  parked?: string[];
+  /** Version of the smart-groups settings (see smart.ts migrateSmart). */
+  smart?: number;
 }
 
 export type LayoutKind = "panels" | "columns" | "zones" | "dock";

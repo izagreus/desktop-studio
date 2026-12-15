@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { t } from "../../core/i18n";
 import { DEFAULT_LAYOUT } from "../../core/layout";
-import { mergeNewItems } from "../../core/categorize";
+import { classifyNew } from "../../core/smart";
 import { addProfile as withProfile, cleanName, isTime, normalizeFeatures, switchTo, type Features, type ProfileData } from "../../core/profiles";
 import { newId } from "../../core/snapshots";
 import type { DesktopState, LayoutOptions, Workspace } from "../../core/types";
@@ -69,7 +69,7 @@ export function useProfiles(d: ProfileDeps) {
     if (!r) return;
     if (step) mark();
     setProfiles(r.profiles);
-    setWorkspace(state ? mergeNewItems(r.data.workspace, state.items).workspace : r.data.workspace);
+    setWorkspace(state ? classifyNew(r.data.workspace, state.items, { settle: false }).workspace : r.data.workspace); // the switch arranges anyway
     setOpts((o) => ({ ...DEFAULT_LAYOUT, ...r.data.opts, kind: "panels", monitorId: o.monitorId }));
     setIslandMode(r.data.island);
     setIslandLook({ ...ISLAND_LOOK, ...r.data.islandLook });

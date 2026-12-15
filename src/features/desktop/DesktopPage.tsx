@@ -11,7 +11,7 @@ import { Dialog, type MenuItem } from "../../shared/ui/overlays";
 import { AppIcon, PageHead } from "../../shared/ui/page";
 import { Canvas, type CanvasEditor } from "../../ui/Canvas";
 import { ErrorBoundary } from "../../ui/ErrorBoundary";
-import { membersOf } from "../../ui/GroupsPanel";
+import { looseOf, membersOf } from "../../ui/GroupsPanel";
 import { Icon } from "../../ui/icons";
 import { widgetLabel } from "../../ui/WidgetsPanel";
 import { clampZoom, toggleItem, type Sel } from "./selection";
@@ -63,7 +63,7 @@ export default function DesktopPage() {
   const arrangeMenu = (el: Element) => {
     const cur = arrangeId(s.opts);
     const moved = groups.filter((g) => g.pin || g.width).length;
-    const loose = ws ? membersOf(s, UNSORTED).length : 0;
+    const loose = ws ? looseOf(s).length : 0;
     ui.menuUnder(el, [
       { title: t("Layout") },
       ...ARRANGE.map((a) => ({ label: t(a.label), icon: cur === a.id ? "check" as const : undefined, disabled: s.busy || s.editing, onSelect: () => s.setArrange({ ...a.patch, panelSpacing: "compact" }) })),

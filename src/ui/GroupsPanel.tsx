@@ -6,6 +6,12 @@ import { SWATCHES, type Studio } from "./useStudio";
 import { Confirm } from "./Confirm";
 import { GroupGlyph } from "./icons";
 import { GROUP_ICON_IDS, groupIconOf, suggestGroupIcon } from "../core/groupIcons";
+import { isSmart } from "../core/smart";
+
+/** Unsorted icons that "Sort into groups by type" may move: not the ones the user put there by hand. */
+export function looseOf(s: Studio): DesktopItem[] {
+  return membersOf(s, UNSORTED).filter((i) => !s.workspace?.manual?.[i.id]);
+}
 
 /** The icons of a group, in the order they sit in it. Group "unsorted" holds every icon without a group. */
 export function membersOf(s: Studio, g: Group): DesktopItem[] {
@@ -107,7 +113,7 @@ export function GroupSettings({ s, g, onStyle, onRemoved, hideMembers }: { s: St
           <input className="insp-input" key={g.id} defaultValue={(g.rules ?? []).join(", ")} placeholder={t("e.g. .psd, invoice, minecraft")} aria-label={t("Sorting rules")}
             onBlur={(e) => s.setGroupRules(g.id, e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
           <span className="hint">{t("New icons come here when their name has one of these words, or they are one of these file types.")}</span>
-          {!!g.rules?.length && <Confirm ask={t("Move the icons that fit these words into their groups? They move on the desktop. Undo puts them back.")} yes={t("Move")} onYes={() => setSorted(s.sortByRules())}>
+          {!!g.rules?.length && isSmart(g) && <Confirm ask={t("Move the icons that fit these words into their groups? They move on the desktop. Undo puts them back.")} yes={t("Move")} onYes={() => setSorted(s.sortByRules())}>
             {(open) => <button className="btn small" onClick={open}>{t("Sort icons already here")}</button>}
           </Confirm>}
           {sorted !== null && <span className="hint">{sorted ? t("{n} icons moved to their groups", { n: sorted }) : t("Every icon is already in its group")}</span>}

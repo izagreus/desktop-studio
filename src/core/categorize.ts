@@ -72,61 +72,70 @@ export function suggestCategory(item: DesktopItem): Suggestion {
   return { categoryId: "apps", confidence: 0.4, reason: "Shortcut with no known keyword" };
 }
 
-/** Create a first workspace from suggestions; only categories that receive items become groups. */
+/** A suggested group as a new smart group: automatic, receiving its own kind of icon (see smart.ts). */
+const smartGroup = (c: CategoryDef, order: number): Group => ({ id: c.id, name: t(c.name), color: c.color, order, itemOrder: [], auto: true, categories: [c.id] });
+
+/** Create a first workspace from suggestions: every suggested group, smart. The ones with no icons yet are only in the
+ *  app (an empty group is never on the desktop) and receive new icons of their kind later. */
 export function suggestWorkspace(items: DesktopItem[]): Workspace {
   const assignments: Record<string, string> = {};
-  const used = new Set<string>();
-  for (const it of items) {
-    const s = suggestCategory(it);
-    assignments[it.id] = s.categoryId;
-    used.add(s.categoryId);
-  }
-  const groups: Group[] = CATEGORIES.filter((c) => used.has(c.id)).map((c, i) => ({
-    id: c.id, name: t(c.name), color: c.color, order: i, itemOrder: [],
-  }));
-  return { groups, assignments };
+  for (const it of items) assignments[it.id] = suggestCategory(it).categoryId;
+  const groups: Group[] = CATEGORIES.map((c, i) => smartGroup(c, i));
+  return { groups, assignments, smart: 1 /* smart.ts SMART_VERSION */ };
 }
 
 /**
  * Sorts only the given icons (ones left without a group) by their type. An icon whose kind already has a group goes
- * into it; a kind with no group gets its group back, added after the others. Groups the user has stay as they are.
+ * into it; a kind with no group gets its group back, added after the others, unless the user deleted that group (its
+ * icons then stay in Unsorted). Icons the user put in Unsorted by hand stay there. Groups the user has stay as they are.
  */
 export function sortLoose(ws: Workspace, loose: DesktopItem[]): { workspace: Workspace; moved: number } {
   if (!loose.length) return { workspace: ws, moved: 0 };
   const groups = [...ws.groups];
   const assignments = { ...ws.assignments };
+  let moved = 0;
   for (const it of loose) {
+    if (ws.manual?.[it.id]) continue;
     const id = suggestCategory(it).categoryId;
     if (!groups.some((g) => g.id === id)) {
       const c = CATEGORIES.find((x) => x.id === id);
-      if (!c) continue;
-      groups.push({ id: c.id, name: t(c.name), color: c.color, order: groups.length, itemOrder: [] });
+      if (!c || ws.deleted?.includes(id)) continue;
+      groups.push(smartGroup(c, groups.length));
     }
     assignments[it.id] = id;
+    moved++;
   }
-  return { workspace: { ...ws, groups, assignments }, moved: loose.length };
+  return moved ? { workspace: { ...ws, groups, assignments }, moved } : { workspace: ws, moved: 0 };
 }
 
 /**
- * A rename changes an item's path (its identity) but not its place on the desktop. Carry the group and manual order
- * over when an item vanished and one with the same extension and kind appeared on exactly the same spot.
+ * A rename changes an item's path (its identity) but not its place on the desktop. Carry the group, manual order and
+ * "placed by hand" over when an item vanished and one with the same extension and kind appeared on exactly the same spot.
+ * `unsure`: icons sorted automatically a moment ago. Windows makes a "New shortcut" file first and gives it its real
+ * name at the end, so one of those renamed is sorted again as a new icon (unless the user placed it by hand).
  */
-export function carryRenames(ws: Workspace, before: DesktopItem[], after: DesktopItem[]): Workspace {
+export function carryRenames(ws: Workspace, before: DesktopItem[], after: DesktopItem[], unsure: ReadonlySet<string> = new Set()): Workspace {
   const now = new Set(after.map((i) => i.id)), old = new Set(before.map((i) => i.id));
   const gone = before.filter((i) => !now.has(i.id) && i.id in ws.assignments);
   const fresh = after.filter((i) => !old.has(i.id) && !(i.id in ws.assignments));
   if (!gone.length || !fresh.length) return ws;
   const assignments = { ...ws.assignments };
+  const manual = { ...(ws.manual ?? {}) };
   const renamed = new Map<string, string>();
+  const again = new Set<string>();
   for (const g of gone) {
     const a = fresh.find((f) => f.ext === g.ext && f.kind === g.kind && f.position.x === g.position.x && f.position.y === g.position.y);
     if (!a) continue;
+    if (unsure.has(g.id) && !manual[g.id]) { delete assignments[g.id]; again.add(g.id); continue; }
     assignments[a.id] = assignments[g.id];
     delete assignments[g.id];
+    if (manual[g.id]) { manual[a.id] = true; delete manual[g.id]; }
     renamed.set(g.id, a.id);
   }
-  if (!renamed.size) return ws;
-  return { ...ws, assignments, groups: ws.groups.map((g) => ({ ...g, itemOrder: g.itemOrder.map((id) => renamed.get(id) ?? id) })) };
+  if (!renamed.size && !again.size) return ws;
+  const next: Workspace = { ...ws, assignments, groups: ws.groups.map((g) => ({ ...g, itemOrder: g.itemOrder.filter((id) => !again.has(id)).map((id) => renamed.get(id) ?? id) })) };
+  if (ws.manual) next.manual = manual;
+  return next;
 }
 
 /** A group's sorting rules, cleaned: lower case, no empty ones, each once. ".psd" is a file type, anything else a
@@ -151,35 +160,18 @@ export function groupByRules(groups: Group[], item: DesktopItem): string | null 
   return null;
 }
 
-/** "Sort now": items already on the desktop that a rule sends to another group, moved there. Returns how many. */
+/** "Sort now": items already on the desktop that a rule of a smart group sends to another group, moved there. Icons the
+ *  user placed by hand stay. Returns how many. */
 export function applyRules(ws: Workspace, items: DesktopItem[]): { workspace: Workspace; moved: number } {
   const assignments = { ...ws.assignments };
+  const smart = ws.groups.filter((g) => g.auto !== false); // a group with rules and no `auto` yet sorted by them
   let moved = 0;
   for (const it of items) {
-    const g = groupByRules(ws.groups, it);
+    if (ws.manual?.[it.id]) continue;
+    const g = groupByRules(smart, it);
     if (g && assignments[it.id] !== g) { assignments[it.id] = g; moved++; }
   }
   return { workspace: moved ? { ...ws, assignments } : ws, moved };
-}
-
-/** Assign items the workspace has never seen (new desktop items) to a group: one whose rules fit, else the suggested
- *  group, creating it if needed. */
-export function mergeNewItems(ws: Workspace, items: DesktopItem[]): { workspace: Workspace; added: string[] } {
-  const added = items.filter((i) => !(i.id in ws.assignments));
-  if (!added.length) return { workspace: ws, added: [] };
-  const groups = [...ws.groups];
-  const assignments = { ...ws.assignments };
-  for (const it of added) {
-    const byRule = groupByRules(groups, it);
-    if (byRule) { assignments[it.id] = byRule; continue; }
-    const s = suggestCategory(it);
-    if (!groups.some((g) => g.id === s.categoryId)) {
-      const c = CATEGORIES.find((x) => x.id === s.categoryId)!;
-      groups.push({ id: c.id, name: t(c.name), color: c.color, order: groups.length, itemOrder: [] });
-    }
-    assignments[it.id] = s.categoryId;
-  }
-  return { workspace: { ...ws, groups, assignments }, added: added.map((a) => a.id) };
 }
 
 /** Group names Desktop Studio made itself (not typed by the user) follow a language change. */

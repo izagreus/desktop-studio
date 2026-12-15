@@ -4,8 +4,11 @@
 // couple of seconds; when it differs, the state is refreshed and, if arranging is allowed, the layout is put
 // back (new files land in their group). Never while editing on the desktop, and at most 4 repairs a minute so it
 // can't fight something that keeps moving icons.
+// New icons are sorted here in one batch per read (smart.ts classifyNew): several at once, the same change seen twice and
+// an Explorer restart (same ids, nothing new) are all handled by the inventory in the workspace.
 import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import { carryRenames, mergeNewItems } from "../../core/categorize";
+import { carryRenames } from "../../core/categorize";
+import { classifyNew } from "../../core/smart";
 import { mapWaiting, type NO_PROFILES } from "../../core/profiles";
 import type { DesktopState, Workspace } from "../../core/types";
 import { platform } from "../../platform/api";
@@ -21,9 +24,25 @@ export interface WatchDeps {
   setState: Dispatch<SetStateAction<DesktopState | null>>;
   setWorkspace: Dispatch<SetStateAction<Workspace | null>>;
   setProfiles: Dispatch<SetStateAction<typeof NO_PROFILES>>;
+  /** Icons that appeared while the app watched, and when (see recentIds). */
+  appeared: MutableRefObject<Map<string, number>>;
 }
 
-export function useDesktopWatch({ isLive, sourceId, busy, editing, consent, paused, stateRef, syncing, immediate, dirty, setTick, setState, setWorkspace, setProfiles }: WatchDeps) {
+/** Icons that appeared in the last few minutes: one of them renamed (Windows' "New shortcut" getting its real name) is
+ *  sorted again instead of keeping the guess made from its first name. */
+export function recentIds(appeared: Map<string, number>, now = Date.now()): Set<string> {
+  const out = new Set<string>();
+  for (const [id, at] of appeared) { if (now - at > 5 * 60000) appeared.delete(id); else out.add(id); }
+  return out;
+}
+
+/** Remembers the icons in `fresh` that `prev` did not have. */
+export function noteAppeared(appeared: Map<string, number>, prev: DesktopState, fresh: DesktopState, now = Date.now()) {
+  const old = new Set(prev.items.map((i) => i.id));
+  for (const i of fresh.items) if (!old.has(i.id) && !appeared.has(i.id)) appeared.set(i.id, now);
+}
+
+export function useDesktopWatch({ isLive, sourceId, busy, editing, consent, paused, stateRef, syncing, immediate, dirty, setTick, setState, setWorkspace, setProfiles, appeared }: WatchDeps) {
   const watch = useRef({ busy, editing, consent, paused });
   watch.current = { busy, editing, consent, paused };
   useEffect(() => {
@@ -50,7 +69,9 @@ export function useDesktopWatch({ isLive, sourceId, busy, editing, consent, paus
         if (stopped || !prev || watch.current.busy || watch.current.editing) return;
         const same = key(prev) === key(fresh);
         if (!same) {
-          setWorkspace((ws) => (ws ? mergeNewItems(carryRenames(ws, prev.items, fresh.items), fresh.items).workspace : ws));
+          const unsure = recentIds(appeared.current);
+          noteAppeared(appeared.current, prev, fresh);
+          setWorkspace((ws) => (ws ? classifyNew(carryRenames(ws, prev.items, fresh.items, unsure), fresh.items).workspace : ws));
           setProfiles((p) => mapWaiting(p, (ws) => carryRenames(ws, prev.items, fresh.items)));
           setState(fresh);
         }

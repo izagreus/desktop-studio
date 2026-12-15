@@ -572,3 +572,60 @@ describe("first run keeps the original desktop", () => {
     expect((await h.store.list()).filter((x: any) => x.kind === "original")).toHaveLength(1);
   });
 });
+
+describe("smart groups (live)", () => {
+  const addLink = (name: string, x = 3613, y = 1907) => raw().items.push({ ...raw().items[10], id: "c:\\users\\demo\\desktop\\" + name.toLowerCase() + ".lnk", name, kind: "shortcut", ext: "lnk", parsingPath: "C:\\Users\\Demo\\Desktop\\" + name + ".lnk", position: { x, y } });
+  const frames = () => Object.fromEntries(cur.layout!.frames.map((f) => [f.groupId, f.cells]));
+  it("a new game joins Games without an Undo step; no other group or icon moves", async () => {
+    await mount(); await run(4000);
+    const before = frames(), at = { ...cur.layout!.placements };
+    addLink("Valorant"); await run(8000);
+    const id = raw().items[raw().items.length - 1].id;
+    expect(cur.workspace!.assignments[id]).toBe("games");
+    expect(cur.workspace!.incoming).toBeUndefined();
+    expect(cur.canUndo).toBe(false); expect(oop()).toBe(0);
+    for (const [g, c] of Object.entries(before)) if (g !== "games") expect(frames()[g]).toEqual(c);
+    for (const [k, c] of Object.entries(at)) if (cur.workspace!.assignments[k] !== "games") expect(cur.layout!.placements[k]).toEqual(c);
+  });
+  it("Games off: nothing moves, new games go to Unsorted, which shows up; on again leaves them there", async () => {
+    await mount(); await run(4000);
+    const at = { ...cur.layout!.placements };
+    await act(async () => cur.setGroupSmart("games", false)); await run(3000);
+    expect(cur.layout!.placements).toEqual(at); expect(oop()).toBe(0);
+    addLink("Fortnite"); await run(8000);
+    const id = raw().items[raw().items.length - 1].id;
+    expect(cur.workspace!.assignments[id]).toBe(UNSORTED.id);
+    expect(cur.layout!.frames.some((f) => f.groupId === UNSORTED.id)).toBe(true);
+    await act(async () => cur.setGroupSmart("games", true)); await run(3000);
+    expect(cur.workspace!.assignments[id]).toBe(UNSORTED.id);
+  });
+  it("an older settings file keeps every group and icon; icons made while the app was closed are sorted at start", async () => {
+    const s = stateFromScan(structuredClone(singleMonitor4k), "explorer");
+    const old = suggestWorkspace(s.items);
+    const legacy = { assignments: old.assignments, groups: old.groups.filter((g) => g.id !== "apps").map(({ auto: _a, categories: _c, ...g }) => (g.id === "games" ? { ...g, name: "My games" } : g)) };
+    h.load = async () => ({ workspace: structuredClone(legacy), baseline: null, opts: null });
+    addLink("Minecraft");
+    await mount(); await run(6000);
+    const ws = cur.workspace!;
+    expect(ws.smart).toBe(1);
+    for (const [k, g] of Object.entries(legacy.assignments)) expect(ws.assignments[k]).toBe(g);
+    expect(ws.groups.map((g) => [g.id, g.name])).toEqual(legacy.groups.map((g) => [g.id, g.name]));
+    expect(ws.assignments[raw().items[raw().items.length - 1].id]).toBe("games");
+    expect(oop()).toBe(0);
+  });
+  it("a manual move survives a restart and a deleted group is not made again", async () => {
+    await mount(); await run(4000);
+    const steam = raw().items.find((i) => i.name === "Steam")!;
+    await act(async () => cur.assignItem(steam.id, UNSORTED.id)); await run(3000);
+    await act(async () => cur.removeGroup("games")); await run(3000);
+    const saved = h.saved[h.saved.length - 1].workspace;
+    await act(async () => root.unmount());
+    h.load = async () => ({ workspace: structuredClone(saved), baseline: null, opts: null });
+    addLink("Valorant");
+    await mount(); await run(6000);
+    expect(cur.workspace!.assignments[steam.id]).toBe(UNSORTED.id);
+    expect(cur.workspace!.manual?.[steam.id]).toBe(true);
+    expect(cur.workspace!.groups.some((g) => g.id === "games")).toBe(false);
+    expect(cur.workspace!.assignments[raw().items[raw().items.length - 1].id]).toBe(UNSORTED.id);
+  });
+});
