@@ -214,25 +214,33 @@ fn place(w: &tauri::WebviewWindow, x: i32, y: i32, wd: i32, h: i32) {
     }
     #[cfg(windows)]
     if let Ok(hw) = w.hwnd() {
-        use windows::Win32::Foundation::HWND;
-        use windows::Win32::UI::WindowsAndMessaging::{
-            GetWindow, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT, GW_OWNER, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER,
-        };
-        unsafe {
-            let me = HWND(hw.0);
-            let owner = GetWindow(me, GW_OWNER).ok();
-            if owner.is_some() {
-                SetWindowLongPtrW(me, GWLP_HWNDPARENT, 0);
-            }
-            let _ = SetWindowPos(me, None, x, y, wd, h, SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER);
-            if let Some(o) = owner {
-                SetWindowLongPtrW(me, GWLP_HWNDPARENT, o.0 as isize);
-            }
-        }
+        unsafe { place_raw(windows::Win32::Foundation::HWND(hw.0), x, y, wd, h) };
         return;
     }
     let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
     let _ = w.set_size(tauri::PhysicalSize::new(wd as u32, h as u32));
+}
+
+/// place() with the handle already known. Moves only when the window is not already there.
+#[cfg(windows)]
+unsafe fn place_raw(me: windows::Win32::Foundation::HWND, x: i32, y: i32, wd: i32, h: i32) {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindow, GetWindowRect, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT, GW_OWNER, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER,
+    };
+    let (wd, h) = (wd.max(1), h.max(1));
+    let mut r = RECT::default();
+    if GetWindowRect(me, &mut r).is_ok() && (r.left, r.top, r.right - r.left, r.bottom - r.top) == (x, y, wd, h) {
+        return;
+    }
+    let owner = GetWindow(me, GW_OWNER).ok();
+    if owner.is_some() {
+        SetWindowLongPtrW(me, GWLP_HWNDPARENT, 0);
+    }
+    let _ = SetWindowPos(me, None, x, y, wd, h, SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER);
+    if let Some(o) = owner {
+        SetWindowLongPtrW(me, GWLP_HWNDPARENT, o.0 as isize);
+    }
 }
 
 /// Layer window label -> its pinned widgets.
@@ -270,7 +278,28 @@ pub fn pin_spot(window: tauri::Window) -> Option<Spot> {
     all.as_ref()?.values().flatten().find(|s| label_of(&s.id) == window.label()).cloned()
 }
 
+/// A window's handle, remembered: asking the window toolkit for it (and for the window's place, size or visibility)
+/// waits on the main thread each time, and with a dozen widgets checked every 300 ms that kept the main thread busy.
+/// A handle that no longer names a window (the window was made again) is asked for once more.
+#[cfg(windows)]
+fn handle_of(kept: &mut HashMap<String, isize>, w: &tauri::WebviewWindow) -> Option<windows::Win32::Foundation::HWND> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::IsWindow;
+    let label = w.label();
+    if let Some(&raw) = kept.get(label) {
+        let h = HWND(raw as *mut _);
+        if unsafe { IsWindow(Some(h)) }.as_bool() {
+            return Some(h);
+        }
+    }
+    let h = w.hwnd().ok()?;
+    kept.insert(label.to_string(), h.0 as isize);
+    Some(HWND(h.0))
+}
+
 fn watch(app: AppHandle) {
+    #[cfg(windows)]
+    let mut kept: HashMap<String, isize> = HashMap::new();
     loop {
         // Only spots whose layer window is still there and showing.
         // Which layers show, asked with no lock held: is_visible waits for the main thread, and the commands the
@@ -279,7 +308,18 @@ fn watch(app: AppHandle) {
             Ok(all) => all.as_ref().map(|m| m.keys().cloned().collect()).unwrap_or_default(),
             Err(_) => return,
         };
-        let gone: Vec<String> = layers.into_iter().filter(|l| !app.get_webview_window(l).is_some_and(|w| w.is_visible().unwrap_or(false))).collect();
+        let gone: Vec<String> = layers
+            .into_iter()
+            .filter(|l| {
+                !app.get_webview_window(l).is_some_and(|w| {
+                    #[cfg(windows)]
+                    if let Some(h) = handle_of(&mut kept, &w) {
+                        return unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(h) }.as_bool();
+                    }
+                    w.is_visible().unwrap_or(false)
+                })
+            })
+            .collect();
         let spots: Vec<Spot> = {
             let Ok(mut all) = SPOTS.lock() else { return };
             let map = all.get_or_insert_with(HashMap::new);
@@ -334,10 +374,26 @@ fn watch(app: AppHandle) {
                 }
                 continue;
             }
+            let (x, y, wd, h) = rect_of(s, open.as_deref());
+            #[cfg(windows)]
+            if let Some(me) = handle_of(&mut kept, &w) {
+                use windows::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindowVisible, ShowWindow, SW_SHOWNOACTIVATE};
+                unsafe {
+                    if IsIconic(me).as_bool() {
+                        let _ = ShowWindow(me, SW_SHOWNOACTIVATE);
+                    }
+                    place_raw(me, x, y, wd, h);
+                    keep_on_desktop_raw(me);
+                    if !IsWindowVisible(me).as_bool() {
+                        let _ = ShowWindow(me, SW_SHOWNOACTIVATE);
+                    }
+                }
+                crate::island::sit_on_desktop_raw(me.0 as isize);
+                continue;
+            }
             if w.is_minimized().unwrap_or(false) {
                 show_quietly(&w);
             }
-            let (x, y, wd, h) = rect_of(s, open.as_deref());
             place(&w, x, y, wd, h);
             // Owned and never-active before it is first shown, so showing it can't make it the desktop's last active window.
             keep_on_desktop(&w);
@@ -368,13 +424,20 @@ pub(crate) fn show_quietly(w: &tauri::WebviewWindow) {
 /// minimising it with the apps. Set again if Explorer restarts (the desktop window is new then).
 pub(crate) fn keep_on_desktop(w: &tauri::WebviewWindow) {
     #[cfg(windows)]
-    unsafe {
-        use windows::Win32::Foundation::HWND;
+    if let Ok(h) = w.hwnd() {
+        unsafe { keep_on_desktop_raw(windows::Win32::Foundation::HWND(h.0)) };
+    }
+    #[cfg(not(windows))]
+    let _ = w;
+}
+
+/// keep_on_desktop with the handle already known.
+#[cfg(windows)]
+unsafe fn keep_on_desktop_raw(me: windows::Win32::Foundation::HWND) {
+    {
         use windows::Win32::UI::WindowsAndMessaging::{
             GetWindow, GetWindowLongPtrW, SetWindowLongPtrW, GWLP_HWNDPARENT, GWL_EXSTYLE, GW_OWNER, WS_EX_NOACTIVATE,
         };
-        let Ok(h) = w.hwnd() else { return };
-        let me = HWND(h.0);
         // Never the active window, also not when Windows picks one itself: after Win+D it made the notch active, and an
         // active window other than the desktop ends "Show desktop", so the next Win+D minimised again instead of bringing
         // the apps back. Clicks still reach it. Checked every round: the window toolkit may set the extended style again.
@@ -387,8 +450,6 @@ pub(crate) fn keep_on_desktop(w: &tauri::WebviewWindow) {
             SetWindowLongPtrW(me, GWLP_HWNDPARENT, desktop.0 as isize);
         }
     }
-    #[cfg(not(windows))]
-    let _ = w;
 }
 
 #[cfg(test)]

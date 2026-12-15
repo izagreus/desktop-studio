@@ -350,6 +350,17 @@ mod bare {
 /// Directly above the desktop, below every app. "Show desktop" (Win+D) raises the desktop window, so this is repeated.
 pub(crate) fn sit_on_desktop(w: &tauri::WebviewWindow) {
     #[cfg(windows)]
+    if let Ok(h) = w.hwnd() {
+        sit_on_desktop_raw(h.0 as isize);
+    }
+    #[cfg(not(windows))]
+    let _ = w;
+}
+
+/// sit_on_desktop for a window handle already known: asking the window toolkit for the handle waits on the main thread,
+/// and the widget watcher does this several times a second for every widget.
+#[cfg(windows)]
+pub(crate) fn sit_on_desktop_raw(raw: isize) {
     unsafe {
         use windows::Win32::Foundation::HWND;
         use windows::Win32::UI::WindowsAndMessaging::{
@@ -373,8 +384,7 @@ pub(crate) fn sit_on_desktop(w: &tauri::WebviewWindow) {
             let mut r = RECT::default();
             cloaked == 0 && GetWindowRect(h, &mut r).is_ok() && r.right > r.left && r.bottom > r.top
         }
-        let Ok(h) = w.hwnd() else { return };
-        let me = HWND(h.0);
+        let me = HWND(raw as *mut _);
         let Some(desktop) = crate::desktop_layer::icon_window() else { return };
         // Already in the run of desktop-owned windows (widgets, notch) right above the desktop: in place. Looking only
         // at the one window above the desktop made two widgets swap places every round for good, and that endless
@@ -416,8 +426,6 @@ pub(crate) fn sit_on_desktop(w: &tauri::WebviewWindow) {
         let _ = SetWindowPos(me, Some(prev), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         SetWindowLongPtrW(me, GWLP_HWNDPARENT, desktop.0 as isize);
     }
-    #[cfg(not(windows))]
-    let _ = w;
 }
 
 /// info = null turns it off and removes the window.

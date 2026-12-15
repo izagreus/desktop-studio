@@ -432,8 +432,8 @@ pub fn island_keys_watch(app: tauri::AppHandle, on: bool, volume: Option<bool>) 
                 let _ = app.emit_to("island", "island-keys", Keys { lang, caps, win });
             }
             #[cfg(windows)]
-            if VOL_ON.load(Ordering::SeqCst) && tick.is_multiple_of(4) {
-                if tick.is_multiple_of(100) {
+            if VOL_ON.load(Ordering::SeqCst) && tick.is_multiple_of(2) {
+                if tick.is_multiple_of(50) {
                     speaker = None;
                 }
                 if speaker.is_none() {
@@ -452,7 +452,8 @@ pub fn island_keys_watch(app: tauri::AppHandle, on: bool, volume: Option<bool>) 
                 }
             }
             tick = tick.wrapping_add(1);
-            std::thread::sleep(std::time::Duration::from_millis(50));
+            // 10 times a second: Caps Lock and the language still show at once; 20 cost the app a noticeable share of its CPU.
+            std::thread::sleep(std::time::Duration::from_millis(100));
         }
         KEYS_RUNNING.store(false, Ordering::SeqCst);
         if KEYS_ON.load(Ordering::SeqCst) && app.get_webview_window("island").is_some() {

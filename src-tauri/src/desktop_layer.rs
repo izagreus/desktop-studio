@@ -133,9 +133,21 @@ mod host {
     }
 
     /// The top-level window that holds the desktop icons (Progman, or a WorkerW on older builds).
+    /// Remembered between calls: the widget and notch watchers ask several times a second, and going over every window
+    /// each time was the biggest part of the app's own CPU use. Checked on every call (the window still exists and still
+    /// holds the icon view), so after an Explorer restart the new one is found again.
+    static ICON_TOP: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
     pub unsafe fn icon_window() -> Option<HWND> {
+        use std::sync::atomic::Ordering;
+        let kept = HWND(ICON_TOP.load(Ordering::Relaxed) as *mut c_void);
+        if !kept.is_invalid() && IsWindow(Some(kept)).as_bool() && FindWindowExW(Some(kept), None, w!("SHELLDLL_DefView"), None).is_ok_and(|d| !d.is_invalid())
+        {
+            return Some(kept);
+        }
         let mut found = HWND::default();
         let _ = EnumWindows(Some(find_icon_top), LPARAM(&mut found as *mut HWND as isize));
+        ICON_TOP.store(found.0 as isize, Ordering::Relaxed);
         (!found.is_invalid()).then_some(found)
     }
 
