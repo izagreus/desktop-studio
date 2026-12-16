@@ -3,7 +3,7 @@
 Date: 2026-12-15, updated 2026-12-16. Released version: **0.1.38** (GitHub, automatic update, website). It contains
 0.1.37 (lighter island watcher, copies straight to Duplicates, a Temporary files group) and two merged branches: Smart
 Groups (per-group Auto-sort) and the DPI layout engine (`dpi-layout-engine-report.md`). The Store package 1.1.38.0 is
-built; its upload and Submit are listed in §18.
+in Submission 12, waiting for Hassan's Submit (§18).
 
 **2026-12-16 additions, measured on the installed 0.1.38:**
 - 50 studio open/close cycles in one run: no leak (§13).
@@ -263,9 +263,8 @@ desktop.
 - **Version:** 0.1.38 (commit `f656848`).
 - **GitHub release:** https://github.com/izagreus/desktop-studio/releases/tag/v0.1.38
 - **Website:** https://desktop.nezerostudio.com shows 0.1.38, and its download link returns 200.
-- **Microsoft Store:** MSIX 1.1.38.0 built (`.local/store-upload-1.1.38/`, with the What's new text). Submission 11 (1.1.36)
-  was never submitted; its package is to be replaced with 1.1.38.0. The upload waits for Hassan's sign-in to Partner
-  Center, and the Submit is his.
+- **Microsoft Store:** Submission 11 (1.1.36) went live. Submission 12 holds MSIX 1.1.38.0 (validated, 1.1.36 removed
+  on save) and a new English What's new (saved and re-read). Waiting for Hassan's Submit.
 
 ## 19. Automatic update
 
@@ -288,4 +287,4 @@ desktop.
   ```powershell
   git push origin 079d5b8:refs/heads/gh-pages --force-with-lease
   ```
-- **Store:** before Submit, put 1.1.35.0 back in the draft or delete it; after Submit, send a higher version.
+- **Store:** before Submit, delete Submission 12; after Submit, send a higher version.
