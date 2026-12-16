@@ -6,7 +6,7 @@ export function makeIcon(id) {
   const e = el("div", "ico");
   e.dataset.id = id;
   e.innerHTML = `${iconArt(id)}<small></small>`;
-  const label = () => { e.querySelector("small").textContent = iconName(id); };
+  const label = () => { const name = iconName(id); e.title = name; e.querySelector("small").textContent = name; };
   label(); onLang(label);
   return e;
 }

@@ -1,6 +1,6 @@
 // Widgets: the app's eight kinds on one desktop, in the app's cell sizes (WIDGET_SIZES in src/core/widgets.ts).
 // Pick one to change its face, size, color and transparency. Readings are samples, marked as such on the page.
-import { el, svg, T, onLang, isAr, fmtTime, watchSeen, calm, APPS, GLYPH } from "./kit.js";
+import { el, T, onLang, isAr, fmtTime, watchSeen, calm, iconArt, iconName } from "./kit.js";
 import { SUNNY, CLOUD, RAINY, monthDays } from "./desk.js";
 import { paintStill } from "./scenes.js";
 
@@ -45,10 +45,10 @@ const scene = document.getElementById("wscene");
 const grid = scene.querySelector("[data-wgrid]");
 let sel = W[0];
 const mix = [
-  { a: "web", n: ["Browser", "المتصفح"], v: 64, out: ["Speakers", "مكبرات الصوت"] },
-  { a: "music", n: ["Music", "الموسيقى"], v: 80, out: ["Headphones", "سماعات الرأس"] },
-  { a: "racing", n: ["Racing", "سباق"], v: 45, out: ["Speakers", "مكبرات الصوت"] },
-  { a: "chat", n: ["Team chat", "محادثة الفريق"], v: 70, out: ["Headphones", "سماعات الرأس"] },
+  { a: "web", v: 64, out: ["Speakers", "مكبرات الصوت"] },
+  { a: "music", v: 80, out: ["Headphones", "سماعات الرأس"] },
+  { a: "racing", v: 45, out: ["Speakers", "مكبرات الصوت"] },
+  { a: "chat", v: 70, out: ["Headphones", "سماعات الرأس"] },
 ];
 const todo = [{ t: ["Renew the domain", "تجديد النطاق"], d: true }, { t: ["Send the invoice", "إرسال الفاتورة"], d: false }, { t: ["Back up photos", "نسخ الصور احتياطيًا"], d: false }];
 const usage = { cpu: 27, gpu: 46, ram: 58, hist: Array.from({ length: 32 }, (_, i) => 22 + 14 * Math.sin(i / 3) + 6 * Math.sin(i * 1.7)) };
@@ -111,7 +111,7 @@ function face(w) {
       ${w.size !== "s" ? `<div><dt>${T("Screen", "الشاشة")}</dt><dd><bdi>2560 × 1440 · 144 Hz</bdi></dd></div>` : ""}</dl>`;
     case "mixer": {
       const n = w.size === "s" ? 2 : w.size === "m" ? 3 : 4;
-      return `<h4>${name}</h4><div class="mx">${mix.slice(0, n).map((m, i) => `<div class="mx-row"><span class="tile" style="--c:${APPS[m.a].c}">${svg(GLYPH[APPS[m.a].g])}</span><span class="nm">${T(...m.n)} <span class="mx-out">· ${T(...m.out)}</span></span><input type="range" min="0" max="100" value="${m.v}" data-mix="${i}" aria-label="${T(...m.n)}" style="--v:${m.v}%"><bdi class="pc">${m.v}</bdi></div>`).join("")}</div>`;
+      return `<h4>${name}</h4><div class="mx">${mix.slice(0, n).map((m, i) => `<div class="mx-row">${iconArt(m.a)}<span class="nm">${iconName(m.a)} <span class="mx-out">· ${T(...m.out)}</span></span><input type="range" min="0" max="100" value="${m.v}" data-mix="${i}" aria-label="${iconName(m.a)}" style="--v:${m.v}%"><bdi class="pc">${m.v}</bdi></div>`).join("")}</div>`;
     }
     case "folder": {
       const files = [["budget", "Budget.xlsx", "18 KB"], ["guide", "Guide.pdf", "1.2 MB"], ["photos", T("Photos", "الصور"), ""], ["ideas", "Ideas.txt", "2 KB"], ["projects", T("Projects", "المشاريع"), ""], ["guide", "Invoice 0142.pdf", "96 KB"]];
