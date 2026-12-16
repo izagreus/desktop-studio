@@ -24,8 +24,7 @@
 <link rel="modulepreload" href="assets/hero.js">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Desktop Studio","operatingSystem":"Windows 10, Windows 11","applicationCategory":"UtilitiesApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Nezero Studio","url":"https://nezerostudio.com"},"url":"https://desktop.nezerostudio.com/","license":"https://opensource.org/licenses/MIT"}</script>
 <script>try{var l=localStorage.getItem("lang")||(navigator.language.startsWith("ar")?"ar":"en");document.documentElement.lang=l;document.documentElement.dir=l==="ar"?"rtl":"ltr"}catch(e){}
-/* the hero text waits for its entrance; if the script never runs, it shows anyway */
-if(window.IntersectionObserver&&!matchMedia("(prefers-reduced-motion: reduce)").matches){document.documentElement.classList.add("anim");setTimeout(function(){var h=document.querySelector(".hero-copy");if(h&&!h.classList.contains("words"))h.classList.add("in")},2500)}</script>
+</script>
 </head>
 <body>
 <a class="skip" href="#main"><span class="ar">انتقل إلى المحتوى</span><span class="en">Skip to content</span></a>
@@ -69,7 +68,19 @@ if(window.IntersectionObserver&&!matchMedia("(prefers-reduced-motion: reduce)").
       <div class="desk hero-desk" id="hero-desk" role="img" aria-label="An interactive demo: scattered desktop icons move into groups, widgets line up on the right and the notch appears at the top.">
         <div class="desk-wall" data-scene="aurora"></div>
         <div class="desk-layer"></div>
-        <div class="taskbar" aria-hidden="true"><i class="tb-start"></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="taskbar" aria-hidden="true" dir="ltr">
+          <svg viewBox="0 0 24 24"><defs><linearGradient id="winBlue" x2="1" y2="1"><stop stop-color="#52cfff"/><stop offset="1" stop-color="#1265ef"/></linearGradient></defs><path fill="url(#winBlue)" d="M0 0h11.4v11.4H0zM12.6 0H24v11.4H12.6zM0 12.6h11.4V24H0zM12.6 12.6H24V24H12.6z"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="14" cy="10" r="8"/><path d="M8.3 15.7 2 22"/></svg>
+          <img src="assets/icons/explorer.png" alt="" draggable="false">
+          <img src="assets/icons/maps.png" alt="" draggable="false">
+          <img src="assets/icons/web.png" alt="" draggable="false">
+          <img src="assets/icons/store.png" alt="" draggable="false">
+          <img src="assets/icons/chat.png" alt="" draggable="false">
+          <div class="win-tray">
+            <svg viewBox="0 0 70 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m2 12 5-5 5 5M23 7q8-8 16 0M26 10q5-5 10 0M29 13q2-2 4 0M31 16h.1M47 7h4l5-4v14l-5-4h-4zM59 7q3 3 0 6M62 4q6 6 0 12"/></svg>
+            <div><span data-t></span><br><span data-tray-date></span></div>
+          </div>
+        </div>
         <button class="arrange-cta" type="button" data-arrange>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 3h8v8H3zm2 2v4h4V5zm8-2h8v5h-8zm0 7h8v11h-8zm2 2v7h4v-7zM3 13h8v8H3zm2 2v4h4v-4z"/></svg>
           <span class="ar">ترتيب سطح المكتب</span><span class="en">Arrange Desktop</span>
@@ -85,6 +96,7 @@ if(window.IntersectionObserver&&!matchMedia("(prefers-reduced-motion: reduce)").
           <span class="ar">إعادة</span><span class="en">Replay</span>
         </button>
         <p class="note"><span class="ar">عرضٌ تفاعلي مرسوم بأيقونات تجريبية. الأيقونات تتحرك، والملفات تبقى في أماكنها.</span><span class="en">An interactive demo with sample icons. Icons move; files stay where they are.</span></p>
+        <a class="real-shot" href="assets/desktop.png" target="_blank" rel="noopener"><span class="en">View a Windows screenshot ↗</span><span class="ar">شاهد لقطة من ويندوز ↗</span></a>
       </div>
     </div>
   </section>
@@ -128,7 +140,7 @@ if(window.IntersectionObserver&&!matchMedia("(prefers-reduced-motion: reduce)").
   <section class="sec notch-sec" id="notch" aria-labelledby="notch-t">
     <div class="wrap center-head">
       <p class="kicker"><span class="ar">النتوء والجزيرة</span><span class="en">Notch and Island</span></p>
-      <h2 id="notch-t"><span class="ar">الأعلى من شاشتك،<br>صار مفيدًا.</span><span class="en">The top of your screen,<br>put to work.</span></h2>
+      <h2 id="notch-t"><span class="ar">الأعلى من شاشتك، <br>صار مفيدًا.</span><span class="en">The top of your screen, <br>put to work.</span></h2>
       <p class="sub"><span class="ar">الوقت والطقس والأغنية التي تسمعها، وتنبيهٌ حين يستخدم تطبيقٌ الميكروفون. مرّر المؤشر عليه أو اضغطه.</span><span class="en">Time, weather, the song you’re playing, and a signal when an app uses your microphone. Hover it, or tap it.</span></p>
     </div>
     <div class="notch-stage" id="notch-stage">
@@ -194,7 +206,7 @@ if(window.IntersectionObserver&&!matchMedia("(prefers-reduced-motion: reduce)").
     </div>
     <div class="wrap walls-ctl">
       <div class="scenes" role="radiogroup" aria-label="Wallpaper" data-scenes></div>
-      <label class="toggle"><input type="checkbox" data-moving checked><i aria-hidden="true"></i><span class="ar">متحركة</span><span class="en">Moving</span></label>
+      <label class="toggle"><input type="checkbox" data-moving><i aria-hidden="true"></i><span class="ar">متحركة</span><span class="en">Moving</span></label>
     </div>
   </section>
 

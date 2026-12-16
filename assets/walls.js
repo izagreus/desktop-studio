@@ -2,7 +2,7 @@
 // scene's colors, as "colors from the wallpaper" does in the app. The scene moves only while it is on screen.
 import { el, T, onLang, calm, watchSeen } from "./kit.js";
 import { makeIcon, makeGroup, place, size } from "./desk.js";
-import { sceneProgram, stillOf, sceneFallback, SCENE_COLORS, STILL_T } from "./scenes.js";
+import { sceneProgram, sceneFallback, SCENE_COLORS, STILL_T } from "./scenes.js";
 
 const LIST = [
   ["aurora", ["Aurora", "شفق"]], ["dunes", ["Dunes", "كثبان"]], ["city", ["City night", "مدينة ليلًا"]], ["rain", ["Rain", "مطر"]],
@@ -14,7 +14,7 @@ const canvas = stage.querySelector(".walls-canvas");
 const mini = stage.querySelector("[data-mini]");
 const picker = document.querySelector("[data-scenes]");
 const movingBox = document.querySelector("[data-moving]");
-let cur = "aurora", draw = null, seen = false, moving = !calm.matches;
+let cur = "aurora", draw = null, seen = false, moving = false;
 movingBox.checked = moving;
 const progs = {};
 
@@ -53,31 +53,46 @@ let w = 0, h = 0;
 function fit() {
   const r = stage.getBoundingClientRect();
   // A scene is soft by nature: like the app's Auto quality, draw fewer pixels and let the browser scale them up.
-  const k = Math.min(1, 1100 / r.width);
+  const k = Math.min(1, 880 / r.width);
   w = Math.max(320, Math.round(r.width * k)); h = Math.max(200, Math.round(r.height * k));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
 }
 function use(id) {
+  initialized = true;
   cur = id;
   if (!progs.none && !progs[id]) progs[id] = sceneProgram(canvas, id);
   if (!progs[id]) { progs.none = true; draw = null; stage.classList.add("no-gl"); stage.style.backgroundImage = sceneFallback(id); }
-  else draw = progs[id];
+  else { draw = progs[id]; stage.classList.remove("no-gl"); }
   tintMini();
   picker.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.id === id)));
   frame();
 }
+let initialized = false, scrolling = false, resume;
 let last = 0, clockT = STILL_T, raf = 0;
 function frame() { if (draw) { fit(); draw(clockT); } }
 function loop(now) {
   raf = 0;
-  if (!(moving && seen && !document.hidden) || !draw) return;
-  if (now - last >= 1000 / 30) { clockT += (now - (last || now)) / 1000; last = now; fit(); draw(clockT); }
+  if (scrolling || !(moving && seen && !document.hidden) || !draw) return;
+  if (now - last >= 1000 / 24) { clockT += (now - (last || now)) / 1000; last = now; draw(clockT); }
   raf = requestAnimationFrame(loop);
 }
-const run = () => { if (!raf && moving && seen && !document.hidden) { last = 0; raf = requestAnimationFrame(loop); } };
-watchSeen(stage, (v) => { seen = v; if (v) { frame(); run(); } });
-document.addEventListener("visibilitychange", run);
-movingBox.addEventListener("change", () => { moving = movingBox.checked; run(); });
+const run = () => { if (!raf && !scrolling && moving && seen && !document.hidden) { last = 0; raf = requestAnimationFrame(loop); } };
+
+function startScene() {
+  if (!seen || document.hidden || scrolling) return;
+  if (!initialized) use(cur);
+  run();
+}
+watchSeen(stage, (v) => { seen = v; if (v) startScene(); });
+addEventListener("scroll", () => {
+  if (!seen && !scrolling) return;
+  scrolling = true;
+  clearTimeout(resume);
+  resume = setTimeout(() => { scrolling = false; startScene(); }, 180);
+}, { passive: true });
+
+document.addEventListener("visibilitychange", startScene);
+movingBox.addEventListener("change", () => { moving = movingBox.checked; startScene(); });
 addEventListener("resize", () => { layoutMini(); frame(); });
 
 /* ---------- the picker, with stills of every scene ---------- */
@@ -85,7 +100,7 @@ function drawPicker() {
   picker.innerHTML = LIST.map(([id, n]) => `<button type="button" role="radio" aria-checked="${id === cur}" data-id="${id}"><i></i><span>${T(...n)}</span></button>`).join("");
   picker.querySelectorAll("button").forEach((b) => {
     const i = b.querySelector("i");
-    stillOf(b.dataset.id, 192, 120).then((u) => { i.style.backgroundImage = u ? `url(${u})` : sceneFallback(b.dataset.id); });
+    i.style.backgroundImage = sceneFallback(b.dataset.id);
   });
 }
 picker.addEventListener("click", (e) => {
@@ -98,4 +113,4 @@ onLang(() => { drawPicker(); layoutMini(); });
 drawPicker();
 new ResizeObserver(layoutMini).observe(mini);
 layoutMini();
-use(cur);
+stage.style.backgroundImage = sceneFallback(cur);

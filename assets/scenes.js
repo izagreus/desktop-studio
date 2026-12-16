@@ -138,12 +138,20 @@ export function stillOf(id, w, h) {
       still.c.toBlob((b) => done(b ? URL.createObjectURL(b) : null), "image/jpeg", 0.9);
     } catch { done(null); }
   }));
+  // Bound object URLs from repeated hero resizing.
+  if (cache.size >= 6) {
+    const oldest = cache.keys().next().value;
+    cache.get(oldest).then(url => { if (url) URL.revokeObjectURL(url); });
+    cache.delete(oldest);
+  }
   cache.set(key, p);
   return p;
 }
 
 /** Paints a scene still behind `el` (as a CSS background), sized to the element and its pixel density. */
-export async function paintStill(el, id, maxW = 1920) {
+export async function paintStill(el, id, maxW = 1280) {
+  el.style.backgroundImage = sceneFallback(id);
+  if (id !== "aurora" && id !== "dunes") return;
   const r = el.getBoundingClientRect();
   const k = Math.min(1, maxW / Math.max(1, r.width * Math.min(devicePixelRatio || 1, 2)));
   const dpr = Math.min(devicePixelRatio || 1, 2) * k;

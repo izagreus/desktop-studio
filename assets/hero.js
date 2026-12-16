@@ -57,6 +57,7 @@ const notch = el("div", "mini-notch", `<b data-nt></b><span>☁ 18°</span>`); d
 const fillWidgets = () => {
   const now = new Date();
   desk.querySelectorAll("[data-t]").forEach((b) => { b.textContent = fmtTime(now); });
+  desk.querySelector("[data-tray-date]").textContent = now.toLocaleDateString("en-GB");
   desk.querySelector("[data-nt]").textContent = fmtTime(now);
   desk.querySelector("[data-d]").textContent = fmtDay(now);
   desk.querySelector("[data-wx]").innerHTML = T("Baghdad<br>Partly cloudy", "بغداد<br>غائم جزئيًا");
@@ -64,7 +65,10 @@ const fillWidgets = () => {
   const { cells, today } = monthDays(now);
   desk.querySelector("[data-days]").innerHTML = cells.map((d) => `<span class="${d === today ? "on" : ""}">${d ?? ""}</span>`).join("");
 };
-fillWidgets(); onLang(fillWidgets); setInterval(fillWidgets, 20000);
+fillWidgets(); onLang(fillWidgets);
+let visible = true;
+if ("IntersectionObserver" in window) new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }).observe(desk);
+setInterval(() => { if (visible && !document.hidden) fillWidgets(); }, 20000);
 
 let L = null, s = 1, tidy = false;
 const pick = () => (desk.clientWidth / desk.clientHeight < 1.2 ? LAYOUTS.tall : LAYOUTS.wide);
@@ -159,7 +163,7 @@ let touched = false;
 let moving = 0;
 export function arrange(to = true) {
   tidy = to;
-  desk.classList.add("moving"); clearTimeout(moving); moving = setTimeout(() => desk.classList.remove("moving"), 3400);
+  desk.classList.add("moving"); clearTimeout(moving); moving = setTimeout(() => desk.classList.remove("moving"), 2100);
   draw(!calm.matches);
 }
 cta.addEventListener("click", () => { touched = true; arrange(true); });
