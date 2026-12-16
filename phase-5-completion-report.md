@@ -1,7 +1,15 @@
 # Phase 5 completion report — Desktop Studio
 
-Date: 2026-12-15. Released version: **0.1.36** (GitHub, automatic update, website). The Store package 1.1.36.0 waits for
-Hassan's Submit. Two improvements were committed after the release (`bc9d747`, `2ae7ee8`) and ship in the next version.
+Date: 2026-12-15, updated 2026-12-16. Released version: **0.1.38** (GitHub, automatic update, website). It contains
+0.1.37 (lighter island watcher, copies straight to Duplicates, a Temporary files group) and two merged branches: Smart
+Groups (per-group Auto-sort) and the DPI layout engine (`dpi-layout-engine-report.md`). The Store package 1.1.38.0 is
+built; its upload and Submit are listed in §18.
+
+**2026-12-16 additions, measured on the installed 0.1.38:**
+- 50 studio open/close cycles in one run: no leak (§13).
+- 11 widget add/remove cycles: no leak, settings identical (§13).
+- IPC re-measured: 131 → 93 per 30 s with the studio open, 65 with it closed. The < 30 target is **not met** (§12).
+- The Smart Groups controls (Smart badge, Auto-sort switch) checked on the real Groups page.
 
 Statuses used: **Completed and verified** · **Implemented but unverified** · **Partially completed** · **Blocked** ·
 **Failed** · **Not applicable**.
@@ -187,20 +195,29 @@ so the gain is real.
 | About 10 widgets (heavy) | — | 266–270 MB (about 9 widgets) | — | < 250 MB | **No** (close) |
 | Processes | 13 | 11 | −2 | — | — |
 | Start, all windows up | 1.59 s | 1.23 s | −23% | — | — |
-| IPC per 30 s | 131 (studio open) | not measured again after the cuts | — | < 30 | Not verified |
+| IPC per 30 s, studio open | 131 | 93 (0.1.38) | −29% | < 30 | **No** |
+| IPC per 30 s, studio closed | — | 65 (0.1.38) | — | < 30 | **No** |
+| Idle CPU, 0.1.38 (one run) | — | 0.34%, private WS 261 MB | — | < 0.3% / < 180 MB | **No** |
 | Preview feedback | — | not measured | — | < 50 ms | Not verified |
 
 The targets need architectural work; see §16.
+
+IPC on 0.1.38, 30 s, studio closed (counted from the network requests to `ipc.localhost` in each window; wrapping
+`invoke` no longer works because Tauri now locks it): studio window 21 (desktop scan 12, icons-shown 6, wallpaper 3),
+layer 12 (usage widget), island 17 (status 10, media 7), mixer widget 12, folder widget 3. With the studio open, the
+usage, mixer and folder previews add 26 more. Half of the closed-studio count comes from the widgets Hassan has on his
+desktop.
 
 ## 13. Stability and memory leaks
 
 | Test | Status |
 |---|---|
 | 60-minute run | **Completed and verified.** Start 259 MB, end 256 MB; peak 325 MB at 41 min, then Windows trimmed it. Private bytes rose 50 MB in the first 30 min and 16 MB in the second, so it is levelling. Processes 11 throughout; host threads 44 |
-| Studio open/close cycles | **Partially completed.** 30 in one run (growth levels off), plus 6 runs of 10. The brief asks for at least 50 in one run |
+| Studio open/close cycles | **Completed and verified.** 50 in one run on 0.1.38: private WS 261 → 330 / 341 / 346 / 344 / 350 MB after each 10 (levels off after 20), processes 11 → 11, host handles 889 → 913 |
 | Orphan processes, crashes, panics | None seen. Process count returned to its starting value after every test |
 | Data corruption | None. Settings compared to backups after every test and identical (`.local/bak-p5-*`) |
-| Repeated widget, group, page, slider, notch-switch and wallpaper-pause loops | **Not done** as automated stress loops (exercised by hand during the work only) |
+| Widget add/remove | **Completed and verified.** 11 cycles on 0.1.38 through the Widgets page (Clock and Sound mixer added, then removed): count 3 → 5 → 3 each time, private memory of all processes 676 → 673 MB, processes 11 → 11, host handles 916 → 928, Hassan's widgets and settings identical to the backup |
+| Repeated group, page, slider, notch-switch and wallpaper-pause loops | **Not done** as automated stress loops (exercised by hand during the work only) |
 | GPU while the wallpaper is paused | Not measured |
 
 ## 14. Regression tests
@@ -231,8 +248,8 @@ The targets need architectural work; see §16.
 |---|---|---|---|
 | Idle CPU | The Rust main thread is still the largest user (1128 Mcycles a minute). Next: the island watcher's Tauri getters, and the usage sampler (894) when no usage widget is visible | Toward 0.3% | Small to medium |
 | Memory | Each widget is its own window. Moving all widgets into the layer window would cut processes and memory | About 60–100 MB (estimate) | Large (needs approval; separate plan) |
-| IPC | Re-measure after the polling cuts; move remaining polls to events | — | Small |
-| Stress loops | Automate 50+ open/close cycles in one run, plus widget, group and page loops, with handle tracking | — | Small |
+| IPC | Move the desktop scan (every 2.5 s) and the island status to events; pause the studio's widget previews when the studio is closed | Toward < 30 per 30 s | Small to medium |
+| Stress loops | Group, page and notch-switch loops | — | Small |
 | Layout options with widgets | Live check on the real desktop (needs Hassan's OK) | — | Small |
 
 ## 17. Remaining limitations
@@ -243,35 +260,32 @@ The targets need architectural work; see §16.
 
 ## 18. Release
 
-- **Version:** 0.1.36.
-- **GitHub release:** https://github.com/izagreus/desktop-studio/releases/tag/v0.1.36
-- **Website:** https://desktop.nezerostudio.com shows 0.1.36, and its download link returns 200.
-- **Microsoft Store:** Submission 11 holds MSIX 1.1.36.0 (validated) and new release notes. Waiting for Hassan's
-  Submit.
-- **Not released yet:** `bc9d747` (lighter watchers) and `2ae7ee8` (gallery) are committed locally and go out with the
-  next version.
+- **Version:** 0.1.38 (commit `f656848`).
+- **GitHub release:** https://github.com/izagreus/desktop-studio/releases/tag/v0.1.38
+- **Website:** https://desktop.nezerostudio.com shows 0.1.38, and its download link returns 200.
+- **Microsoft Store:** MSIX 1.1.38.0 built (`.local/store-upload-1.1.38/`, with the What's new text). Submission 11 (1.1.36)
+  was never submitted; its package is to be replaced with 1.1.38.0. The upload waits for Hassan's sign-in to Partner
+  Center, and the Submit is his.
 
 ## 19. Automatic update
 
-- `latest.json` on the release reports 0.1.36 with its signature.
+- `latest.json` on the release reports 0.1.38 with its signature.
 - The installer downloaded from GitHub has the same SHA-256 as the build:
-  `e65269ff854a16fecfc331e4321440f68385f706b596e758e946a8287fac67f6`.
-- Upgrading Hassan's install over 0.1.35 kept the workspace, options and preferences identical.
+  `3a2a18efc51eb67c14b225a475ae0b5f527ce2cf1fc613216e751856703319df`.
+- Upgrading Hassan's install over 0.1.37 kept the workspace, options and preferences identical, and all 74 icons stayed in place.
 - **Update detection from an older install, through the in-app updater:** **Implemented but unverified.** The
   manifest and signature were checked, but the click-through was not watched.
 
 ## 20. Rollback
 
-- **App:** download and install the 0.1.35 installer from
-  https://github.com/izagreus/desktop-studio/releases/tag/v0.1.35. Settings are compatible.
-- **Updater:** to stop 0.1.36 from being offered, mark the 0.1.35 release as latest again:
+- **App:** download and install the 0.1.37 installer from
+  https://github.com/izagreus/desktop-studio/releases/tag/v0.1.37. Settings are compatible.
+- **Updater:** to stop 0.1.38 from being offered, mark the 0.1.37 release as latest again:
   ```powershell
-  gh release edit v0.1.35 --latest
+  gh release edit v0.1.37 --latest
   ```
-- **Website:** push an earlier `gh-pages` commit back. `c4f0103` is the site before 0.1.36. `3b6eccb` is 0.1.36 before
-  the redesign (the redesign was published later from its own session).
+- **Website:** push the site before 0.1.38 back:
   ```powershell
-  git push origin c4f0103:refs/heads/gh-pages --force-with-lease
+  git push origin 079d5b8:refs/heads/gh-pages --force-with-lease
   ```
-- **Store:** delete Submission 11 in Partner Center before it is submitted. After it is submitted, submit 1.1.35.0
-  again with a higher version number.
+- **Store:** before Submit, put 1.1.35.0 back in the draft or delete it; after Submit, send a higher version.
