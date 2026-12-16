@@ -1,24 +1,24 @@
 {
-  "version": "0.1.36",
-  "date": "2026-12-15",
-  "notes": "https://github.com/izagreus/desktop-studio/releases/tag/v0.1.36",
+  "version": "0.1.37",
+  "date": "2026-12-16",
+  "notes": "https://github.com/izagreus/desktop-studio/releases/tag/v0.1.37",
   "exe": {
-    "url": "https://github.com/izagreus/desktop-studio/releases/download/v0.1.36/Desktop.Studio_0.1.36_x64-setup.exe",
-    "name": "Desktop.Studio_0.1.36_x64-setup.exe",
-    "size": 4212574
+    "url": "https://github.com/izagreus/desktop-studio/releases/download/v0.1.37/Desktop.Studio_0.1.37_x64-setup.exe",
+    "name": "Desktop.Studio_0.1.37_x64-setup.exe",
+    "size": 4217440
   },
-  "downloads": 149,
+  "downloads": 155,
   "highlights": {
-    "version": "0.1.36",
+    "version": "0.1.37",
     "ar": [
-      "زر «ترتيب سطح المكتب»: المجموعات يسارًا والأدوات يمينًا دون تغيير أي حجم",
-      "معاينة حية للأدوات والمجموعات والنتوء أثناء التعديل",
-      "خلفية متحركة تتوقف ما دامت التطبيقات مفتوحة"
+      "أخف في الخلفية: ربع استهلاك المعالج تقريبًا أقل وهو خامل",
+      "النسخ المكررة تذهب مباشرة إلى مجموعة «المكرّرة»، وملفات Google Drive المؤقتة إلى مجموعة خاصة بها",
+      "معرض الأدوات يعرض شكل كل أداة وما يمكن تغييره فيها"
     ],
     "en": [
-      "Arrange Desktop: groups on the left, widgets on the right, no size changed",
-      "A live preview of widgets, groups and the notch as you edit",
-      "A moving wallpaper rests while apps are open"
+      "Lighter in the background: about a quarter less idle CPU",
+      "Copies go straight to Duplicates; Google Drive temp folders get their own group",
+      "The widget gallery shows each widget's shape and what you can change"
     ]
   }
 }
