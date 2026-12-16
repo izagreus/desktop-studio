@@ -40,6 +40,7 @@ import { useWallRotate } from "./studio/useWallRotate";
 import { darkTint } from "../core/palette";
 import { useWeatherPlaces } from "./studio/useWeatherPlaces";
 import { useNoteBox } from "./studio/useNoteBox";
+import { useLayoutMemory } from "./studio/useLayoutMemory";
 
 export { SWATCHES } from "./studio/useGroupActions";
 
@@ -251,6 +252,16 @@ export function useStudio() {
     const l = computeLayout(state.items, mainWorkspace, grid, opts, avoid, dupes);
     return { ...l, frames: l.frames.map((f) => (isBuiltInGroup(f.groupId) ? { ...f, name: t(f.name) } : f)) };
   }, [state, mainWorkspace, grid, opts, avoid, dupes]);
+  // Display changes: true while Explorer is still re-laying icons (useDesktopWatch); nothing is arranged meanwhile.
+  const settling = useRef(false);
+  // Groups and widgets the layout could not place on this screen.
+  const unplaced = (layout?.overflow.length ?? 0) + Math.max(0, (mainWorkspace?.widgets?.length ?? 0) - (layout?.widgets?.length ?? 0));
+  // The arrangement per display configuration (and profile): remembered, restored, or adapted; holds a layout that
+  // no longer fits instead of moving icons.
+  const memory = useLayoutMemory({ enabled: isLive, state, workspace, setWorkspace, profile: profiles.active, grid, panelWidth: opts.panelWidth, overflow: unplaced, settling });
+  useEffect(() => {
+    if (memory.hold) setError(t("This display has less room than before, so nothing was moved. Press Arrange to place what fits, or go back to the previous display settings."));
+  }, [memory.hold]);
   // Big icons on a small screen: some groups have no room and stay where they are. Say so once (per set of groups).
   const noRoom = useMemo(() => {
     if (!layout?.overflow.length || !workspace) return "";
@@ -439,6 +450,11 @@ export function useStudio() {
   // After a user edit: ask once, then apply automatically (debounced so a slider drag is one change).
   useEffect(() => {
     if (!dirty.current || !plan || busy || !isLive || syncing.current || dupesPending) return;
+    // The display is changing, or the layout memory has not been matched to this display yet: arrange nothing now
+    // (the watcher re-runs this once the desktop has settled).
+    if (settling.current || !memory.ready) return;
+    // A display with less room than the last one: keep the icons where they are until the user presses Arrange.
+    if (memory.hold && !forceOnce.current) return;
     if (plan.moves.length === 0) {
       // The icons are already in place (e.g. they moved live while dragging on the desktop): just record it.
       dirty.current = false;
@@ -459,7 +475,7 @@ export function useStudio() {
     const t = setTimeout(() => { dirty.current = false; immediate.current = false; forceOnce.current = false; void applyNow(plan); }, delay);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plan, busy, consent, paused, tick, dupesPending]);
+  }, [plan, busy, consent, paused, tick, dupesPending, memory.ready, memory.hold]);
   // The copies were found (their keys come a moment after the desktop is read): put them in Duplicates now, not only
   // at the next change.
   const dupesKey = useMemo(() => JSON.stringify(dupes), [dupes]);
@@ -495,7 +511,7 @@ export function useStudio() {
   };
 
   /** "Arrange" button: bring the desktop in line with the layout (e.g. after new files appeared). */
-  const arrange = () => { changed(false); if (consent && plan && !paused) { dirty.current = false; void applyNow(plan); } else if (!consent) setAskConsent(true); };
+  const arrange = () => { memory.release(); changed(false); if (consent && plan && !paused) { dirty.current = false; void applyNow(plan); } else if (!consent) setAskConsent(true); };
 
   /** Puts a remembered configuration back (undo and redo). */
   const restoreConfig = (prev: Config) => {
@@ -873,7 +889,7 @@ export function useStudio() {
   }, [setTrayTick]);
 
   // ---------------- keep the desktop in shape ----------------
-  useDesktopWatch({ isLive, sourceId, busy, editing, consent, paused, stateRef, syncing, immediate, dirty, setTick, setState, setWorkspace, setProfiles });
+  useDesktopWatch({ isLive, sourceId, busy, editing, consent, paused, stateRef, syncing, settling, immediate, dirty, setTick, setState, setWorkspace, setProfiles });
 
   const shortcutSet = useRef(false); // not registered when the app starts any more
   useEffect(() => {

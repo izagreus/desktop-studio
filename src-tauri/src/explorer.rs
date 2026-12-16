@@ -44,6 +44,10 @@ pub struct WireView {
     pub spacing: WirePoint,
     pub auto_arrange: bool,
     pub snap_to_grid: bool,
+    /// GetDpiForSystem: GetSpacing is expressed for this dpi, which stays as it was at sign-in when the display scale
+    /// changes (measured 2026-12-15: 114x124 reported at 125 % with the icons on a 95x103 grid, system dpi 144).
+    /// The app converts it once, in src/core/scan.ts.
+    pub system_dpi: u32,
 }
 
 #[derive(Serialize, Debug)]
@@ -96,7 +100,9 @@ mod imp {
     };
     use windows::Win32::System::SystemServices::{SFGAO_FILESYSTEM, SFGAO_FOLDER, SFGAO_HIDDEN, SFGAO_LINK, SFGAO_STREAM};
     use windows::Win32::System::Variant::VARIANT;
-    use windows::Win32::UI::HiDpi::{GetDpiForMonitor, SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, MDT_EFFECTIVE_DPI};
+    use windows::Win32::UI::HiDpi::{
+        GetDpiForMonitor, GetDpiForSystem, SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, MDT_EFFECTIVE_DPI,
+    };
     use windows::Win32::UI::Shell::Common::ITEMIDLIST;
     use windows::Win32::UI::Shell::{
         IFolderView2, IShellBrowser, IShellItem, IShellView, IShellWindows, SID_STopLevelBrowser, ShellWindows, CSIDL_DESKTOP, FOLDERVIEWMODE, FWF_AUTOARRANGE,
@@ -242,6 +248,7 @@ mod imp {
                     view_mode,
                     icon_size: icon,
                     spacing: WirePoint { x: spacing.x, y: spacing.y },
+                    system_dpi: GetDpiForSystem(),
                     auto_arrange: flags & (FWF_AUTOARRANGE.0 as u32) != 0,
                     snap_to_grid: flags & (FWF_SNAPTOGRID.0 as u32) != 0,
                 },

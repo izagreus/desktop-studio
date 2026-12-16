@@ -28,7 +28,9 @@ export function screenOf(display: DisplayRef | undefined, monitors: Monitor[], m
  * left of the screen's work area.
  */
 export function sideGrid(state: DesktopState, m: Monitor, mainDpi: number): { state: DesktopState; grid: MonitorGrid } {
-  const k = m.dpi / (mainDpi || 96);
+  // The shared spacing is drawn at the main screen's dpi (scan.ts spacingDpi), which is not always the dpi of the
+  // screen the layout was picked for.
+  const k = m.dpi / (state.view.spacingDpi || mainDpi || 96);
   const view = { ...state.view, spacing: { x: Math.round(state.view.spacing.x * k), y: Math.round(state.view.spacing.y * k) } };
   const side = { ...state, view };
   const origin = { x: m.work.x - view.origin.x, y: m.work.y - view.origin.y };

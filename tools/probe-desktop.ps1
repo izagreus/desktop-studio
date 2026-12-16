@@ -93,6 +93,7 @@ public interface IFolderView2 {
 
 public static class Probe {
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx);
+  [DllImport("user32.dll")] static extern uint GetDpiForSystem();
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
   delegate bool MonitorEnumProc(IntPtr hMon, IntPtr hdc, ref RECT r, IntPtr data);
@@ -156,9 +157,9 @@ public static class Probe {
     fv.GetCurrentViewMode(out mode); fv.GetCurrentFolderFlags(out flags);
     fv.GetViewModeAndIconSize(out vm, out iconSize); fv.GetSpacing(out spacing); fv.GetDefaultSpacing(out defSpacing);
     bool autoArrange = fv.GetAutoArrange() == 0;
-    sb.AppendFormat("\"view\":{{\"hwnd\":{0},\"windowRect\":{{\"x\":{1},\"y\":{2},\"w\":{3},\"h\":{4}}},\"viewMode\":{5},\"iconSize\":{6},\"spacing\":{{\"x\":{7},\"y\":{8}}},\"defaultSpacing\":{{\"x\":{9},\"y\":{10}}},\"autoArrange\":{11},\"snapToGrid\":{12},\"folderFlags\":{13}}},",
+    sb.AppendFormat("\"view\":{{\"hwnd\":{0},\"windowRect\":{{\"x\":{1},\"y\":{2},\"w\":{3},\"h\":{4}}},\"viewMode\":{5},\"iconSize\":{6},\"spacing\":{{\"x\":{7},\"y\":{8}}},\"defaultSpacing\":{{\"x\":{9},\"y\":{10}}},\"autoArrange\":{11},\"snapToGrid\":{12},\"folderFlags\":{13},\"systemDpi\":{14}}},",
       hwnd, wr.Left, wr.Top, wr.Right - wr.Left, wr.Bottom - wr.Top, mode, iconSize, spacing.X, spacing.Y, defSpacing.X, defSpacing.Y,
-      autoArrange ? "true" : "false", (flags & 0x4) != 0 ? "true" : "false", flags);
+      autoArrange ? "true" : "false", (flags & 0x4) != 0 ? "true" : "false", flags, GetDpiForSystem());
 
     int count; fv.ItemCount(2 /* SVGIO_ALLVIEW */, out count);
     var items = new List<string>();
