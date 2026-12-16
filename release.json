@@ -1,24 +1,24 @@
 {
-  "version": "0.1.37",
+  "version": "0.1.38",
   "date": "2026-12-16",
-  "notes": "https://github.com/izagreus/desktop-studio/releases/tag/v0.1.37",
+  "notes": "https://github.com/izagreus/desktop-studio/releases/tag/v0.1.38",
   "exe": {
-    "url": "https://github.com/izagreus/desktop-studio/releases/download/v0.1.37/Desktop.Studio_0.1.37_x64-setup.exe",
-    "name": "Desktop.Studio_0.1.37_x64-setup.exe",
-    "size": 4217440
+    "url": "https://github.com/izagreus/desktop-studio/releases/download/v0.1.38/Desktop.Studio_0.1.38_x64-setup.exe",
+    "name": "Desktop.Studio_0.1.38_x64-setup.exe",
+    "size": 4238503
   },
-  "downloads": 155,
+  "downloads": 166,
   "highlights": {
-    "version": "0.1.37",
+    "version": "0.1.38",
     "ar": [
-      "أخف في الخلفية: ربع استهلاك المعالج تقريبًا أقل وهو خامل",
-      "النسخ المكررة تذهب مباشرة إلى مجموعة «المكرّرة»، وملفات Google Drive المؤقتة إلى مجموعة خاصة بها",
-      "معرض الأدوات يعرض شكل كل أداة وما يمكن تغييره فيها"
+      "مجموعات ذكية: كل مجموعة تفرز الأيقونات الجديدة بنفسها، ويمكنك إيقاف ذلك لكل مجموعة",
+      "الأيقونة الجديدة تدخل مجموعتها مباشرة دون إعادة ترتيب سطح المكتب كله",
+      "تغيير دقة الشاشة أو مقياس العرض: ينتظر التطبيق استقرار Windows ثم يرتّب مرة واحدة، ويتذكر ترتيب كل إعداد عرض"
     ],
     "en": [
-      "Lighter in the background: about a quarter less idle CPU",
-      "Copies go straight to Duplicates; Google Drive temp folders get their own group",
-      "The widget gallery shows each widget's shape and what you can change"
+      "Smart groups: each group sorts new icons on its own, and you can turn it off per group",
+      "A new icon goes straight into its group without re-arranging the whole desktop",
+      "Display scale or resolution changes: the app waits for Windows to settle, lays out once, and remembers the layout of each display setup"
     ]
   }
 }
