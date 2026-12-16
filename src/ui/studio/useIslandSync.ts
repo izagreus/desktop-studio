@@ -32,7 +32,7 @@ export function useIslandSync(i: IslandInputs) {
   const backdrop = i.mode === "off" || !i.look.glass || !i.state || !i.screen || (i.weActive && !ownWall) || moving ? null
     : { monitor: i.screen.bounds, wallpaper: originalWallpaper(i.wallInfo, monitorGrid(i.state, i.screen)), custom: ownWall };
   const info = i.mode === "off" ? null : {
-    above: i.top.on, skip: i.top.skip, autoHide: i.top.on && !!i.top.hide, backdrop,
+    above: i.top.on, skip: i.top.skip, autoHide: i.top.on && !!i.top.hide, ...(i.top.deskHide ? { deskHide: i.top.deskHide } : {}), backdrop,
     mode: i.mode, look: i.look, lang: getLang(), hour12: i.hour12, ...(i.tz ? { tz: i.tz } : {}), screen: i.screen?.bounds,
     ...(i.place ? { weather: i.weather[weatherKey(i.place)], place: i.place.name, fahrenheit: i.fahrenheit } : {}),
   };

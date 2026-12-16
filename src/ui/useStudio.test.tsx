@@ -38,7 +38,7 @@ vi.mock("../platform/desktopLayer", () => {
   const off = async () => () => {};
   return { widgetKey: (id: string) => `w:${id}`, screenKey: (id: string) => id.replace(/[^A-Za-z0-9]/g, "_"), desktopLayer: { available: () => h.layer, show: async (b: any) => { h.shows.push(b); }, hide: async () => {}, update: async (s: any) => { h.scenes.push(s); }, closeEdit: async () => {}, openEdit: async () => {}, onEdit: async (cb: any) => { h.edit = cb; return () => {}; }, trayProfiles: async (p: any) => { h.tray = p; }, shortcut: async (on: boolean) => { h.keys.push(on); }, onProfile: async (cb: any) => { h.pick = cb; return () => {}; }, onEditToggle: off, onEditState: off, onClean: off, cleanShortcut: async () => {}, cleanToggle: async () => {}, sideKeep: async () => {}, editSides: async () => {}, editFocused: async () => false, cursor: async () => null, sideShow: async () => {}, sideUpdate: async () => {}, renderGpu: async () => true, restartApp: async () => {}, setViewFlags: async (a: any, g: any) => { h.flags.push([a, g]); if (a !== undefined) h.adapter.setAutoArrange(a); }, onRestored: async (cb: any) => { h.restored = cb; return () => {}; }, onFailed: off } };
 });
-vi.mock("../platform/island", () => ({ ISLAND_LOOK: { color: "#0b0c0f", text: "#ffffff", opacity: 1 }, island: { set: async (i: any) => { h.island.push(i); }, onError: async () => () => {}, onSkip: async () => () => {} } }));
+vi.mock("../platform/island", () => ({ ISLAND_LOOK: { color: "#0b0c0f", text: "#ffffff", opacity: 1 }, DESK_HIDE: [10, 30, 60, 300], island: { set: async (i: any) => { h.island.push(i); }, onError: async () => () => {}, onSkip: async () => () => {} } }));
 import { useStudio } from "./useStudio";
 import { UNSORTED } from "../core/layout";
 
@@ -377,10 +377,13 @@ describe("widgets", () => {
     expect(h.island[h.island.length - 1]).toMatchObject({ above: false, skip: [] });
     await act(async () => cur.setIslandTop({ on: true, skip: ["vlc.exe"] })); await run(1000);
     expect(h.island[h.island.length - 1]).toMatchObject({ above: true, skip: ["vlc.exe"] });
-    const saved = h.saved[h.saved.length - 1]; expect(saved.prefs.islandTop).toEqual({ on: true, skip: ["vlc.exe"] });
+    expect(h.island[h.island.length - 1].deskHide).toBeUndefined();
+    await act(async () => cur.setIslandTop({ on: true, skip: ["vlc.exe"], deskHide: 30 })); await run(1000);
+    expect(h.island[h.island.length - 1]).toMatchObject({ deskHide: 30 });
+    const saved = h.saved[h.saved.length - 1]; expect(saved.prefs.islandTop).toEqual({ on: true, skip: ["vlc.exe"], deskHide: 30 });
     await act(async () => root.unmount()); h.island = []; h.load = async () => saved;
     await mount(); await run(1000);
-    expect(h.island[h.island.length - 1]).toMatchObject({ above: true, skip: ["vlc.exe"] });
+    expect(h.island[h.island.length - 1]).toMatchObject({ above: true, skip: ["vlc.exe"], deskHide: 30 });
   });
 });
 

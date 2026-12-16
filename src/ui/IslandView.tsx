@@ -2,7 +2,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type WheelEvent } from "react";
 import { degrees, inZone, skyOf } from "../core/widgets";
 import { t as tr, type Lang } from "../core/i18n";
-import { island, isTauri, showOf, type Art, type Keys, type IslandInfo, type IslandStatus, type IslandVolume, type Media } from "../platform/island";
+import { island, isTauri, showOf, type Art, type Keys, type IslandInfo, type IslandStatus, type IslandVolume, type Media, tuckDelay } from "../platform/island";
 import { rgba } from "../core/style";
 import { IslandGlass } from "./IslandGlass";
 import { clockParts, SkyIcon, useNow } from "./WidgetFace";
@@ -169,14 +169,16 @@ export function IslandView({ preview }: { preview?: IslandPreview } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount (the preview remounts it for a new example)
   }, []);
 
-  // Tucked away over apps after a few quiet seconds; the mouse at the top edge brings it back (a thin strip stays).
-  const autoHide = !!info?.autoHide && over && !open && !ring && !timerEnd && !pop;
+  // Tucked away after some quiet time: over apps after a few seconds, on the desktop after the delay the user picked.
+  // The mouse at the top edge brings it back (a thin strip stays). Never while it is open, ringing, timing or showing news.
+  const busy = open || ring || !!timerEnd || !!pop;
+  const hideAfter = info ? tuckDelay({ busy, over, autoHide: info.autoHide, deskHide: info.deskHide }) : 0;
   useEffect(() => {
     setTucked(false);
-    if (!autoHide) return;
-    const id = setTimeout(() => setTucked(true), 4000);
+    if (!hideAfter) return;
+    const id = setTimeout(() => setTucked(true), hideAfter);
     return () => clearTimeout(id);
-  }, [autoHide, wake]);
+  }, [hideAfter, wake]);
   const show = info ? showOf(info.look) : null;
   const wantStatus = !!show && (show.battery || show.privacy);
   const askStatus = () => void api.status(!!show?.battery, !!show?.privacy).then((v) => setStatus((old) => {

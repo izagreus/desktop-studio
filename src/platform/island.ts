@@ -16,8 +16,20 @@ export const GLASS_TINT = 0.35;
 /** What is behind the window, for the glass. Null when another app (Wallpaper Engine) draws it: that can't be blurred. */
 export interface Backdrop { monitor: Rect; wallpaper: { path: string | null; mode: number; color: string }; custom: Wallpaper | null }
 /** on: the notch stays above open apps, except exclusive full screen and the apps in skip (program file names, lower case). */
-export interface IslandTop { on: boolean; skip: string[]; /** tuck the notch away over apps when not in use */ hide?: boolean }
-export interface IslandInfo { above?: boolean; skip?: string[]; /** tuck away over apps after a few idle seconds */ autoHide?: boolean; /** the screen it sits on now (physical px) */ screen?: { x: number; y: number; w: number; h: number }; backdrop?: Backdrop | null; mode: "notch" | "island"; look: IslandLook; lang: Lang; hour12: boolean; /** IANA time zone of the picked clock; unset: this PC's */ tz?: string; weather?: Weather; place?: string; fahrenheit?: boolean }
+export interface IslandTop { on: boolean; skip: string[]; /** tuck the notch away over apps when not in use */ hide?: boolean;
+  /** tuck it away on the empty desktop too, after this many seconds unused; unset = never */ deskHide?: number }
+/** Delays offered for tucking the notch away on the desktop, in seconds. */
+export const DESK_HIDE = [10, 30, 60, 300] as const;
+/** How long the notch waits before tucking away (ms), 0 = it stays: over apps after a few seconds when "Tuck away over
+ *  apps" is on, on the desktop after the delay picked for "Tuck away on the desktop". Never while busy (open, ringing,
+ *  timing, showing news). */
+export function tuckDelay(o: { busy: boolean; over: boolean; autoHide?: boolean; deskHide?: number }): number {
+  if (o.busy) return 0;
+  if (o.over) return o.autoHide ? 4000 : 0;
+  return (o.deskHide ?? 0) * 1000;
+}
+export const DESK_HIDE_LABEL: Record<(typeof DESK_HIDE)[number], string> = { 10: "10 seconds", 30: "30 seconds", 60: "1 minute", 300: "5 minutes" };
+export interface IslandInfo { above?: boolean; skip?: string[]; /** tuck away over apps after a few idle seconds */ autoHide?: boolean; /** tuck away on the desktop after this many idle seconds */ deskHide?: number; /** the screen it sits on now (physical px) */ screen?: { x: number; y: number; w: number; h: number }; backdrop?: Backdrop | null; mode: "notch" | "island"; look: IslandLook; lang: Lang; hour12: boolean; /** IANA time zone of the picked clock; unset: this PC's */ tz?: string; weather?: Weather; place?: string; fahrenheit?: boolean }
 /** From Windows: battery (null without one), apps using the microphone / camera now, the microphone's mute. */
 export interface IslandVolume { level: number; muted: boolean }
 export interface IslandStatus { battery: { percent: number; charging: boolean; plugged: boolean } | null; mic: string[]; camera: string[]; micMuted: boolean | null }

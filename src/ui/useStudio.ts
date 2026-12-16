@@ -20,7 +20,7 @@ import { snapshotFromState } from "../core/snapshots";
 import { WIDGET_GAP, groupStyle, normalizeStyle } from "../core/style";
 import type { DesktopState, LayoutOptions, Plan, Point, Workspace } from "../core/types";
 import { clampCell, folderLook, sizesOf, spanOf, widgetFrames, WIDGET_SIZES, weatherKey, type Widget } from "../core/widgets";
-import { ISLAND_LOOK, type IslandLook, type IslandMode, type IslandTop } from "../platform/island";
+import { DESK_HIDE, ISLAND_LOOK, type IslandLook, type IslandMode, type IslandTop } from "../platform/island";
 import { autostartApi, installerLanguage, platform, wallpaperApi, type WallInfo, settingsSaver, onSettingsSaveError, quitWhenSaved, onQuitRequest } from "../platform/api";
 import { desktopLayer, screenKey, widgetKey, type LayerScene } from "../platform/desktopLayer";
 import { displayRef, screenOf, sideGrid } from "../core/displays";
@@ -157,7 +157,7 @@ export function useStudio() {
         setIslandMode(persisted.prefs.island ?? "off");
         setIslandLook({ ...ISLAND_LOOK, ...persisted.prefs.islandLook });
         const top = persisted.prefs.islandTop;
-        setIslandTop({ on: top?.on === true, hide: top?.hide === true, skip: Array.isArray(top?.skip) ? top.skip.filter((x): x is string => typeof x === "string") : [] });
+        setIslandTop({ on: top?.on === true, hide: top?.hide === true, skip: Array.isArray(top?.skip) ? top.skip.filter((x): x is string => typeof x === "string") : [], ...((DESK_HIDE as readonly number[]).includes(top?.deskHide ?? 0) ? { deskHide: top!.deskHide } : {}) });
         setWallpaper(normalizeWallpaper(persisted.prefs.wallpaper));
         setWallScreens(normalizeWallScreens(persisted.prefs.wallScreens));
         setFeatures(normalizeFeatures(persisted.prefs.features));

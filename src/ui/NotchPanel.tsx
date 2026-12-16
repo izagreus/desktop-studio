@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { t } from "../core/i18n";
-import { GLASS_TINT, island, showOf, type IslandShow } from "../platform/island";
+import { DESK_HIDE, DESK_HIDE_LABEL, GLASS_TINT, island, showOf, type IslandShow } from "../platform/island";
 import { Toggle } from "./Toggle";
 import type { Studio } from "./useStudio";
 
@@ -62,6 +62,13 @@ export function NotchPanel({ s }: { s: Studio }) {
           <Toggle on={s.islandTop.on} onChange={(on) => s.setIslandTop({ ...s.islandTop, on })} label={t("Above open apps")}
             hint={t("Stays on top, even over full-screen videos. Ctrl+Alt+I hides it over the app in use; press again to bring it back. Games in exclusive full screen always hide it")} />
           {s.islandTop.on && <Toggle on={!!s.islandTop.hide} onChange={(hide) => s.setIslandTop({ ...s.islandTop, hide })} label={t("Tuck away over apps")} hint={t("Slides up after a few seconds over an open app; move the mouse to the top edge to bring it back. Over apps it turns solid.")} />}
+          <Toggle on={!!s.islandTop.deskHide} onChange={(on) => s.setIslandTop({ ...s.islandTop, deskHide: on ? 30 : undefined })} label={t("Tuck away on the desktop")}
+            hint={t("Slides up when you have not used it for a while on the desktop; move the mouse to the top edge to bring it back.")} />
+          {!!s.islandTop.deskHide && (
+            <div className="seg small" role="group" aria-label={t("Tuck away after")}>
+              {DESK_HIDE.map((n) => <button key={n} className={s.islandTop.deskHide === n ? "on" : ""} aria-pressed={s.islandTop.deskHide === n} onClick={() => s.setIslandTop({ ...s.islandTop, deskHide: n })}>{t(DESK_HIDE_LABEL[n])}</button>)}
+            </div>
+          )}
           {s.islandTop.on && s.islandTop.skip.length > 0 && (
             <button className="link" onClick={() => s.setIslandTop({ ...s.islandTop, skip: [] })}>{t("Show it over every app again ({n} hidden)", { n: String(s.islandTop.skip.length) })}</button>
           )}
