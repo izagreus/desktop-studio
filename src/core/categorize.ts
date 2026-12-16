@@ -174,12 +174,14 @@ export function applyRules(ws: Workspace, items: DesktopItem[]): { workspace: Wo
   return { workspace: moved ? { ...ws, assignments } : ws, moved };
 }
 
-/** Group names Desktop Studio made itself (not typed by the user) follow a language change. */
+/** Group names Desktop Studio made itself (not typed by the user) follow a language change. Decided by the group's id,
+ *  never by its name alone: a suggested group keeps following while it still has its own name; any other group only while
+ *  it is still called "New group" (a custom group the user called "Folders" stays "Folders"). */
 export function relabelDefaultGroups(ws: Workspace, lang: Lang): Workspace {
-  const names = [...CATEGORIES.map((c) => c.name), "New group"];
   let changed = false;
   const groups = ws.groups.map((g) => {
-    const en = names.find((n) => g.name === n || LANGS.some((l) => t(n, undefined, l.id) === g.name));
+    const own = CATEGORIES.find((c) => c.id === g.id)?.name ?? "New group";
+    const en = g.name === own || LANGS.some((l) => t(own, undefined, l.id) === g.name) ? own : null;
     const next = en && t(en, undefined, lang);
     if (!next || next === g.name) return g;
     changed = true;
