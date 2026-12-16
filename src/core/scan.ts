@@ -15,7 +15,7 @@ export interface ScanPayload {
     viewMode: number;
     iconSize: number;
     spacing: { x: number; y: number };
-    /** GetDpiForSystem: the dpi GetSpacing is expressed for. Missing in older probes and builds. */
+    /** Explorer's system dpi (GetSystemDpiForProcess): the dpi GetSpacing is expressed for. Missing in older probes and builds. */
     systemDpi?: number;
     autoArrange: boolean;
     snapToGrid: boolean;

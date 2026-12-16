@@ -94,6 +94,18 @@ public interface IFolderView2 {
 public static class Probe {
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx);
   [DllImport("user32.dll")] static extern uint GetDpiForSystem();
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+  [DllImport("user32.dll")] static extern uint GetSystemDpiForProcess(IntPtr process);
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  // Explorer's system dpi (GetSpacing is expressed for it), not this probe's.
+  static uint ExplorerSystemDpi(IntPtr viewHwnd) {
+    uint pid; GetWindowThreadProcessId(viewHwnd, out pid);
+    IntPtr h = pid == 0 ? IntPtr.Zero : OpenProcess(0x1000 /* QUERY_LIMITED_INFORMATION */, false, pid);
+    uint d = h == IntPtr.Zero ? 0 : GetSystemDpiForProcess(h);
+    if (h != IntPtr.Zero) CloseHandle(h);
+    return d > 0 ? d : GetDpiForSystem();
+  }
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
   delegate bool MonitorEnumProc(IntPtr hMon, IntPtr hdc, ref RECT r, IntPtr data);
@@ -159,7 +171,7 @@ public static class Probe {
     bool autoArrange = fv.GetAutoArrange() == 0;
     sb.AppendFormat("\"view\":{{\"hwnd\":{0},\"windowRect\":{{\"x\":{1},\"y\":{2},\"w\":{3},\"h\":{4}}},\"viewMode\":{5},\"iconSize\":{6},\"spacing\":{{\"x\":{7},\"y\":{8}}},\"defaultSpacing\":{{\"x\":{9},\"y\":{10}}},\"autoArrange\":{11},\"snapToGrid\":{12},\"folderFlags\":{13},\"systemDpi\":{14}}},",
       hwnd, wr.Left, wr.Top, wr.Right - wr.Left, wr.Bottom - wr.Top, mode, iconSize, spacing.X, spacing.Y, defSpacing.X, defSpacing.Y,
-      autoArrange ? "true" : "false", (flags & 0x4) != 0 ? "true" : "false", flags, GetDpiForSystem());
+      autoArrange ? "true" : "false", (flags & 0x4) != 0 ? "true" : "false", flags, ExplorerSystemDpi(viewHwnd));
 
     int count; fv.ItemCount(2 /* SVGIO_ALLVIEW */, out count);
     var items = new List<string>();

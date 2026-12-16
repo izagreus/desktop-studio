@@ -2,9 +2,10 @@
 
 Branch `feature/dpi-layout-engine` (from `main` at `c1fcd5c`). Not merged, not pushed, not released.
 
-Status in one line: the confirmed root cause is fixed and covered by automated tests built on the real readings from
-Hassan's 4K screen. **No real Windows display change has been run against the new code yet**, and performance has
-not been measured on the real desktop. Both need Hassan's OK and the desktop (see "Still to do").
+Status in one line: the confirmed root cause is fixed. Automated tests built on the real readings from Hassan's 4K
+screen cover it. A **live 150 → 125 → 150 % test on his desktop passed**: every icon was inside its glass at each step,
+the start state came back exactly, and no setting changed (§4). Performance has not been measured on the real
+desktop yet.
 
 ## 1. Confirmed root causes
 
@@ -91,7 +92,7 @@ converted only at its own boundary, with one named function each:
 | view ↔ grid cells | `grid.ts` `cellToPoint` / `pointToCell` |
 
 Explorer's grid is resolved **once**, at the scan boundary (`scan.ts` → `resolveGrid`):
-1. Convert GetSpacing from the system dpi (sent by `explorer.rs` and the probe as `systemDpi`) to the main screen's dpi.
+1. Convert GetSpacing from Explorer's system dpi (`GetSystemDpiForProcess`, sent by `explorer.rs` and the probe as `systemDpi`) to the main screen's dpi.
 2. Check it against the icons: ≥ 90 % of them must sit on it (±1 px).
 3. Otherwise try the spacing as reported, then a pitch measured from the icons (within ½–2× the reported value).
 
@@ -173,7 +174,7 @@ New:
 - `src/platform/display.ts`
 - `src/ui/studio/useLayoutMemory.ts` (+ `.test.tsx`)
 - `src-tauri/src/display_watch.rs`
-- `docs/dpi/grid-125-before-after.png`
+- `docs/dpi/grid-125-before-after.png`, `docs/dpi/live-150-125-150.png`
 
 Changed:
 - `src/core/scan.ts`: resolves the grid at the boundary.
@@ -183,7 +184,7 @@ Changed:
 - `src/core/locales.ts`: one string.
 - `src/ui/studio/useDesktopWatch.ts`: settle phase and events.
 - `src/ui/useStudio.ts`: gates the apply effect, wires the memory, Arrange releases a hold.
-- `src-tauri/src/explorer.rs`: `systemDpi`.
+- `src-tauri/src/explorer.rs`: `systemDpi`, read from Explorer's process.
 - `src-tauri/src/store.rs`: memory file plus a test.
 - `src-tauri/src/lib.rs`: commands and the watcher.
 - `tools/probe-desktop.ps1`: `systemDpi`, still read-only.
@@ -237,28 +238,63 @@ less room and release by Arrange; nothing saved while settling.
 - `display_watch`: coalescing a burst into one event; the longest wait.
 - `store`: memory round-trip, damaged file, size limit.
 
-### Real Windows (not done)
+### Real Windows: done 2026-12-16, with Hassan's OK
 
-**None of the new code has run on the real desktop yet.** The only real-Windows evidence is the read-only probe data
-from 15 Dec (before this change), used here as fixtures. A real check needs Hassan's OK because it means:
-- changing the display scale and/or resolution;
-- running a build on his desktop;
-- taking the desktop from the other sessions.
+Setup: Windows 11 build 26300, one 3840×2160 monitor, signed in at 150 %. Test build `npm run build:test` of this
+branch (commit `3f83705`), started with `--autostart` and CDP, in place of the running app. The desktop was handed over
+by the Smart Groups session.
 
-Proposed protocol, with a backup first as in engineering.md:
-1. Valorant check. Back up `%APPDATA%\app.desktopstudio.local` and run `tools/probe-desktop.ps1` at the current scale.
-2. Install a test build of this branch. Check that `problem report → view.spacingSource` is `reported` at the
-   sign-in scale.
-3. Change 150 → 125 %. Probe again. Expect: the glass on the icons, at most one arrange, `spacingSource`
-   `system-dpi`, and `layout-memory.json` with two entries.
-4. Back to 150 %. Probe. Expect: exactly the 150 % positions, and no arrange if nothing changed.
-5. Optional: 1920×1080 at 100 %, then back.
-6. Restore the scale, the settings backup if needed, and the original build.
+Hassan changed the scale himself in Settings (150 → 125 → 150 %, resolution unchanged, no sign-out). Nothing
+else on the desktop was touched.
+
+Evidence is kept privately in `.local\bak-dpi-live-20261216-085431`, outside Git:
+- probes `probe-150-before`, `probe-150-start`, `probe-125`, `probe-150-after`, `probe-150-restored`;
+- layer scenes read over CDP (`layer_scene`);
+- layer-only captures;
+- the settings backup and the test's `layout-memory.json`.
+
+| step | Explorer reports | grid the app used | icons on the grid | icons inside their own group's glass | arranges |
+|---|---|---|---|---|---|
+| 150 % start | 112×127 | 112×127 (`reported`) | 74 / 74 | 74 / 74 | 0 (none needed) |
+| 125 % | **114×124** | **95×103** (`measured`, origin 27,2) | 74 / 74 (old code: 2 / 74) | 74 / 74 | 1 |
+| 150 % back | 112×127 | 112×127 | 74 / 74 | 74 / 74 | 0 |
+
+- **Return to 150 %:** all 74 icon positions are identical to the start (0 differences). Glass frames, panel rects
+  and widgets in the layer scene are byte-identical to the start.
+- **Display watcher:** `display_watch` logged `display changed reasons=["display","workarea"]` within about 1 s of
+  each change. No `WM_DPICHANGED` reached the hidden window; the other two reasons were enough.
+- **Health:** no hang-watch entries, no errors, and no repeated repairs. One before-apply snapshot was written, for the
+  single arrange at 125 %.
+- **Layout memory:** two entries were written, "3840×2160 · 150 %" and "3840×2160 · 125 %". The current entry is
+  back to 150 % at the end.
+- **Settings:** `workspace.json` at the end is **byte-identical** to the backup taken before the test, so no
+  preference changed.
+- **Restored:** the installed 0.1.37 runs again with `--autostart`, the icons are where they started, and the
+  settings are identical. The test's `layout-memory.json` was moved into the backup folder, so the appdata is as it
+  was.
+
+![Live 150 → 125 → 150 %](docs/dpi/live-150-125-150.png)
+
+*Drawn from the live data: the layer's panel rects from `layer_scene` and the real icon positions from the probes.
+No names and no widget contents. At 125 % the automatic stack reflows to the taller grid; back at 150 % it is
+exactly the start.*
+
+Found during the live test and fixed in the next commit:
+- `GetDpiForSystem` is fixed when the *calling* process starts. A probe started after the change read 120 there,
+  while Explorer (started at sign-in) still used 144.
+- The app now reads **Explorer's** system dpi with `GetSystemDpiForProcess` on the desktop view's process (fallback:
+  its own), and so does the probe.
+- During the test the app had been started at 150 %, the same as Explorer, so its conversion was right. The icon
+  check would have caught a wrong value anyway, which is why the grid source above is `measured`.
+
+Not covered live: resolution changes, mixed-dpi multi-monitor, Explorer restart, sleep and resume, Windows 10. Those
+are covered only by the simulated tests.
 
 ## 5. Performance
 
-Not measured. `tools/perf/measure.ps1` starts and stops the real app on Hassan's desktop. That needs the desktop, a
-production build and coordination with the other sessions, so it is left for his OK.
+Not measured with `tools/perf/measure.ps1` yet: it needs a production build and its own slot on the desktop, and the
+Smart Groups session's perf runs came next. In the live test (a `fast` build, not comparable for numbers) there were
+no hang-watch entries, and only one arrange per display change.
 
 Expected impact, from the code:
 - Idle work is unchanged: the same 2.5 s read, with a `displaySignature` string compare added.
@@ -271,15 +307,14 @@ Expected impact, from the code:
 
 ## 6. Windows 10 / 11
 
-- Windows 11 (build 26300): logic validated against real 150/125 % readings from Hassan's PC; the new build itself is
-  not run yet.
+- Windows 11 (build 26300): verified live with a scale change, 150 → 125 → 150 % (§4).
 - Windows 10: not verified. All APIs used exist on Windows 10 1607+: `GetDpiForSystem`, `GetDpiForMonitor`,
   `SetThreadDpiAwarenessContext` (already used), the window messages and `TaskbarCreated`. The Windows 10 bump-on-collision
   behaviour is unchanged (`orderMoves`).
 
 ## 7. Limitations
 
-- The "spacing is in system dpi" rule is measured on one machine and one transition (150 → 125). The icon-based check
+- The "spacing is in Explorer's system dpi" rule is measured on one machine (150 → 125, on two days). The icon-based check
   and measurement make the app independent of that rule when there are 4 or more icons. With fewer icons, or with
   Align to grid off, the conversion is trusted.
 - Mixed-dpi: Explorer's actual icon grid on a secondary monitor of another scale was not measured. Layouts for icons

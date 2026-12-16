@@ -8,7 +8,7 @@
 //   - GetDpiForMonitor(MDT_EFFECTIVE_DPI)                      -> the monitor's current scale (96 = 100 %)
 // One exception, measured on a real 4K screen (2026-12-15, 150 % at sign-in, switched to 125 % without signing out):
 //   - IFolderView::GetSpacing returned 114x124 while the icons sat on a 95x103 grid. 114 x 120/144 = 95 and
-//     124 x 120/144 = 103: the spacing is expressed for the SYSTEM dpi (GetDpiForSystem, fixed until sign-out), not
+//     124 x 120/144 = 103: the spacing is expressed for EXPLORER's system dpi (GetSystemDpiForProcess, fixed when it started), not
 //     the monitor's current dpi. Using it as is put the glass, the hit tests and every move on a grid Explorer does not
 //     use. `resolveGrid` turns it into the grid Explorer really uses, and checks that against the icons themselves.
 //
