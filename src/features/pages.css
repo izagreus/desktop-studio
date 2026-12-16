@@ -2,8 +2,9 @@
 
 /* ---------- Groups ---------- */
 .shell .gp-main { display: grid; gap: 22px; min-width: 0; }
-.shell .gp-mode { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--border-1); color: var(--text-2); }
-.shell .gp-mode.auto { background: var(--accent-softer); border-color: var(--accent-soft); color: var(--text-1); }
+.shell .gp-kinds { margin-top: 6px; }
+.shell .gp-kinds > summary { cursor: pointer; padding: 4px 0; }
+.shell .gp-kinds-list { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; }
 .shell .gp-row { display: flex; align-items: center; gap: 10px; cursor: grab; }
 .shell .gp-row:active { cursor: grabbing; }
 .shell .dk-move { margin-inline-start: auto; max-width: 170px; }

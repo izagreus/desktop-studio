@@ -3,7 +3,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { applyRules, parseRules, sortLoose, suggestWorkspace } from "../../core/categorize";
 import { t } from "../../core/i18n";
-import { UNSORTED } from "../../core/layout";
+import { deleteGroup, markManual, setSmart } from "../../core/smart";
 import { newId } from "../../core/snapshots";
 import type { DesktopState, Group, Workspace } from "../../core/types";
 
@@ -53,17 +53,13 @@ export function useGroupActions({ state, workspace, setWorkspace, mark, changed 
   }); };
   const addGroup = () => {
     const id = newId("group");
-    updateGroups((gs) => [...gs, { id, name: t("New group"), color: SWATCHES[gs.length % SWATCHES.length], order: gs.length, itemOrder: [] }]);
+    // A new group is manual: it gets only what the user puts in it until "Auto-sort new icons" is switched on.
+    updateGroups((gs) => [...gs, { id, name: t("New group"), color: SWATCHES[gs.length % SWATCHES.length], order: gs.length, itemOrder: [], auto: false }]);
     return id;
   };
   const removeGroup = (id: string) => {
     mark();
-    setWorkspace((ws) => {
-      if (!ws) return ws;
-      const assignments = { ...ws.assignments };
-      for (const k of Object.keys(assignments)) if (assignments[k] === id) assignments[k] = UNSORTED.id;
-      return { ...ws, groups: ws.groups.filter((g) => g.id !== id).map((g, i) => ({ ...g, order: i })), assignments };
-    });
+    setWorkspace((ws) => (ws ? deleteGroup(ws, id) : ws));
     changed(false);
   };
   const moveGroup = (id: string, beforeId: string | null) => {
@@ -90,7 +86,7 @@ export function useGroupActions({ state, workspace, setWorkspace, mark, changed 
         base.splice(at < 0 ? base.length : at, 0, itemId);
         return { ...g, itemOrder: base };
       });
-      return { ...ws, groups, assignments: { ...ws.assignments, [itemId]: groupId } };
+      return markManual({ ...ws, groups, assignments: { ...ws.assignments, [itemId]: groupId } }, [itemId]);
     });
     changed(false);
   };
@@ -98,7 +94,7 @@ export function useGroupActions({ state, workspace, setWorkspace, mark, changed 
   const sortLooseIcons = (): number => {
     if (!workspace || !state) return 0;
     const ids = new Set(workspace.groups.map((g) => g.id));
-    const loose = state.items.filter((i) => !ids.has(workspace.assignments[i.id]));
+    const loose = state.items.filter((i) => !ids.has(workspace.assignments[i.id]) && !workspace.manual?.[i.id]);
     const r = sortLoose(workspace, loose);
     if (!r.moved) return 0;
     mark();
@@ -106,11 +102,13 @@ export function useGroupActions({ state, workspace, setWorkspace, mark, changed 
     changed(false);
     return r.moved;
   };
+  /** "Auto-sort new icons" on or off (and, when given, the kinds it receives). Moves no icon: only new ones are sorted. */
+  const setGroupSmart = (id: string, on: boolean, categories?: string[]) => { mark("smart:" + id); setWorkspace((ws) => (ws ? setSmart(ws, id, on, categories) : ws)); };
   const resetGroups = () => {
     if (!state) return;
     mark();
     setWorkspace((ws) => ({ ...suggestWorkspace(state.items), style: ws?.style, widgets: ws?.widgets }));
     changed(false);
   };
-  return { updateGroups, setGroupIcon, setGroupIconColor, setGroupRules, sortByRules, renameGroup, recolorGroup, addGroup, removeGroup, moveGroup, assignItem, sortLooseIcons, resetGroups };
+  return { updateGroups, setGroupIcon, setGroupIconColor, setGroupRules, setGroupSmart, sortByRules, renameGroup, recolorGroup, addGroup, removeGroup, moveGroup, assignItem, sortLooseIcons, resetGroups };
 }

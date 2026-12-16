@@ -347,13 +347,16 @@ export function islandArea(state: DesktopState, grid: MonitorGrid, size: { w: nu
  *  switching names or the folder look never changes the layout or moves an icon. */
 export const nameRow = (_ws?: Pick<Workspace, "style" | "groups">) => 1;
 
-export function computeLayout(items: DesktopItem[], ws: Workspace, grid: MonitorGrid, opts: LayoutOptions, avoid: Rect[] = [], dupes: Record<string, string> = {}): LayoutResult {
+const NONE: ReadonlySet<string> = new Set();
+
+/** `waiting`: new icons not placed in their group (yet, see smart.ts): they wait in the free corner like temporary files. */
+export function computeLayout(items: DesktopItem[], ws: Workspace, grid: MonitorGrid, opts: LayoutOptions, avoid: Rect[] = [], dupes: Record<string, string> = {}, waiting: ReadonlySet<string> = NONE): LayoutResult {
   const res: LayoutResult = { placements: {}, frames: [], overflow: [], warnings: [] };
   if (grid.cols <= 0 || grid.rows <= 0) {
     res.warnings.push("Monitor work area has no usable grid cells.");
     return res;
   }
-  const groups = orderedGroups(items, ws, opts, dupes);
+  const groups = orderedGroups(waiting.size ? items.filter((i) => !waiting.has(i.id)) : items, ws, opts, dupes);
   const ctx: Ctx = { res, frameOf: new Map() };
   if (opts.kind === "panels") res.widgets = widgetFrames(ws, grid, opts, avoid);
   if (opts.kind === "panels") panels(groups, grid, opts, ctx, nameRow(ws), avoid);
@@ -362,7 +365,7 @@ export function computeLayout(items: DesktopItem[], ws: Workspace, grid: Monitor
   else dock(groups, grid, opts, ctx);
 
   if (opts.anchor === "right" && (opts.kind === "columns" || opts.kind === "zones")) mirror(res, grid.cols, ctx.frameOf);
-  parkTransient(res, items.filter((it) => isTransient(it) && !isTemporary(it)), grid, avoid); // Drive's .tmp folders have their group (TEMP)
+  parkTransient(res, items.filter((it) => (isTransient(it) && !isTemporary(it)) || waiting.has(it.id)), grid, avoid); // Drive's .tmp folders have their group (TEMP)
   return res;
 }
 

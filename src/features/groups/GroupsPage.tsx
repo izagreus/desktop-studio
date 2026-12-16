@@ -8,15 +8,47 @@ import { builtInGroup, DUPES, isBuiltInGroup, TEMP, UNSORTED } from "../../core/
 import { fold } from "../../core/search";
 import { groupIconOf } from "../../core/groupIcons";
 import type { DesktopItem, Group } from "../../core/types";
-import { Badge, Button, EmptyState, Loading, SearchBox } from "../../shared/ui";
+import { Badge, Button, EmptyState, Loading, SearchBox, SettingRow, Switch } from "../../shared/ui";
+import { CATEGORIES } from "../../core/categorize";
+import { getLang } from "../../core/i18n";
+import { isDefaultGroup, isSmart, receives } from "../../core/smart";
 import { AppIcon, PageHead, useJumpTarget } from "../../shared/ui/page";
-import { GroupSettings, membersOf } from "../../ui/GroupsPanel";
+import { GroupSettings, looseOf, membersOf } from "../../ui/GroupsPanel";
 import { GroupGlyph, Icon } from "../../ui/icons";
 import { keepSelection, matchGroups } from "./groupSearch";
 import { openOwnLook } from "../appearance/openLook";
 import { MemberList } from "./MemberList";
 import { GroupLive } from "./GroupPreview";
 import "../pages.css";
+
+/** "Auto-sort new icons" for one group, with a line saying what it receives. A custom group can pick the kinds of icons
+ *  it receives (folded away: most only need the switch). Only new icons are sorted; nothing on the desktop moves. */
+function SmartRow({ g, onChange }: { g: Group; onChange: (on: boolean, kinds?: string[]) => void }) {
+  const on = isSmart(g);
+  const { kinds, words } = receives(g);
+  const sep = getLang() === "ar" ? "، " : ", ";
+  const what = [...kinds.map((k) => t(k)), ...words.map((w) => `“${w}”`)].join(sep);
+  const desc = !on ? t("Off: no new icons come here. Its icons and sorting rules stay.")
+    : what ? t("New icons of this kind come here: {what}. Icons already on the desktop stay where they are.", { what })
+    : t("Choose what it receives below. Until then new icons go to Unsorted.");
+  const picked = new Set(kinds.length ? (g.categories ?? []) : []);
+  const pick = (id: string) => { const next = new Set(picked); if (next.has(id)) next.delete(id); else next.add(id); onChange(true, [...next]); };
+  return (
+    <section className="ds-section" data-section="smart">
+      <SettingRow title={t("Auto-sort new icons")} desc={desc} anchor="group-smart">
+        <Switch on={on} onChange={(v) => onChange(v)} label={t("Auto-sort new icons")} />
+      </SettingRow>
+      {on && !isDefaultGroup(g.id) && (
+        <details className="gp-kinds" open={!kinds.length && !words.length}>
+          <summary className="ds-t-meta">{t("Kinds of icons it receives")}</summary>
+          <div className="gp-kinds-list" role="group" aria-label={t("Kinds of icons it receives")}>
+            {CATEGORIES.map((c) => <button key={c.id} type="button" className="ds-chip" aria-pressed={picked.has(c.id)} onClick={() => pick(c.id)}>{t(c.name)}</button>)}
+          </div>
+        </details>
+      )}
+    </section>
+  );
+}
 
 export default function GroupsPage() {
   const { s, nav, ui } = useApp();
@@ -65,6 +97,7 @@ export default function GroupsPage() {
   if (!ws) return <div className="sh-page"><PageHead title={t("Groups")} /><Loading label={t("Reading your desktop…")} /></div>;
   const fixed = g ? isBuiltInGroup(g.id) : false;
   const gm = g ? members(g) : [];
+  const loose = g?.id === UNSORTED.id ? looseOf(s).length : 0;
 
   return (
     <div className="sh-page">
@@ -75,7 +108,7 @@ export default function GroupsPage() {
           <SearchBox value={q} onChange={setQ} label={t("Search groups and icons")} data-test="groups-search" />
           <div className="ds-list" role="listbox" aria-label={t("Groups")}>
             {shown.map((x) => {
-              const m = members(x), auto = !!x.rules?.length, own = !!x.style && Object.keys(x.style).length > 0;
+              const m = members(x), auto = isSmart(x), own = !!x.style && Object.keys(x.style).length > 0;
               const isFixed = isBuiltInGroup(x.id);
               return (
                 <button key={x.id} type="button" role="option" aria-selected={x.id === current} className={`sh-item ${dropOn === x.id ? "is-drop" : ""}`} style={{ ["--c" as string]: x.color }}
@@ -90,7 +123,7 @@ export default function GroupsPage() {
                   </span>
                   <span className="sh-item-meta">
                     {own && <span className="ds-badge" data-tip={t("This group has its own look")}><Icon name="palette" size={12} /></span>}
-                    {!isFixed && <Badge kind={auto ? "accent" : undefined}>{auto ? t("Auto") : t("Manual")}</Badge>}
+                    {!isFixed && <Badge kind={auto ? "accent" : undefined}>{auto ? t("Smart") : t("Manual")}</Badge>}
                     <span className="ds-t-meta">{m.length}</span>
                   </span>
                 </button>
@@ -123,18 +156,17 @@ export default function GroupsPage() {
               <div className="sh-work"><div className="sh-work-in">
               {!fixed && <GroupLive g={g} members={gm} />}
               <div className="sh-edit">
-              {!fixed && g.rules?.length ? <div className="gp-mode auto"><Icon name="wand" size={18} />
-                <span>{t("Automatic: new icons that fit this group’s sorting rules come here. Icons you move by hand stay where you put them.")}</span></div> : null}
+              {!fixed && <SmartRow g={g} onChange={(on, kinds) => s.setGroupSmart(g.id, on, kinds)} />}
               <section className="ds-section">
                 <div className="ds-section-head"><h3 className="ds-t-section">{t("Icons in this group")} <span className="ds-t-meta">{gm.length}</span></h3></div>
                 {gm.length ? <MemberList items={gm} from={fixed ? null : g.id} targets={realGroups} picked={picked} setPicked={setPicked} onMove={move}
                   onRemove={g.id === UNSORTED.id || g.id === TEMP.id ? undefined : (ids) => remove(ids, g.name)} /> : <p className="ds-t-desc">{t("No icons yet. Move icons here with “Move to”, or drag them onto this group on the Desktop page.")}</p>}
                 <p className="ds-t-meta">{t("Tip: drag a row onto a group in the list to move it there.")}</p>
               </section>
-              {g.id === UNSORTED.id && gm.length > 0 && (
+              {g.id === UNSORTED.id && loose > 0 && (
                 <section className="ds-section" data-section="sort-loose">
-                  <p className="ds-t-desc">{t("{n} icons without a group go into groups like Games, Work and Media. Your groups stay.", { n: gm.length })}</p>
-                  <Button kind="primary" icon="wand" disabled={s.busy || s.editing} onClick={() => ui.confirm({ title: t("Sort into groups by type"), body: t("Sort {n} icons into groups? They move on the desktop. Undo puts them back.", { n: gm.length }), yes: t("Sort"), onYes: () => s.sortLooseIcons() })}>{t("Sort into groups by type")}</Button>
+                  <p className="ds-t-desc">{t("{n} icons without a group go into groups like Games, Work and Media. Your groups stay.", { n: loose })}</p>
+                  <Button kind="primary" icon="wand" disabled={s.busy || s.editing} onClick={() => ui.confirm({ title: t("Sort into groups by type"), body: t("Sort {n} icons into groups? They move on the desktop. Undo puts them back.", { n: loose }), yes: t("Sort"), onYes: () => s.sortLooseIcons() })}>{t("Sort into groups by type")}</Button>
                 </section>
               )}
               <div className="sh-legacy">

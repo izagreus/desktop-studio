@@ -5,7 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { log } from "../platform/log";
 import { layerError, type LayerError } from "../features/layer/layerError";
 import { getLang, isLang, setLang, storedLangPref, t, type LangPref } from "../core/i18n";
-import { carryRenames, mergeNewItems, relabelDefaultGroups, suggestWorkspace } from "../core/categorize";
+import { carryRenames, relabelDefaultGroups, suggestWorkspace } from "../core/categorize";
+import { classifyNew, releaseParked, settleIncoming, waitingIds } from "../core/smart";
 import { History } from "../core/engine";
 import { cellAtScreen, glassScene, screenEdges, widgetRect } from "../core/glass";
 import { monitorGrid } from "../core/grid";
@@ -27,7 +28,7 @@ import { originalWallpaper, renderForMonitor, wallMonitorFor } from "./glassServ
 import { tools } from "../platform/tools";
 import { applyLook, makeLook, type LookFile } from "../core/look";
 import { applyTheme, isTheme, storedTheme, type ThemeId } from "./theme";
-import { useDesktopWatch } from "./studio/useDesktopWatch";
+import { noteAppeared, recentIds, useDesktopWatch } from "./studio/useDesktopWatch";
 import { useArrangeActions } from "./studio/useArrangeActions";
 import { useDupes } from "./studio/useDupes";
 import { useWidgetActions } from "./studio/useWidgetActions";
@@ -72,6 +73,8 @@ export function useStudio() {
   useEffect(() => { if (error) log.warn("studio", error); }, [error]);
   const stateRef = useRef(state);
   stateRef.current = state;
+  /** Icons that appeared while the app ran, and when (a renamed new shortcut is sorted again, see carryRenames). */
+  const appeared = useRef(new Map<string, number>());
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false); // the edit overlay is open on the desktop
   const [consent, setConsentState] = useState(() => pref.get("consent") === "yes");
@@ -136,11 +139,14 @@ export function useStudio() {
       const fresh = await platform.adapterFor(sourceId).read();
       const persisted = loaded.current ? null : await platform.load();
       const seen = stateRef.current?.items ?? [];
+      const unsure = recentIds(appeared.current);
+      if (stateRef.current) noteAppeared(appeared.current, stateRef.current, fresh);
       setWorkspace((ws) => {
         // Widget kinds that no longer exist (the old group widget: groups have a folder look now) are dropped.
         const saved = persisted?.workspace && { ...persisted.workspace, widgets: persisted.workspace.widgets?.filter((w) => w.kind in WIDGET_SIZES).map(folderLook) };
         const base = ws ?? saved ?? null;
-        return base ? mergeNewItems(carryRenames(base, seen, fresh.items), fresh.items).workspace : suggestWorkspace(fresh.items);
+        // Icons made while the app was closed are new to the saved inventory: they are sorted now, the others never again.
+        return base ? classifyNew(carryRenames(base, seen, fresh.items, unsure), fresh.items).workspace : suggestWorkspace(fresh.items);
       });
       const first = !loaded.current;
       if (!first) setProfiles((p) => mapWaiting(p, (ws) => carryRenames(ws, seen, fresh.items)));
@@ -248,7 +254,7 @@ export function useStudio() {
   const { dupes, cleanDupes, dupesPending } = useDupes(state, () => scan(), (m) => setError(m));
   const layout = useMemo(() => {
     if (!state || !mainWorkspace || !grid) return null;
-    const l = computeLayout(state.items, mainWorkspace, grid, opts, avoid, dupes);
+    const l = computeLayout(state.items, mainWorkspace, grid, opts, avoid, dupes, waitingIds(mainWorkspace));
     return { ...l, frames: l.frames.map((f) => (isBuiltInGroup(f.groupId) ? { ...f, name: t(f.name) } : f)) };
   }, [state, mainWorkspace, grid, opts, avoid, dupes]);
   // Big icons on a small screen: some groups have no room and stay where they are. Say so once (per set of groups).
@@ -345,6 +351,7 @@ export function useStudio() {
   /** `key`: see `mark`; false = not an Undo step (undo itself, or the step was already taken). */
   const changed = (key: string | false = "") => {
     if (key !== false) mark(key);
+    setWorkspace((ws) => (ws ? releaseParked(ws) : ws)); // new icons waiting in the corner join their groups now
     dirty.current = true;
     userEdit.current = true;
     skipUndoPush.current = false;
@@ -437,8 +444,21 @@ export function useStudio() {
   };
 
   // After a user edit: ask once, then apply automatically (debounced so a slider drag is one change).
+  // New icons sorted a moment ago: placed in their groups without arranging the rest of the desktop (smart.ts). Their
+  // copies are known first, so a copy goes to Duplicates and never takes a place in a group.
+  const incomingKey = workspace?.incoming?.join("|") ?? "";
   useEffect(() => {
-    if (!dirty.current || !plan || busy || !isLive || syncing.current || dupesPending) return;
+    if (!incomingKey || !workspace || !state || !mainWorkspace || !grid || dupesPending) return;
+    const r = settleIncoming({ items: state.items, ws: mainWorkspace, grid, opts, avoid, dupes });
+    const { incoming: _i, parked: _p, ...rest } = workspace;
+    const next: Workspace = { ...rest, groups: r.workspace.groups, ...(r.workspace.parked ? { parked: r.workspace.parked } : {}) };
+    if (r.parked.length) log.info("studio", `${r.parked.length} new icon(s) wait in the corner: their group has no free place`);
+    setWorkspace((ws) => (ws === workspace ? next : ws));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incomingKey, state, mainWorkspace, grid, opts, avoid, dupes, dupesPending]);
+
+  useEffect(() => {
+    if (!dirty.current || !plan || busy || !isLive || syncing.current || dupesPending || incomingKey) return;
     if (plan.moves.length === 0) {
       // The icons are already in place (e.g. they moved live while dragging on the desktop): just record it.
       dirty.current = false;
@@ -459,7 +479,7 @@ export function useStudio() {
     const t = setTimeout(() => { dirty.current = false; immediate.current = false; forceOnce.current = false; void applyNow(plan); }, delay);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plan, busy, consent, paused, tick, dupesPending]);
+  }, [plan, busy, consent, paused, tick, dupesPending, incomingKey]);
   // The copies were found (their keys come a moment after the desktop is read): put them in Duplicates now, not only
   // at the next change.
   const dupesKey = useMemo(() => JSON.stringify(dupes), [dupes]);
@@ -500,7 +520,7 @@ export function useStudio() {
   /** Puts a remembered configuration back (undo and redo). */
   const restoreConfig = (prev: Config) => {
     // Files that appeared since that step keep a group instead of dropping into "Unsorted".
-    setWorkspace(state ? mergeNewItems(prev.workspace, state.items).workspace : prev.workspace);
+    setWorkspace(state ? classifyNew(prev.workspace, state.items, { settle: false }).workspace : prev.workspace);
     setOpts({ ...prev.opts, monitorId: opts.monitorId });
     lastMark.current = { key: "", at: 0 };
     changed(false);
@@ -573,7 +593,7 @@ export function useStudio() {
   };
 
   // ---------------- groups ----------------
-  const { updateGroups, setGroupIcon, setGroupIconColor, setGroupRules, sortByRules, renameGroup, recolorGroup, addGroup, removeGroup, moveGroup, assignItem, sortLooseIcons, resetGroups } =
+  const { updateGroups, setGroupIcon, setGroupIconColor, setGroupRules, setGroupSmart, sortByRules, renameGroup, recolorGroup, addGroup, removeGroup, moveGroup, assignItem, sortLooseIcons, resetGroups } =
     useGroupActions({ state, workspace, setWorkspace, mark, changed });
 
   // ---------------- clock, calendar, weather ----------------
@@ -873,7 +893,7 @@ export function useStudio() {
   }, [setTrayTick]);
 
   // ---------------- keep the desktop in shape ----------------
-  useDesktopWatch({ isLive, sourceId, busy, editing, consent, paused, stateRef, syncing, immediate, dirty, setTick, setState, setWorkspace, setProfiles });
+  useDesktopWatch({ isLive, sourceId, busy, editing, consent, paused, stateRef, syncing, immediate, dirty, setTick, setState, setWorkspace, setProfiles, appeared });
 
   const shortcutSet = useRef(false); // not registered when the app starts any more
   useEffect(() => {
@@ -1025,7 +1045,7 @@ export function useStudio() {
     isLive, state, workspace, opts, monitor, grid, layout, plan, targetPositions, outOfPlace, status, busy, blocker, error: error ?? readError,
     setError: (m: string | null) => { setError(m); if (m === null) setReadError(null); },
     consent, askConsent, allow, notNow, paused, setPaused, arrange, arrangeDesktop: arrangeDesktopAll, setLocked, undo, canUndo: undoCount > 0, redo, canRedo: redoCount > 0, restoreOriginal,
-    renameGroup, recolorGroup, setGroupIcon, setGroupIconColor, setGroupRules, sortByRules, addGroup, removeGroup, moveGroup, assignItem, resetGroups, sortLooseIcons, resetSettings,
+    renameGroup, recolorGroup, setGroupIcon, setGroupIconColor, setGroupRules, setGroupSmart, sortByRules, addGroup, removeGroup, moveGroup, assignItem, resetGroups, sortLooseIcons, resetSettings,
     setArrange, setIconsPerRow, pinGroup, resizeGroup, tidyUp,
     style, styleFor, setStyle, setGroupStyle, resetGroupStyle, applyPreset,
     reportText, widgets, weather, addWidget, removeWidget, setWidget, placeWidget,

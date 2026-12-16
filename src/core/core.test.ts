@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { dualMonitor, singleMonitor4k } from "../fixtures";
 import { MockDesktopAdapter } from "./adapter";
-import { suggestCategory, suggestWorkspace, mergeNewItems } from "./categorize";
+import { suggestCategory, suggestWorkspace } from "./categorize";
+import { classifyNew } from "./smart";
 import { detectChanges } from "./diff";
 import { applyPlan, History } from "./engine";
 import { glassScene, panelBox } from "./glass";
@@ -78,12 +79,12 @@ describe("categorize", () => {
     const fake = { ...item(s, "Tool Launcher"), name: "Barcode Studio" };
     expect(suggestCategory(fake).categoryId).not.toBe("work");
   });
-  it("creates only groups that receive items, and merges new items", () => {
+  it("creates every suggested group as a smart group, and sorts new items", () => {
     const ws = suggestWorkspace(s.items);
-    expect(ws.groups.every((g) => Object.values(ws.assignments).includes(g.id))).toBe(true);
+    expect(ws.groups.every((g) => g.auto === true && g.categories?.[0] === g.id)).toBe(true);
     const withoutSteam = { ...ws, assignments: { ...ws.assignments } };
     delete withoutSteam.assignments[item(s, "Steam").id];
-    const { added, workspace } = mergeNewItems(withoutSteam, s.items);
+    const { added, workspace } = classifyNew(withoutSteam, s.items);
     expect(added).toEqual([item(s, "Steam").id]);
     expect(workspace.assignments[item(s, "Steam").id]).toBe("games");
   });

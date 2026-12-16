@@ -56,9 +56,12 @@ describe("group names", () => {
     const ws = { assignments: {}, groups: [
       { id: "games", name: "Games", color: "#f00", order: 0, itemOrder: [] },
       { id: "work", name: "My stuff", color: "#00f", order: 1, itemOrder: [] },
+      { id: "group-1", name: "Folders", color: "#0f0", order: 2, itemOrder: [] }, // the user's own group, named like a suggested one
+      { id: "media", name: "Games", color: "#0f0", order: 3, itemOrder: [] }, // renamed to another suggested group's name
+      { id: "group-2", name: "New group", color: "#0f0", order: 4, itemOrder: [] },
     ] } as any;
     const ar = relabelDefaultGroups(ws, "ar");
-    expect(ar.groups.map((g: any) => g.name)).toEqual(["الألعاب", "My stuff"]);
+    expect(ar.groups.map((g: any) => g.name)).toEqual(["الألعاب", "My stuff", "Folders", "Games", "مجموعة جديدة"]);
     expect(relabelDefaultGroups(ar, "fr").groups[0].name).toBe("Jeux");
     expect(relabelDefaultGroups(ws, "en")).toBe(ws);
   });
