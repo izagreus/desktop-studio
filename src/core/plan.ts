@@ -1,3 +1,4 @@
+import { gridFit, resolveGrid } from "./coords";
 import { cellToPoint, inferGridOrigin, type MonitorGrid } from "./grid";
 import { monitorSignature } from "./identity";
 import type { DesktopState, LayoutResult, Move, Plan, Point, Snapshot } from "./types";
@@ -52,11 +53,24 @@ export function planFromLayout(state: DesktopState, grid: MonitorGrid, layout: L
  * Plan that puts items back where a snapshot recorded them. Items gone from the desktop are listed as
  * missing (never recreated). If spacing or monitors changed, positions are mapped by grid cell.
  */
+/**
+ * The grid a snapshot's positions really sit on. Snapshots taken by older versions after a scale change recorded
+ * GetSpacing as reported (expressed for the system dpi, see coords.ts) with an origin inferred from it; both are
+ * re-derived from the recorded positions when they don't fit. Snapshots whose grid fits are used as saved.
+ */
+export function snapshotGrid(snap: Pick<Snapshot, "spacing" | "gridOrigin" | "positions">): { spacing: Point; origin: Point } {
+  const pts = Object.values(snap.positions);
+  const g = resolveGrid(pts.map((position) => ({ position })), snap.spacing, undefined, 0);
+  if (g.spacing.x === snap.spacing.x && g.spacing.y === snap.spacing.y) return { spacing: { ...snap.spacing }, origin: { ...snap.gridOrigin } };
+  return { spacing: g.spacing, origin: { x: gridFit(pts.map((p) => p.x), g.spacing.x).offset, y: gridFit(pts.map((p) => p.y), g.spacing.y).offset } };
+}
+
 export function planFromSnapshot(state: DesktopState, snap: Snapshot, caps: AdapterCapabilities): Plan {
   const warnings: string[] = [];
   const sig = monitorSignature(state.monitors);
   const origin = inferGridOrigin(state);
-  const byCell = snap.spacing.x !== state.view.spacing.x || snap.spacing.y !== state.view.spacing.y;
+  const sg = snapshotGrid(snap);
+  const byCell = sg.spacing.x !== state.view.spacing.x || sg.spacing.y !== state.view.spacing.y;
   if (sig !== snap.monitorSignature) warnings.push("Monitors, resolution or scaling changed since this snapshot. Positions may land differently.");
   if (byCell) warnings.push("Icon spacing changed since this snapshot; restoring by grid cell instead of pixels.");
   const byId = new Map(state.items.map((i) => [i.id, i]));
@@ -68,8 +82,8 @@ export function planFromSnapshot(state: DesktopState, snap: Snapshot, caps: Adap
     if (!it) { missing.push(id); continue; }
     const to = byCell
       ? {
-          x: origin.x + Math.round((p.x - snap.gridOrigin.x) / snap.spacing.x) * state.view.spacing.x,
-          y: origin.y + Math.round((p.y - snap.gridOrigin.y) / snap.spacing.y) * state.view.spacing.y,
+          x: origin.x + Math.round((p.x - sg.origin.x) / sg.spacing.x) * state.view.spacing.x,
+          y: origin.y + Math.round((p.y - sg.origin.y) / sg.spacing.y) * state.view.spacing.y,
         }
       : { ...p };
     if (same(to, it.position)) unchanged.push(id);

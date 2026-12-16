@@ -44,6 +44,11 @@ pub struct WireView {
     pub spacing: WirePoint,
     pub auto_arrange: bool,
     pub snap_to_grid: bool,
+    /// Explorer's system dpi (GetSystemDpiForProcess on the desktop view's process): GetSpacing is expressed for this
+    /// dpi, which stays as it was when Explorer started when the display scale changes (measured 2026-12-15 and
+    /// 2026-12-16: 114x124 reported at 125 % with the icons on a 95x103 grid, Explorer's system dpi 144).
+    /// The app converts it once, in src/core/scan.ts.
+    pub system_dpi: u32,
 }
 
 #[derive(Serialize, Debug)]
@@ -96,7 +101,9 @@ mod imp {
     };
     use windows::Win32::System::SystemServices::{SFGAO_FILESYSTEM, SFGAO_FOLDER, SFGAO_HIDDEN, SFGAO_LINK, SFGAO_STREAM};
     use windows::Win32::System::Variant::VARIANT;
-    use windows::Win32::UI::HiDpi::{GetDpiForMonitor, SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, MDT_EFFECTIVE_DPI};
+    use windows::Win32::UI::HiDpi::{
+        GetDpiForMonitor, GetDpiForSystem, SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, MDT_EFFECTIVE_DPI,
+    };
     use windows::Win32::UI::Shell::Common::ITEMIDLIST;
     use windows::Win32::UI::Shell::{
         IFolderView2, IShellBrowser, IShellItem, IShellView, IShellWindows, SID_STopLevelBrowser, ShellWindows, CSIDL_DESKTOP, FOLDERVIEWMODE, FWF_AUTOARRANGE,
@@ -128,6 +135,35 @@ mod imp {
 
     fn rect(r: RECT) -> WireRect {
         WireRect { x: r.left, y: r.top, w: r.right - r.left, h: r.bottom - r.top }
+    }
+
+    /// System dpi of the Explorer process that owns the desktop view (fixed when Explorer started, usually at
+    /// sign-in). GetSpacing is expressed for it. Our own GetDpiForSystem is fixed when THIS app started, which differs
+    /// after a scale change followed by an app restart (seen live 2026-12-16: a fresh process read 120, Explorer 144).
+    unsafe fn explorer_system_dpi(view_hwnd: HWND) -> u32 {
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+        use windows::Win32::UI::HiDpi::GetSystemDpiForProcess;
+        use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(view_hwnd, Some(&mut pid));
+        let dpi = if pid == 0 {
+            0
+        } else {
+            match OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+                Ok(h) => {
+                    let d = GetSystemDpiForProcess(h);
+                    let _ = CloseHandle(h);
+                    d
+                }
+                Err(_) => 0,
+            }
+        };
+        if dpi > 0 {
+            dpi
+        } else {
+            GetDpiForSystem()
+        }
     }
 
     fn map_err(context: &str, e: windows::core::Error) -> String {
@@ -242,6 +278,7 @@ mod imp {
                     view_mode,
                     icon_size: icon,
                     spacing: WirePoint { x: spacing.x, y: spacing.y },
+                    system_dpi: explorer_system_dpi(view_hwnd),
                     auto_arrange: flags & (FWF_AUTOARRANGE.0 as u32) != 0,
                     snap_to_grid: flags & (FWF_SNAPTOGRID.0 as u32) != 0,
                 },

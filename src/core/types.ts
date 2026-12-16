@@ -36,8 +36,17 @@ export interface ViewInfo {
   autoArrange: boolean;
   snapToGrid: boolean;
   iconSize: number;
+  /** The grid Explorer really uses, physical px (coords.ts resolveGrid). */
   spacing: Point;
   viewMode: number;
+  /** What GetSpacing said (it is expressed for the system dpi), when that differs from `spacing`. */
+  reportedSpacing?: Point;
+  /** How `spacing` was found. */
+  spacingSource?: import("./coords").SpacingSource;
+  /** Dpi the shared spacing is drawn at (the main screen's); other screens scale from it (displays.ts sideGrid). */
+  spacingDpi?: number;
+  /** Windows' system dpi (fixed until sign-out). */
+  systemDpi?: number;
 }
 
 export interface DesktopState {

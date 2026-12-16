@@ -4,6 +4,7 @@ mod clean;
 mod desktop_clicks;
 mod desktop_layer;
 mod diag;
+mod display_watch;
 mod dupes;
 mod explorer;
 mod folders;
@@ -79,6 +80,17 @@ async fn save_snapshot(app: tauri::AppHandle, snapshot: Value) -> Result<(), Str
 #[tauri::command]
 async fn delete_snapshot(app: tauri::AppHandle, id: String) -> Result<(), String> {
     with_store(app, move |s| s.delete_snapshot(&id)).await
+}
+
+/// Layout memory per display configuration (layout-memory.json, apart from the settings).
+#[tauri::command]
+async fn load_layout_memory(app: tauri::AppHandle) -> Result<Option<Value>, String> {
+    logged("load_layout_memory", with_store(app, |s| s.load_layout_memory()).await)
+}
+
+#[tauri::command]
+async fn save_layout_memory(app: tauri::AppHandle, memory: Value) -> Result<(), String> {
+    logged("save_layout_memory", with_store(app, move |s| s.save_layout_memory(memory)).await)
 }
 
 #[tauri::command]
@@ -452,6 +464,7 @@ pub fn run() {
             clean::heal_taskbar();
             desktop_clicks::heal();
             desktop_layer::start_watcher(app.handle().clone());
+            display_watch::start(app.handle().clone());
             // The edit overlay and the note box are built when first used, not at start: each is a webview of its own
             // (tens of MB) that most sessions never open. Both read their content when they load (layer_scene,
             // note-ready), so a late build shows the same thing; the first open just takes a moment longer.
@@ -542,6 +555,8 @@ pub fn run() {
             list_snapshots,
             save_snapshot,
             delete_snapshot,
+            load_layout_memory,
+            save_layout_memory,
             load_workspace,
             save_workspace,
             wallpaper_info,

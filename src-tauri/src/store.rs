@@ -168,7 +168,38 @@ impl Store {
         }
         Ok(Saved::Written)
     }
+
+    /// Layout memory per display configuration (src/core/layoutMemory.ts). Its own file, apart from the settings: a
+    /// damaged one is set aside and the memory starts empty (the settings are never affected).
+    pub fn load_layout_memory(&self) -> Result<Option<Value>, String> {
+        let p = self.root.join(LAYOUT_MEMORY);
+        if !p.exists() {
+            return Ok(None);
+        }
+        let bytes = fs::read(&p).map_err(|e| e.to_string())?;
+        if let Some(v) = Self::parse_object(&bytes) {
+            return Ok(Some(v));
+        }
+        let stamp = now_iso().replace(':', "-");
+        let _ = fs::rename(&p, self.root.join(format!("layout-memory.damaged-{stamp}.json")));
+        Ok(None)
+    }
+
+    /// Bounded in the app (24 configurations); refused here past 1 MB so a bug can never fill the disk.
+    pub fn save_layout_memory(&self, memory: Value) -> Result<(), String> {
+        if !memory.is_object() {
+            return Err("layout memory must be an object".into());
+        }
+        if serde_json::to_vec(&memory).map(|v| v.len()).unwrap_or(usize::MAX) > LAYOUT_MEMORY_MAX_BYTES {
+            return Err("layout memory is too large".into());
+        }
+        fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
+        Self::write_atomic(&self.root.join(LAYOUT_MEMORY), &memory)
+    }
 }
+
+const LAYOUT_MEMORY: &str = "layout-memory.json";
+const LAYOUT_MEMORY_MAX_BYTES: usize = 1024 * 1024;
 
 #[cfg(test)]
 mod tests {
@@ -201,6 +232,24 @@ mod tests {
         assert_eq!(ids, ["b", "a"]);
         s.delete_snapshot("a").unwrap();
         assert_eq!(s.list_snapshots().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn layout_memory_roundtrip_damage_and_limit() {
+        let s = temp_store("mem");
+        assert!(s.load_layout_memory().unwrap().is_none());
+        let m = json!({"version": 1, "entries": [], "current": {"main": "sig"}});
+        s.save_layout_memory(m.clone()).unwrap();
+        assert_eq!(s.load_layout_memory().unwrap(), Some(m));
+        // Not an object, or too large: refused, the good file stays.
+        assert!(s.save_layout_memory(json!([1, 2])).is_err());
+        assert!(s.save_layout_memory(json!({"x": "y".repeat(LAYOUT_MEMORY_MAX_BYTES)})).is_err());
+        assert!(s.load_layout_memory().unwrap().is_some());
+        // A damaged file is set aside and the memory starts empty; the settings file is not touched.
+        fs::write(s.root.join(LAYOUT_MEMORY), b"{not json").unwrap();
+        assert!(s.load_layout_memory().unwrap().is_none());
+        assert!(!s.root.join(LAYOUT_MEMORY).exists());
+        assert!(!s.root.join("workspace.json").exists());
     }
 
     #[test]
