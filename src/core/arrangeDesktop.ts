@@ -103,7 +103,10 @@ export function arrangeDesktop(ws: Workspace, i: ArrangeInput): ArrangeResult {
     if (!r || w.locked) return w;
     return { ...w, cell: { col: r.x, row: r.y } };
   });
-  return { workspace: { ...ws, groups: nextGroups, ...(nextWidgets ? { widgets: nextWidgets } : {}) }, missing: [] };
+  // The app's own groups go back to their automatic spot (their width stays).
+  const builtIns = Object.fromEntries(Object.entries(ws.builtIns ?? {}).map(([id, { pin: _p, ...rest }]) => [id, rest]).filter(([, v]) => Object.keys(v).length));
+  const { builtIns: _b, ...base } = ws;
+  return { workspace: { ...base, groups: nextGroups, ...(Object.keys(builtIns).length ? { builtIns } : {}), ...(nextWidgets ? { widgets: nextWidgets } : {}) }, missing: [] };
 }
 
 type PackCtx = { taken: Box[]; out: Map<string, Spot>; L: number; H: number; rows: number };

@@ -9,7 +9,7 @@ import { glassScene, panelBox } from "./glass";
 import { cornerRadius, DEFAULT_STYLE, groupStyle, normalizeStyle, overriddenKeys, panelCss, presetOf, rgba, STYLE_PRESETS } from "./style";
 import { cellToPoint, inferGridOrigin, monitorGrid } from "./grid";
 import { buildItems, identityKey } from "./identity";
-import { cellCollisions, computeLayout, DEFAULT_LAYOUT, isTransient, islandArea, TEMP } from "./layout";
+import { allPlacedGroups, cellCollisions, computeLayout, DEFAULT_LAYOUT, isTransient, islandArea, splitPlacedGroups, TEMP } from "./layout";
 import { planFromLayout, planFromSnapshot } from "./plan";
 import { stateFromScan } from "./scan";
 import { MemorySnapshotStore, snapshotFromState } from "./snapshots";
@@ -992,6 +992,30 @@ describe("temporary files (Word ~$ owner files)", () => {
       expect(c.col >= f.cells.x && c.col < f.cells.x + f.cells.w && c.row >= f.cells.y && c.row < f.cells.y + f.cells.h).toBe(true);
     }
     expect(cellCollisions(out.placements)).toEqual([]);
+  });
+
+  it("the Temporary files group stays where the user dragged it, and keeps its width", () => {
+    const s = single();
+    const base = s.items.find((i) => i.kind === "folder") ?? s.items[0];
+    const dir = base.parsingPath.slice(0, base.parsingPath.lastIndexOf("\\") + 1);
+    const up = { ...base, id: "drive-up", name: ".tmp.driveupload", parsingPath: dir + ".tmp.driveupload", kind: "folder" as const, hidden: true };
+    const ws0 = suggestWorkspace(s.items);
+    const grid = monitorGrid(s, s.monitors[0]);
+    const opts = { ...DEFAULT_LAYOUT, kind: "panels" as const, panelWidth: 3 };
+    const before = computeLayout([...s.items, up], ws0, grid, opts).frames.find((x) => x.groupId === TEMP.id)!;
+    // What a drag does (useArrangeActions.pinGroup through updatePlaces): the pin lands on the app's own group.
+    const pin = { col: grid.cols - 4, row: 2 };
+    const ws = splitPlacedGroups(ws0, allPlacedGroups(ws0).map((g) => (g.id === TEMP.id ? { ...g, pin } : g)));
+    expect(ws.builtIns?.[TEMP.id]?.pin).toEqual(pin);
+    expect(ws.groups).toEqual(ws0.groups); // the user's groups are untouched
+    const after = computeLayout([...s.items, up], ws, grid, opts).frames.find((x) => x.groupId === TEMP.id)!;
+    expect(after.cells.x).toBe(pin.col);
+    expect(after.cells.x).not.toBe(before.cells.x);
+    // Resizing is kept the same way, and clearing the pin removes it again.
+    const wide = splitPlacedGroups(ws, allPlacedGroups(ws).map((g) => (g.id === TEMP.id ? { ...g, width: 2 } : g)));
+    expect(wide.builtIns?.[TEMP.id]).toEqual({ pin, width: 2 });
+    const cleared = splitPlacedGroups(ws, allPlacedGroups(ws).map(({ pin: _p, ...g }) => g));
+    expect(cleared.builtIns).toBeUndefined();
   });
 
   it("a normal hidden file is still arranged in its group", () => {

@@ -610,7 +610,7 @@ export function useStudio() {
   };
 
   // ---------------- groups ----------------
-  const { updateGroups, setGroupIcon, setGroupIconColor, setGroupRules, setGroupSmart, sortByRules, renameGroup, recolorGroup, addGroup, removeGroup, moveGroup, assignItem, sortLooseIcons, resetGroups } =
+  const { updatePlaces, setGroupIcon, setGroupIconColor, setGroupRules, setGroupSmart, sortByRules, renameGroup, recolorGroup, addGroup, removeGroup, moveGroup, assignItem, sortLooseIcons, resetGroups } =
     useGroupActions({ state, workspace, setWorkspace, mark, changed });
 
   // ---------------- clock, calendar, weather ----------------
@@ -626,13 +626,14 @@ export function useStudio() {
   });
 
   // ---------------- arrangement ----------------
-  const { setArrange: setGroupArrange, setIconsPerRow, pinGroup, resizeGroup, tidyUp } = useArrangeActions({ layout, updateGroups, setOpts, immediate, changed });
+  const { setArrange: setGroupArrange, setIconsPerRow, pinGroup, resizeGroup, tidyUp } = useArrangeActions({ layout, updateGroups: updatePlaces, setOpts, immediate, changed });
   /** A new arrangement (Left, Right, Spread...): the groups follow it, and the widgets on this screen move out of their way
    *  (to the edge with fewer groups), at their own size. Without this, widgets on the side the groups go to keep them out. */
   const setArrange = (patch: Partial<LayoutOptions>) => {
     if (state && workspace && grid && layout?.widgets?.length) {
       const next: LayoutOptions = { ...opts, ...patch, kind: "panels" };
-      const groupsOnly = { ...workspace, groups: workspace.groups.map(({ pin: _p, ...g }) => (g.locked && _p ? { ...g, pin: _p } : g)), widgets: layout.widgets.filter((f) => f.widget.locked).map((f) => f.widget) };
+      const { builtIns: _b, ...wsBase } = workspace;
+      const groupsOnly = { ...wsBase, groups: workspace.groups.map(({ pin: _p, ...g }) => (g.locked && _p ? { ...g, pin: _p } : g)), widgets: layout.widgets.filter((f) => f.widget.locked).map((f) => f.widget) };
       const planned = computeLayout(state.items, groupsOnly, grid, next, avoid, dupes);
       const moved = moveWidgetsAside(workspace, { groupFrames: planned.frames, widgets: layout.widgets, grid, opts: next, avoid });
       if (moved.widgets !== workspace.widgets) setWorkspace((w) => (w ? { ...w, widgets: w.widgets?.map((x) => moved.widgets?.find((m) => m.id === x.id) ?? x) } : w));
@@ -647,7 +648,7 @@ export function useStudio() {
   const resetSettings = () => {
     mark();
     setWorkspace((ws) => (ws ? {
-      ...ws, style: undefined,
+      ...ws, style: undefined, builtIns: undefined,
       groups: ws.groups.map(({ pin: _p, width: _w, style: _s, ...g }) => g),
       ...(ws.widgets ? { widgets: ws.widgets.map(({ style: _s, text: _t, plain: _p, ...w }) => w) } : {}),
     } : ws));

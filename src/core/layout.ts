@@ -14,6 +14,26 @@ export const isBuiltInGroup = (id: string) => id === UNSORTED.id || id === DUPES
 /** The built-in group with this id, if it is one. */
 export const builtInGroup = (id: string): Group | null => (id === UNSORTED.id ? UNSORTED : id === DUPES.id ? DUPES : id === TEMP.id ? TEMP : null);
 
+/** A group the app makes itself, with the place and width the user gave it (Workspace.builtIns). */
+export const placedBuiltIn = (g: Group, ws: Pick<Workspace, "builtIns">): Group => ({ ...g, ...ws.builtIns?.[g.id] });
+
+/** Every group as one list, the app's own included with their place: for actions that move or resize any group. */
+export const allPlacedGroups = (ws: Workspace): Group[] => [...ws.groups, ...[UNSORTED, DUPES, TEMP].map((g) => placedBuiltIn(g, ws))];
+
+/** The reverse of allPlacedGroups: the user's groups back in `groups`, the app's own place and width in `builtIns`. */
+export function splitPlacedGroups(ws: Workspace, list: Group[]): Workspace {
+  const builtIns: Record<string, Pick<Group, "pin" | "width">> = {};
+  for (const g of list) {
+    if (!isBuiltInGroup(g.id)) continue;
+    const place: Pick<Group, "pin" | "width"> = {};
+    if (g.pin) place.pin = g.pin;
+    if (g.width) place.width = g.width;
+    if (place.pin || place.width) builtIns[g.id] = place;
+  }
+  const { builtIns: _old, ...rest } = ws;
+  return { ...rest, groups: list.filter((g) => !isBuiltInGroup(g.id)), ...(Object.keys(builtIns).length ? { builtIns } : {}) };
+}
+
 export const DEFAULT_LAYOUT: LayoutOptions = {
   kind: "panels",
   monitorId: "",
@@ -60,9 +80,9 @@ export function orderedGroups(items: DesktopItem[], ws: Workspace, opts: LayoutO
     (buckets.get(gid) ?? buckets.set(gid, []).get(gid)!).push(it);
   }
   const groups = [...ws.groups].sort((a, b) => a.order - b.order);
-  if (buckets.has(TEMP.id)) groups.push(TEMP);
-  if (buckets.has(DUPES.id)) groups.push(DUPES);
-  if (buckets.has(UNSORTED.id)) groups.push(UNSORTED);
+  if (buckets.has(TEMP.id)) groups.push(placedBuiltIn(TEMP, ws));
+  if (buckets.has(DUPES.id)) groups.push(placedBuiltIn(DUPES, ws));
+  if (buckets.has(UNSORTED.id)) groups.push(placedBuiltIn(UNSORTED, ws));
   return groups
     .filter((g) => buckets.get(g.id)?.length || (withEmpty && !isBuiltInGroup(g.id)))
     .map((g) => {

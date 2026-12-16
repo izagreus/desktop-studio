@@ -90,6 +90,9 @@ export interface Group {
 
 export interface Workspace {
   groups: Group[];
+  /** Where the user dragged the groups the app makes itself (Unsorted, Duplicates, Temporary files) and how wide they
+   *  were made; they are not in `groups`. Unset = automatic. */
+  builtIns?: Record<string, Pick<Group, "pin" | "width">>;
   /** Panel look (see style.ts); missing fields fall back to defaults. */
   style?: Partial<import("./style").PanelStyle>;
   /** Clock, calendar, weather (see widgets.ts). */

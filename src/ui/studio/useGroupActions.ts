@@ -3,6 +3,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { applyRules, parseRules, sortLoose, suggestWorkspace } from "../../core/categorize";
 import { t } from "../../core/i18n";
+import { allPlacedGroups, splitPlacedGroups } from "../../core/layout";
 import { deleteGroup, markManual, setSmart } from "../../core/smart";
 import { newId } from "../../core/snapshots";
 import type { DesktopState, Group, Workspace } from "../../core/types";
@@ -22,6 +23,9 @@ export interface GroupDeps {
 export function useGroupActions({ state, workspace, setWorkspace, mark, changed }: GroupDeps) {
   const updateGroups = (fn: (g: Group[]) => Group[], key = "") => { mark(key); editGroups(fn); };
   const editGroups = (fn: (g: Group[]) => Group[]) => setWorkspace((ws) => (ws ? { ...ws, groups: fn(ws.groups.map((g) => ({ ...g }))) } : ws));
+  /** Like updateGroups, with the app's own groups (Unsorted, Duplicates, Temporary files) in the list too: moving and
+   *  resizing work on them as on any group. */
+  const updatePlaces = (fn: (g: Group[]) => Group[], key = "") => { mark(key); setWorkspace((ws) => (ws ? splitPlacedGroups(ws, fn(allPlacedGroups(ws))) : ws)); };
   const setGroupIcon = (id: string, icon: string | undefined) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, icon } : g)), "icon:" + id);
   /** The icon's own colour; undefined = the group's colour again. */
   const setGroupIconColor = (id: string, color: string | undefined) => updateGroups((gs) => gs.map((g) => {
@@ -110,5 +114,5 @@ export function useGroupActions({ state, workspace, setWorkspace, mark, changed 
     setWorkspace((ws) => ({ ...suggestWorkspace(state.items), style: ws?.style, widgets: ws?.widgets }));
     changed(false);
   };
-  return { updateGroups, setGroupIcon, setGroupIconColor, setGroupRules, setGroupSmart, sortByRules, renameGroup, recolorGroup, addGroup, removeGroup, moveGroup, assignItem, sortLooseIcons, resetGroups };
+  return { updateGroups, updatePlaces, setGroupIcon, setGroupIconColor, setGroupRules, setGroupSmart, sortByRules, renameGroup, recolorGroup, addGroup, removeGroup, moveGroup, assignItem, sortLooseIcons, resetGroups };
 }
