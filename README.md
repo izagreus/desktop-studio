@@ -1,73 +1,44 @@
 # Desktop Studio
 
-Organizes the real Windows Explorer desktop icons into groups and layouts, with a live preview,
-snapshots and rollback. Tauri 2 + React + TypeScript + Rust.
+**Desktop Studio** by Nezero Studio organizes your real Windows 10/11 desktop icons into glass groups, with widgets,
+a notch, live wallpapers and one-click layouts. Your files are never moved, renamed or deleted.
 
-**Stage 3: the app can move real desktop icons, but only after you confirm each apply in a dialog.** It never moves, renames or deletes files,
-never changes desktop settings, saves a restore point first, verifies and rolls back automatically. Simulate runs on an in-memory
-mock desktop. See `docs/RESEARCH.md` (Shell APIs, limits) and `docs/PLAN.md` (stages).
+## Download
 
-## Layout
+- **Microsoft Store (recommended):** https://apps.microsoft.com/detail/9P6R2FS53653 (installs and updates through the Store)
+- **Direct installer:** the newest `Desktop.Studio_<version>_x64-setup.exe` on the [Releases](https://github.com/izagreus/desktop-studio/releases/latest) page. Installed copies update themselves from this repository.
+- **Website:** https://desktop.nezerostudio.com
 
-| Path | What |
-|---|---|
-| `src/core` | Domain: identity, categorize, grid, layout (columns / zones / dock row), plan, apply engine (verify, rollback, undo/redo), change detection, snapshots. Pure TS, unit-tested. |
-| `src/ui` | React UI: groups with drag and drop, preview canvas, apply / snapshots / changes / item panels. |
-| `src/platform/api.ts` | Tauri bridge, or browser-dev mode with fixtures + localStorage. |
-| `src/fixtures` | Synthetic desktops (4K @150 %, dual monitor mixed DPI). No personal data. |
-| `src-tauri` | Rust: read-only Explorer adapter (`explorer.rs`, IFolderView2), JSON store (`store.rs`), commands. |
-| `tools/probe-desktop.ps1` | Read-only PowerShell/C# probe of the real desktop (same wire format as the Rust adapter). |
+Each release lists the SHA-256 of its installer. The installer is not Authenticode-signed yet, so Windows SmartScreen
+may warn; updates are verified by the app with its own update signature before they install.
 
-## Commands
+## What this repository is now
 
-```powershell
-npm install
-npm test                 # core unit tests (Vitest)
-npm run typecheck
-npm run build            # tsc + vite production build
-npm run dev              # UI in a browser at http://localhost:1420 (fixtures, mock simulation)
-```
+From December 2026, Desktop Studio is developed in a private repository. This public repository is the official
+**distribution** point:
 
-Read-only check against your real desktop (writes the JSON only where you point it):
+- **Releases**: installers, update signatures (`.sig`) and `latest.json`, which installed apps read to update.
+  Old and new releases stay here; nothing is removed.
+- **Documentation**: this README and the legal notices.
+- **Historical source**: the source code of Desktop Studio up to and including **v0.1.39** stays here, with its full
+  history and tags, under the MIT License (see [LICENSE](LICENSE)). That license keeps applying to those versions and
+  to any copy or fork made from them.
 
-```powershell
-powershell -STA -File tools/probe-desktop.ps1 -OutFile $env:TEMP\desktop.probe.json
-$env:DS_PROBE="$env:TEMP\desktop.probe.json"; npx vitest run tools
-```
-
-In browser mode, **Import scan…** loads that JSON into the preview.
-
-Desktop app (needs Visual Studio 2022 Build Tools with the C++ workload and Windows SDK; installed
-on this machine):
-
-```powershell
-npx tauri icon src-tauri/app-icon.png  # regenerate icons if the logo changes
-npm run tauri dev
-npx tauri build --no-bundle            # release exe in src-tauri/target/release
-cd src-tauri; cargo test               # store tests
-cargo test -- --ignored real_desktop_scan --nocapture   # read-only scan of the real desktop
-```
-
-## Releasing an update
-
-Installed copies (0.1.4 and later) read `latest.json` from the newest GitHub release. Packages must be signed with the
-update key in `%USERPROFILE%\.tauri\desktop-studio.key` (never commit it; without it no update can be shipped).
-
-```powershell
-$env:TAURI_SIGNING_PRIVATE_KEY="$env:USERPROFILE\.tauri\desktop-studio.key"; $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
-npx tauri build
-node tools/make-latest.mjs "What changed"   # then upload the installer and latest.json to release v<version>
-```
-
-The website is the static folder `site/`.
-
-## Code signing
-
-The installer on GitHub is not code-signed yet, so Windows SmartScreen warns about it. The plan: free signing by
-[SignPath Foundation](https://signpath.org) for open-source projects (see `site/signing.html`, the code signing policy).
-Signed builds can only come from GitHub Actions: `.github/workflows/release.yml` (run by hand) builds the installer,
-sends it to SignPath when the `SIGNPATH_*` settings exist, signs it for the updater and makes a draft release.
+New source code is not published here. Releases after v0.1.39 contain the app's installer only; the "Source code"
+archives GitHub attaches automatically to a release contain this public repository, not the new private source.
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE).
+- **0.1.40 and later:** Copyright (c) 2026 Nezero Studio. All rights reserved. The app is free to use.
+- **Up to 0.1.39:** MIT License, see [LICENSE](LICENSE). It covers the source code in this repository.
+
+The libraries inside the app keep their own licences; they are listed in `THIRD-PARTY-NOTICES.txt`, installed with the app.
+
+## Support and feedback
+
+Use [Issues](https://github.com/izagreus/desktop-studio/issues) for bugs and ideas. In the app, **Settings > Save a
+problem report** creates a file you can attach.
+
+## Privacy
+
+See the [privacy policy](https://desktop.nezerostudio.com/privacy.html).
